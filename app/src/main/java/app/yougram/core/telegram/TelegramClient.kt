@@ -61,6 +61,7 @@ class TelegramClient(
     private val context: Context,
     private val scope: CoroutineScope,
     val accountDirName: String = "tdlib",
+    private val customApiCredentials: () -> Pair<Int, String> = { 0 to "" },
 ) {
     val client: TdlClient = TdlClient.create()
 
@@ -198,12 +199,22 @@ class TelegramClient(
         client.addProxy(proxy = TdProxy(server = prefs.proxyServer, port = port, type = type), enable = true, comment = "")
     }
 
+    /** Повторно отправляет параметры TDLib после ввода или обновления ключей API в интерфейсе. */
+    suspend fun retryTdlibParameters() {
+        _credentialsMissing.value = false
+        sendTdlibParameters()
+    }
+
     private suspend fun sendTdlibParameters() {
-        if (BuildConfig.TG_API_ID == 0 || BuildConfig.TG_API_HASH.isEmpty()) {
-            // Не роняем приложение: экран входа покажет, что нужно сделать.
+        val (customId, customHash) = customApiCredentials()
+        val apiId = if (BuildConfig.TG_API_ID != 0) BuildConfig.TG_API_ID else customId
+        val apiHash = BuildConfig.TG_API_HASH.ifBlank { customHash.trim() }
+        if (apiId == 0 || apiHash.isEmpty()) {
+            // Не роняем приложение: экран входа даст ввести ключи прямо в приложении.
             _credentialsMissing.value = true
             return
         }
+        _credentialsMissing.value = false
         val dbDir = File(context.filesDir, accountDirName).apply { mkdirs() }
         val filesDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "${accountDirName}_files")
             .apply { mkdirs() }
@@ -215,9 +226,9 @@ class TelegramClient(
             useFileDatabase = true,
             useChatInfoDatabase = true,
             useMessageDatabase = true,
-            useSecretChats = false,
-            apiId = BuildConfig.TG_API_ID,
-            apiHash = BuildConfig.TG_API_HASH,
+            useSecretChats = true,
+            apiId = apiId,
+            apiHash = apiHash,
             systemLanguageCode = Locale.getDefault().language.ifEmpty { "en" },
             deviceModel = Build.MODEL,
             systemVersion = Build.VERSION.RELEASE,

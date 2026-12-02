@@ -42,6 +42,7 @@ data class ProfileUiState(
     /** Все аватарки профиля (от новых к старым) для просмотра и скачивания. */
     val avatars: List<MediaItem> = emptyList(),
     val emojiSets: List<StickerSetFull> = emptyList(),
+    val isBlocked: Boolean = false,
     val error: String? = null,
     val left: Boolean = false,
 )
@@ -279,6 +280,18 @@ class ProfileViewModel(
             try {
                 val id = repository.startSecretChat(userId)
                 onOpened(id)
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
+    fun setBlocked(blocked: Boolean) {
+        val userId = _state.value.details?.id ?: return
+        viewModelScope.launch {
+            try {
+                repository.setUserBlocked(userId, blocked)
+                _state.update { it.copy(isBlocked = blocked) }
             } catch (e: Exception) {
                 _state.update { it.copy(error = e.message) }
             }

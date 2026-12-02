@@ -124,6 +124,10 @@ class AuthRepository(
         telegram.client.checkAuthenticationPassword(password = password).getOrThrow()
     }
 
+    suspend fun retryTdlibParameters() {
+        telegram.retryTdlibParameters()
+    }
+
     private fun Any?.toVia(): CodeVia {
         val n = this?.let { it::class.simpleName }.orEmpty()
         return when {

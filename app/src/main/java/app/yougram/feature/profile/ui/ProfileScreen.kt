@@ -61,6 +61,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CardGiftcard
@@ -120,6 +121,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import app.yougram.core.settings.SettingsRepository
 import app.yougram.core.ui.DeviceTier
 import app.yougram.core.ui.rememberDeviceTier
 import app.yougram.core.ui.component.CustomBannerImage
@@ -179,8 +181,10 @@ fun ProfileScreen(
     onOpenAdmin: ((chatId: Long) -> Unit)? = null,
     /** Открыть чат по id (например, только что созданный секретный чат). */
     onOpenChatId: ((chatId: Long) -> Unit)? = null,
+    settings: SettingsRepository? = null,
 ) {
     val state by viewModel.state.collectAsState()
+    val chatPrefs = settings?.chatPrefs?.collectAsState()?.value
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Долгое нажатие на аватар: сразу сохранить текущую (самую новую) аватарку в галерею.
@@ -210,12 +214,14 @@ fun ProfileScreen(
     var videoViewer by remember { mutableStateOf<MediaItem?>(null) }
     var showAvatars by remember { mutableStateOf(false) }
     var pendingVideo by remember { mutableStateOf(false) }
+    var confirmCallVideo by remember { mutableStateOf<Boolean?>(null) }
+    var confirmBlockUser by remember { mutableStateOf(false) }
     val callPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val userId = state.details?.id
         if (userId != null && result[Manifest.permission.RECORD_AUDIO] != false) onCall(userId, pendingVideo)
         else Toast.makeText(context, tr("Нужен доступ к микрофону"), Toast.LENGTH_SHORT).show()
     }
-    val startCall: (Boolean) -> Unit = { video ->
+    val proceedCall: (Boolean) -> Unit = { video ->
         val userId = state.details?.id
         if (userId != null) {
             val needed = buildList {
@@ -229,6 +235,10 @@ fun ProfileScreen(
                 callPermissions.launch(needed)
             }
         }
+    }
+    val startCall: (Boolean) -> Unit = { video ->
+        if (chatPrefs?.confirmCalls == true) confirmCallVideo = video
+        else proceedCall(video)
     }
 
     LaunchedEffect(state.left) { if (state.left) onLeft() }
@@ -325,6 +335,15 @@ fun ProfileScreen(
                 onAutoDelete = if (details.kind == ProfileKind.USER && !details.isSelf) ({
                     showAutoDelete = true
                 }) else null,
+                onToggleBlock = if (details.kind == ProfileKind.USER && !details.isSelf) ({
+                    if (state.isBlocked) {
+                        viewModel.setBlocked(false)
+                        Toast.makeText(context, tr("Пользователь разблокирован"), Toast.LENGTH_SHORT).show()
+                    } else {
+                        confirmBlockUser = true
+                    }
+                }) else null,
+                blocked = state.isBlocked,
                 onAdmin = onOpenAdmin?.let { open -> { open(details.chatId) } },
                 onLeave = { confirmLeave = true },
             )
@@ -369,7 +388,12 @@ fun ProfileScreen(
                 if (app.yougram.plugin.PluginUi.PROFILE_INFO !in pluginHidden) {
                     item {
                         Appear(2, entered.value) {
-                            InfoGroup(details, context, onDossier = { viewModel.loadDossier(); showDossier = true })
+                            InfoGroup(
+                                details = details,
+                                context = context,
+                                showId = chatPrefs?.showProfileIds ?: true,
+                                onDossier = { viewModel.loadDossier(); showDossier = true },
+                            )
                         }
                     }
                 }
@@ -683,6 +707,39 @@ fun ProfileScreen(
             dismissButton = { TextButton(onClick = { showAutoDelete = false }) { Text("Отмена") } },
         )
     }
+
+    confirmCallVideo?.let { video ->
+        AlertDialog(
+            onDismissRequest = { confirmCallVideo = null },
+            icon = { Icon(if (video) Icons.Filled.Videocam else Icons.Filled.Call, contentDescription = null) },
+            title = { Text(if (video) "Начать видеозвонок?" else "Позвонить?") },
+            text = { Text(tr("Вы собираетесь позвонить собеседнику «%s».", details?.title.orEmpty())) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmCallVideo = null
+                    proceedCall(video)
+                }) { Text(if (video) "Видеозвонок" else "Позвонить") }
+            },
+            dismissButton = { TextButton(onClick = { confirmCallVideo = null }) { Text("Отмена") } },
+        )
+    }
+
+    if (confirmBlockUser) {
+        AlertDialog(
+            onDismissRequest = { confirmBlockUser = false },
+            icon = { Icon(Icons.Filled.Block, contentDescription = null) },
+            title = { Text("Заблокировать пользователя?") },
+            text = { Text(tr("Пользователь «%s» не сможет писать вам сообщения и звонить.", details?.title.orEmpty())) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmBlockUser = false
+                    viewModel.setBlocked(true)
+                    Toast.makeText(context, tr("Пользователь заблокирован"), Toast.LENGTH_SHORT).show()
+                }) { Text("Заблокировать") }
+            },
+            dismissButton = { TextButton(onClick = { confirmBlockUser = false }) { Text("Отмена") } },
+        )
+    }
 }
 
 /** Раскладывает список по три элемента в строку для сетки медиа внутри общего LazyColumn. */
@@ -705,6 +762,8 @@ private fun actionsFor(
     onEmojiStatus: (() -> Unit)? = null,
     onSecretChat: (() -> Unit)? = null,
     onAutoDelete: (() -> Unit)? = null,
+    onToggleBlock: (() -> Unit)? = null,
+    blocked: Boolean = false,
     onAdmin: (() -> Unit)? = null,
     onLeave: () -> Unit,
 ): List<ProfileAction> {
@@ -752,6 +811,7 @@ private fun actionsFor(
         ) + (if (details.kind == ProfileKind.USER) listOf(gift) else emptyList()) +
             (if (onSecretChat != null) listOf(ProfileAction(Icons.Filled.Lock, tr("Секрет"), onSecretChat)) else emptyList()) +
             (if (onAutoDelete != null) listOf(ProfileAction(Icons.Filled.Schedule, tr("Таймер"), onAutoDelete)) else emptyList()) +
+            (if (onToggleBlock != null) listOf(ProfileAction(Icons.Filled.Block, tr(if (blocked) "Разблокировать" else "Заблокировать"), onToggleBlock)) else emptyList()) +
             (if (details.canEdit) listOf(edit) else emptyList())
         ProfileKind.GROUP -> listOf(
             ProfileAction(Icons.Filled.ChatBubble, tr("Чат"), onOpenChat),
@@ -903,7 +963,7 @@ private fun ActionsGroup(actions: List<ProfileAction>) {
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         actions.forEachIndexed { index, action ->
-            val danger = action.label == tr("Покинуть")
+            val danger = action.label == tr("Покинуть") || action.label == tr("Заблокировать")
             val first = index == 0
             val last = index == actions.lastIndex
             val shape = RoundedCornerShape(
@@ -914,7 +974,7 @@ private fun ActionsGroup(actions: List<ProfileAction>) {
             )
             Surface(
                 onClick = action.onClick,
-                modifier = (if (scroll) Modifier.widthIn(min = 78.dp, max = 104.dp) else Modifier.weight(1f)).heightIn(min = 58.dp),
+                modifier = (if (scroll) Modifier.widthIn(min = 84.dp, max = 132.dp) else Modifier.weight(1f)).heightIn(min = 58.dp),
                 shape = shape,
                 color = if (danger) scheme.errorContainer else scheme.secondaryContainer,
                 contentColor = if (danger) scheme.onErrorContainer else scheme.onSecondaryContainer,
@@ -939,7 +999,7 @@ private fun ActionsGroup(actions: List<ProfileAction>) {
 }
 
 @Composable
-private fun InfoGroup(details: ProfileDetails, context: Context, onDossier: () -> Unit) {
+private fun InfoGroup(details: ProfileDetails, context: Context, showId: Boolean = true, onDossier: () -> Unit) {
     val isUser = details.kind == ProfileKind.USER || details.kind == ProfileKind.BOT
     val hideOwn = details.isSelf && app.yougram.core.ui.rememberOwnContactsHidden()
     val others = if (hideOwn) "" else details.otherUsernames.joinToString(", ") { "@$it" }
@@ -963,7 +1023,9 @@ private fun InfoGroup(details: ProfileDetails, context: Context, onDossier: () -
                 add(InfoRowData(it, label, Icons.Filled.QrCode2, true))
             }
         }
-        add(InfoRowData(details.id.toString(), "ID", null, true))
+        if (showId) {
+            add(InfoRowData(details.id.toString(), "ID", null, true))
+        }
     }
     val showDossierRow = details.kind == ProfileKind.USER
     SectionLabel(if (isUser) "О пользователе" else "Информация")

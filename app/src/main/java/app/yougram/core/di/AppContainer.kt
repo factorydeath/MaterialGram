@@ -73,8 +73,12 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
         previous?.assistant ?: app.yougram.feature.assistant.data.AiAssistant(context.applicationContext, processScope, settings)
 
     // Всё ниже привязано к аккаунту и пересоздаётся при его смене.
-    val telegram = TelegramClient(context.applicationContext, appScope, accountManager.activeAccountId.value)
-        .also { it.onAuthenticationToken = authTokens::add }
+    val telegram = TelegramClient(
+        context.applicationContext,
+        appScope,
+        accountManager.activeAccountId.value,
+        customApiCredentials = settings::getCustomApiCredentials,
+    ).also { it.onAuthenticationToken = authTokens::add }
     val authRepository = AuthRepository(
         telegram,
         PhoneAuthSettingsFactory(context.applicationContext, authTokens) { accountManager.accounts.value.any { !it.isBlank } },
