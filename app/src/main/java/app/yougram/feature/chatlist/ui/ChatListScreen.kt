@@ -526,11 +526,13 @@ private fun ChatRow(
                 }
             }
             Row(verticalAlignment = Alignment.Top) {
+                val singleLineClean = if (lines < 3) chat.lastMessage.replace('\n', ' ') else chat.lastMessage
+                val singleDraftClean = if (lines < 3) draft.replace('\n', ' ') else draft
                 val previewText = if (draft.isNotEmpty()) buildAnnotatedString {
                     withStyle(SpanStyle(color = MaterialTheme.colorScheme.error)) { append(tr("Черновик: ")) }
-                    append(draft)
-                } else remember(chat.lastMessage, chat.lastMessageEmojis) {
-                    annotatedWithCustomEmojis(chat.lastMessage, chat.lastMessageEmojis)
+                    append(singleDraftClean)
+                } else remember(singleLineClean, chat.lastMessageEmojis) {
+                    annotatedWithCustomEmojis(singleLineClean, chat.lastMessageEmojis)
                 }
                 if (draft.isEmpty() && chat.lastMessageEmojis.isNotEmpty()) {
                     val inlineContent = rememberEmojiInlineContent(
