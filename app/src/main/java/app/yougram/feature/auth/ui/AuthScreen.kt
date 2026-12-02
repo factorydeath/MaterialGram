@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import app.yougram.core.telegram.ConnectionStatus
 import app.yougram.core.ui.glass.LocalGlass
 import app.yougram.core.ui.glass.backdropSource
 import app.yougram.core.ui.glass.glass
@@ -83,6 +84,7 @@ fun AuthScreen(
     val fromQr = realStep is AuthStep.QrLogin
     val step = if (editPhone && (realStep is AuthStep.EnterCode || realStep is AuthStep.QrLogin)) AuthStep.EnterPhone else realStep
     val ui by viewModel.ui.collectAsState()
+    val connection by viewModel.connectionStatus.collectAsState()
     // Перед отправкой номера один раз просим разрешения на звонки (порт onNextPressed из официального клиента).
     val phoneGate = rememberCallPermissionGate(onReady = viewModel::submitPhone)
     val proxies by viewModel.proxies.collectAsState()
@@ -117,7 +119,12 @@ fun AuthScreen(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .heightIn(min = minHeight)
-                    .padding(24.dp),
+                    .padding(
+                        start = 24.dp,
+                        end = 24.dp,
+                        top = if (onBack != null) 68.dp else 24.dp,
+                        bottom = 24.dp,
+                    ),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -138,6 +145,17 @@ fun AuthScreen(
                 Spacer(Modifier.height(32.dp))
 
                 AuthGlassCard(backdrop) {
+                    val connLabel = when (connection) {
+                        ConnectionStatus.WaitingForNetwork -> tr("Нет сети — проверьте интернет или прокси")
+                        ConnectionStatus.ConnectingToProxy -> tr("Подключение к прокси…")
+                        ConnectionStatus.Connecting -> tr("Подключение к Telegram…")
+                        ConnectionStatus.Updating, ConnectionStatus.Ready -> null
+                    }
+                    AnimatedVisibility(visible = connLabel != null && step != AuthStep.Loading && step != AuthStep.MissingCredentials) {
+                        TextButton(onClick = { showProxy = true }) {
+                            Text(connLabel.orEmpty(), color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
                     AnimatedContent(
                         targetState = step,
                         transitionSpec = {
@@ -173,6 +191,7 @@ fun AuthScreen(
                                         busy = ui.busy,
                                         onEdit = viewModel::clearError,
                                         onSubmit = phoneGate::request,
+                                        onCancelBusy = viewModel::cancelRequest,
                                         bottomContent = if (editPhone && !fromQr) null else ({
                                             // Три кнопки вплотную (connected group M3): «Далее» сверху, «Прокси» и «QR-код» под ней.
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -237,6 +256,7 @@ fun AuthScreen(
                                         busy = ui.busy,
                                         onEdit = viewModel::clearError,
                                         onSubmit = viewModel::submitCode,
+                                        onCancelBusy = viewModel::cancelRequest,
                                         bottomContent = {
                                             // Как на шаге номера: «Далее» сверху, под ней две кнопки вплотную (connected group M3).
                                             val inner = 6.dp
@@ -246,7 +266,7 @@ fun AuthScreen(
                                                 FilledTonalButton(
                                                     onClick = viewModel::startEditPhone,
                                                     enabled = !ui.busy,
-                                                    modifier = Modifier.weight(1f).height(52.dp),
+                                                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                                                     shape = RoundedCornerShape(inner, inner, inner, outer),
                                                     contentPadding = pad,
                                                 ) {
@@ -256,12 +276,16 @@ fun AuthScreen(
                                                         modifier = Modifier.size(18.dp),
                                                     )
                                                     Spacer(Modifier.width(6.dp))
-                                                    Text("Изменить номер")
+                                                    Text(
+                                                        "Изменить номер",
+                                                        maxLines = 1,
+                                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                    )
                                                 }
                                                 FilledTonalButton(
                                                     onClick = viewModel::startQr,
                                                     enabled = !ui.busy,
-                                                    modifier = Modifier.weight(1f).height(52.dp),
+                                                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                                                     shape = RoundedCornerShape(inner, inner, outer, inner),
                                                     contentPadding = pad,
                                                 ) {
@@ -271,7 +295,11 @@ fun AuthScreen(
                                                         modifier = Modifier.size(18.dp),
                                                     )
                                                     Spacer(Modifier.width(6.dp))
-                                                    Text("QR-код")
+                                                    Text(
+                                                        "QR-код",
+                                                        maxLines = 1,
+                                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                    )
                                                 }
                                             }
                                         },
@@ -309,6 +337,7 @@ fun AuthScreen(
                                     busy = ui.busy,
                                     onEdit = viewModel::clearError,
                                     onSubmit = viewModel::submitPassword,
+                                    onCancelBusy = viewModel::cancelRequest,
                                 )
 
                                 is AuthStep.Unsupported -> AuthNotice(

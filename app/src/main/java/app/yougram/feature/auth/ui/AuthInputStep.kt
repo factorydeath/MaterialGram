@@ -71,6 +71,8 @@ fun AuthInputStep(
     hint: String? = null,
     /** Если задано — кнопки «Далее» и этот блок стоят вплотную (connected group из M3). */
     bottomContent: (@Composable () -> Unit)? = null,
+    /** Отмена долгого/зависшего запроса авторизации. */
+    onCancelBusy: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     var value by rememberSaveable(kind) { mutableStateOf("") }
@@ -159,13 +161,17 @@ fun AuthInputStep(
         )
         Spacer(Modifier.height(16.dp))
         Button(
-            onClick = { submit() },
-            enabled = canSubmit,
+            onClick = { if (busy) onCancelBusy?.invoke() else submit() },
+            enabled = if (busy) onCancelBusy != null else canSubmit,
             shape = if (bottomContent != null) RoundedCornerShape(28.dp, 28.dp, 6.dp, 6.dp) else RoundedCornerShape(50),
             modifier = Modifier.fillMaxWidth().height(56.dp),
         ) {
             if (busy) {
-                LoadingIndicator(Modifier.size(22.dp), color = LocalContentColor.current)
+                LoadingIndicator(Modifier.size(20.dp), color = LocalContentColor.current)
+                if (onCancelBusy != null) {
+                    Spacer(Modifier.width(10.dp))
+                    Text("Отмена", style = MaterialTheme.typography.titleMedium)
+                }
             } else {
                 Text("Далее", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.width(8.dp))
