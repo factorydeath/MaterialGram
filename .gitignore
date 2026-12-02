@@ -5,6 +5,11 @@
 .DS_Store
 /build/
 /app/build/
+/navbar/build/
+/ota/build/
+/plugin-host/build/
+/voip/build/
+/buildSrc/build/
 /captures/
 .externalNativeBuild/
 .cxx/

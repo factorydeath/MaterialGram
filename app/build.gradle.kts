@@ -33,8 +33,8 @@ android {
         targetSdk = 36
 
         // Суффикс версии: -b — бета, -r — релиз.
-        val appVersion = "1.4.4-r"
-        versionCode = 45
+        val appVersion = "1.5.1-r"
+        versionCode = 46
         versionName = appVersion
         buildConfigField("String", "RELEASE_TYPE", "\"${if (appVersion.endsWith("-r")) "release" else "beta"}\"")
 
@@ -81,12 +81,13 @@ android {
     signingConfigs {
         create("release") {
             val pass = localProps.getProperty("KS_PASS")
-            val keystore = rootProject.file("yougram.jks")
+            val keystoreName = localProps.getProperty("KS_FILE") ?: "yougram.jks"
+            val keystore = rootProject.file(keystoreName)
 
             if (pass != null && keystore.exists()) {
                 storeFile = keystore
                 storePassword = pass
-                keyAlias = "yougram"
+                keyAlias = localProps.getProperty("KS_ALIAS") ?: "yougram"
                 keyPassword = pass
             }
         }
