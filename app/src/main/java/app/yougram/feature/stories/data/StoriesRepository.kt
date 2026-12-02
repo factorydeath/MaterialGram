@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 /** Круг в ленте историй / элемент очереди просмотра: один автор и id его активных историй. */
 data class StoryRef(
@@ -90,7 +91,7 @@ class StoriesRepository(
     private val client get() = telegram.client
     private val active = MutableStateFlow<Map<Long, Active>>(emptyMap())
     private val _myId = MutableStateFlow(0L)
-    private val metaCache = HashMap<Long, ChatMeta>()
+    private val metaCache = ConcurrentHashMap<Long, ChatMeta>()
     private var started = false
 
     /** Упорядоченная лента: свой круг первым, затем непросмотренные, затем по порядку TDLib. Title/avatar заполняет UI. */
@@ -122,12 +123,12 @@ class StoriesRepository(
         start()
         runCatching { client.loadActiveStories(storyList = StoryListMain()).getOrThrow() }
         val me = _myId.value
+        val targets = (listOf(me) + chatIds.take(12)).filter { it != 0L }.distinct()
+        if (targets.isEmpty()) return
         coroutineScope {
-            (listOf(me) + chatIds).filter { it != 0L }.distinct().chunked(12).forEach { chunk ->
-                chunk.map { id ->
-                    async { runCatching { apply(client.getChatActiveStories(chatId = id).getOrThrow()) } }
-                }.awaitAll()
-            }
+            targets.map { id ->
+                async { runCatching { apply(client.getChatActiveStories(chatId = id).getOrThrow()) } }
+            }.awaitAll()
         }
     }
 

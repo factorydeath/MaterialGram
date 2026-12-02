@@ -713,7 +713,7 @@ fun ProfileScreen(
             onDismissRequest = { confirmCallVideo = null },
             icon = { Icon(if (video) Icons.Filled.Videocam else Icons.Filled.Call, contentDescription = null) },
             title = { Text(if (video) "Начать видеозвонок?" else "Позвонить?") },
-            text = { Text(tr("Вы собираетесь позвонить собеседнику «%s».", details?.title.orEmpty())) },
+            text = { Text(tr("Вы собираетесь позвонить собеседнику «{0}».", details?.title.orEmpty())) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmCallVideo = null
@@ -729,7 +729,7 @@ fun ProfileScreen(
             onDismissRequest = { confirmBlockUser = false },
             icon = { Icon(Icons.Filled.Block, contentDescription = null) },
             title = { Text("Заблокировать пользователя?") },
-            text = { Text(tr("Пользователь «%s» не сможет писать вам сообщения и звонить.", details?.title.orEmpty())) },
+            text = { Text(tr("Пользователь «{0}» не сможет писать вам сообщения и звонить.", details?.title.orEmpty())) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmBlockUser = false

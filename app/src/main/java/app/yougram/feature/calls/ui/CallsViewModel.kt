@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import app.yougram.feature.chat.data.CallItem
 import app.yougram.feature.chat.data.ChatRepository
 import app.yougram.feature.chat.data.FileState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,6 +69,8 @@ class CallsViewModel(private val repository: ChatRepository) : ViewModel() {
                         error = null,
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 endReached = true
                 _state.update { it.copy(loading = false, error = e.message) }

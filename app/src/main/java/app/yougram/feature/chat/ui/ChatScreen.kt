@@ -28,6 +28,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.contextmenu.builder.item
+import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMenuComponents
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
@@ -1354,7 +1356,7 @@ fun ChatScreen(
         AlertDialog(
             onDismissRequest = { confirmDeleteBatch = null },
             icon = { Icon(Icons.Filled.Delete, contentDescription = null) },
-            title = { Text(tr("Удалить сообщения (%d)?", batch.size)) },
+            title = { Text(tr("Удалить сообщения ({0})?", batch.size)) },
             text = {
                 if (showRevokeChoice) {
                     Row(
@@ -1496,7 +1498,7 @@ fun ChatScreen(
             onDismissRequest = { confirmCallVideo = null },
             icon = { Icon(if (video) Icons.Filled.Videocam else Icons.Filled.Call, contentDescription = null) },
             title = { Text(if (video) "Начать видеозвонок?" else "Позвонить?") },
-            text = { Text(tr("Вы собираетесь позвонить собеседнику «%s».", state.title)) },
+            text = { Text(tr("Вы собираетесь позвонить собеседнику «{0}».", state.title)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmCallVideo = null
@@ -1819,7 +1821,7 @@ private fun PinnedBar(
             Spacer(Modifier.size(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (count > 1) tr("Закреплённое сообщение (%d)", count) else "Закреплённое сообщение",
+                    if (count > 1) tr("Закреплённое сообщение ({0})", count) else "Закреплённое сообщение",
                     style = MaterialTheme.typography.labelMedium,
                     color = scheme.primary,
                     maxLines = 1,
@@ -2208,7 +2210,7 @@ private fun MessageRow(
 
                         m.forward?.let { f ->
                             Text(
-                                tr("Переслано от %s", f.hiddenName.ifEmpty { f.signature.ifEmpty { tr("неизвестного") } }),
+                                tr("Переслано от {0}", f.hiddenName.ifEmpty { f.signature.ifEmpty { tr("неизвестного") } }),
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = scheme.tertiary,
@@ -2666,55 +2668,6 @@ private fun Composer(
                 }
             }
 
-            AnimatedVisibility(
-                visible = hasText,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
-            ) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 14.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    val formats = listOf(
-                        "B" to "**",
-                        "I" to "__",
-                        "S" to "~~",
-                        "</>" to "`",
-                        "Спойлер" to "||",
-                        "Цитата" to "> ",
-                    )
-                    formats.forEach { (label, marker) ->
-                        Surface(
-                            onClick = {
-                                if (marker == "> ") {
-                                    val t = draft.text
-                                    val cursor = draft.selection.min.coerceIn(0, t.length)
-                                    val lineStart = t.lastIndexOf('\n', (cursor - 1).coerceAtLeast(0)).let { if (it < 0) 0 else it + 1 }
-                                    val updated = if (t.startsWith("> ", lineStart)) t else t.substring(0, lineStart) + "> " + t.substring(lineStart)
-                                    val shift = if (updated.length > t.length) 2 else 0
-                                    onDraft(TextFieldValue(updated, TextRange((cursor + shift).coerceIn(0, updated.length))))
-                                } else {
-                                    onDraft(wrapSelectionWithMarker(draft, marker))
-                                }
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color.Black.copy(alpha = 0.35f),
-                            contentColor = Color.White,
-                        ) {
-                            Text(
-                                label,
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            )
-                        }
-                    }
-                }
-            }
-
             Row(
                 Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.Bottom,
@@ -2747,12 +2700,54 @@ private fun Composer(
 
                 Spacer(Modifier.size(6.dp))
 
+                val currentDraft by rememberUpdatedState(draft)
+                val currentOnDraft by rememberUpdatedState(onDraft)
                 TextField(
                     value = draft,
                     onValueChange = onDraft,
-                    modifier = Modifier.weight(1f).heightIn(min = ComposerHeight).onFocusChanged { if (it.isFocused) onFieldFocus() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = ComposerHeight)
+                        .onFocusChanged { if (it.isFocused) onFieldFocus() }
+                        .appendTextContextMenuComponents {
+                            if (!currentDraft.selection.collapsed) {
+                                separator()
+                                item(key = "fmt_bold", label = tr("Жирный")) {
+                                    currentOnDraft(wrapSelectionWithMarker(currentDraft, "**"))
+                                    close()
+                                }
+                                item(key = "fmt_italic", label = tr("Курсив")) {
+                                    currentOnDraft(wrapSelectionWithMarker(currentDraft, "__"))
+                                    close()
+                                }
+                                item(key = "fmt_underline", label = tr("Подчёркнутый")) {
+                                    currentOnDraft(wrapSelectionWithMarker(currentDraft, "++"))
+                                    close()
+                                }
+                                item(key = "fmt_strike", label = tr("Зачёркнутый")) {
+                                    currentOnDraft(wrapSelectionWithMarker(currentDraft, "~~"))
+                                    close()
+                                }
+                                item(key = "fmt_mono", label = tr("Моноширинный")) {
+                                    currentOnDraft(wrapSelectionWithMarker(currentDraft, "`"))
+                                    close()
+                                }
+                                item(key = "fmt_spoiler", label = tr("Спойлер")) {
+                                    currentOnDraft(wrapSelectionWithMarker(currentDraft, "||"))
+                                    close()
+                                }
+                                item(key = "fmt_quote", label = tr("Цитата")) {
+                                    currentOnDraft(quoteSelectionLines(currentDraft))
+                                    close()
+                                }
+                                item(key = "fmt_plain", label = tr("Обычный")) {
+                                    currentOnDraft(stripSelectionFormatting(currentDraft))
+                                    close()
+                                }
+                            }
+                        },
                     placeholder = {
-                        Text(if (paidStars > 0) tr("Сообщение · %d ★", paidStars) else "Сообщение")
+                        Text(if (paidStars > 0) tr("Сообщение · {0} ★", paidStars) else "Сообщение")
                     },
                     shape = RoundedCornerShape(24.dp),
                     maxLines = 6,
@@ -3213,12 +3208,49 @@ private fun wrapSelectionWithMarker(value: TextFieldValue, marker: String): Text
     val start = value.selection.min.coerceIn(0, t.length)
     val end = value.selection.max.coerceIn(start, t.length)
     return if (start < end) {
-        val next = t.substring(0, start) + marker + t.substring(start, end) + marker + t.substring(end)
-        TextFieldValue(next, TextRange(start + marker.length, end + marker.length))
+        val selected = t.substring(start, end)
+        // Повторное нажатие снимает маркеры, если фрагмент уже обёрнут в них.
+        if (selected.startsWith(marker) && selected.endsWith(marker) && selected.length >= marker.length * 2) {
+            val unwrapped = selected.substring(marker.length, selected.length - marker.length)
+            val next = t.substring(0, start) + unwrapped + t.substring(end)
+            TextFieldValue(next, TextRange(start, start + unwrapped.length))
+        } else {
+            val next = t.substring(0, start) + marker + selected + marker + t.substring(end)
+            TextFieldValue(next, TextRange(start + marker.length, end + marker.length))
+        }
     } else {
         val next = t.substring(0, start) + marker + marker + t.substring(start)
         TextFieldValue(next, TextRange(start + marker.length))
     }
+}
+
+private fun quoteSelectionLines(value: TextFieldValue): TextFieldValue {
+    val t = value.text
+    val selStart = value.selection.min.coerceIn(0, t.length)
+    val selEnd = value.selection.max.coerceIn(selStart, t.length)
+    val blockStart = t.lastIndexOf('\n', (selStart - 1).coerceAtLeast(0)).let { if (it < 0) 0 else it + 1 }
+    val blockEnd = t.indexOf('\n', selEnd).let { if (it < 0) t.length else it }
+    val lines = t.substring(blockStart, blockEnd).split('\n')
+    val allQuoted = lines.all { it.startsWith("> ") }
+    val transformed = if (allQuoted) {
+        lines.joinToString("\n") { it.removePrefix("> ") }
+    } else {
+        lines.joinToString("\n") { if (it.startsWith("> ")) it else "> $it" }
+    }
+    val next = t.substring(0, blockStart) + transformed + t.substring(blockEnd)
+    return TextFieldValue(next, TextRange(blockStart, blockStart + transformed.length))
+}
+
+private fun stripSelectionFormatting(value: TextFieldValue): TextFieldValue {
+    val t = value.text
+    val start = value.selection.min.coerceIn(0, t.length)
+    val end = value.selection.max.coerceIn(start, t.length)
+    if (start >= end) return value
+    var cleaned = t.substring(start, end)
+    listOf("**", "__", "++", "~~", "||", "`").forEach { m -> cleaned = cleaned.replace(m, "") }
+    cleaned = cleaned.split('\n').joinToString("\n") { it.removePrefix("> ") }
+    val next = t.substring(0, start) + cleaned + t.substring(end)
+    return TextFieldValue(next, TextRange(start, start + cleaned.length))
 }
 
 /** Список всех закреплённых сообщений чата с переходом и откреплением. */
@@ -3238,7 +3270,7 @@ private fun PinnedMessagesSheet(
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    tr("Закреплённые (%d)", items.size),
+                    tr("Закреплённые ({0})", items.size),
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f),
                 )
@@ -3300,7 +3332,7 @@ private fun ForwardTargetSheet(
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Text(
-                if (count > 1) tr("Переслать сообщения (%d)", count) else tr("Переслать сообщение"),
+                if (count > 1) tr("Переслать сообщения ({0})", count) else tr("Переслать сообщение"),
                 style = MaterialTheme.typography.titleLarge,
             )
             Spacer(Modifier.height(8.dp))

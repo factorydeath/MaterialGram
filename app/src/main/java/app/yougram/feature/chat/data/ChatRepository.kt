@@ -1425,10 +1425,22 @@ class ChatRepository(
         )
     }
 
-    /** Пользователи из чёрного списка (для фильтра «скрывать от пользователей в ЧС»). */
-    suspend fun blockedUserIds(): Set<Long> =
-        client.getBlockedMessageSenders(blockList = BlockListMain(), offset = 0, limit = 100).getOrThrow()
-            .senders.mapNotNull { (it as? MessageSenderUser)?.userId }.toSet()
+    @Volatile private var cachedBlockedIds: Set<Long>? = null
+    @Volatile private var blockedCheckedAt = 0L
+
+    /** Пользователи из чёрного списка (для фильтра «скрывать от пользователей в ЧС»), с кэшированием на 60 с. */
+    suspend fun blockedUserIds(force: Boolean = false): Set<Long> {
+        val now = System.currentTimeMillis()
+        val cached = cachedBlockedIds
+        if (!force && cached != null && now - blockedCheckedAt < 60_000L) return cached
+        return runCatching {
+            client.getBlockedMessageSenders(blockList = BlockListMain(), offset = 0, limit = 100).getOrThrow()
+                .senders.mapNotNull { (it as? MessageSenderUser)?.userId }.toSet()
+        }.getOrElse { cached ?: emptySet() }.also {
+            cachedBlockedIds = it
+            blockedCheckedAt = now
+        }
+    }
 
     suspend fun userName(userId: Long): String = runCatching {
         client.getUser(userId = userId).getOrThrow().let { "${it.firstName} ${it.lastName}".trim() }
@@ -1862,6 +1874,23 @@ class ChatRepository(
         runCatching { client.deleteChatReplyMarkup(chatId = chatId, messageId = messageId) }
     }
 
+    /** Быстрое локальное чтение кешированных сообщений TDLib для мгновенного открытия чата. */
+    suspend fun loadLocalHistory(chatId: Long, limit: Int = 50): List<MessageItem> {
+        if (topicOf(chatId) != 0 || threadOf(chatId) != 0L || savedTopicOf(chatId) != 0L || savedTagOf(chatId).isNotEmpty()) {
+            return emptyList()
+        }
+        val page = client.getChatHistory(chatId = chatId, fromMessageId = 0L, offset = 0, limit = limit, onlyLocal = true)
+        val result = (page as? TdlResult.Success)?.result?.messages.orEmpty()
+            .filterNotNull()
+            .map { it.toItem() }
+            .sortedBy { it.id }
+        if (result.isNotEmpty()) {
+            archive(result)
+            scope.launch { preloadHistoryAssets(result) }
+        }
+        return result
+    }
+
     /** Последние сообщения чата в порядке от старых к новым. */
     suspend fun loadHistory(chatId: Long, limit: Int = 50): List<MessageItem> =
         fetchHistory(chatId, fromMessageId = 0L, limit = limit).sortedBy { it.id }
@@ -1879,7 +1908,6 @@ class ChatRepository(
         val collected = LinkedHashMap<Long, MessageItem>()
         var attempts = 0
         var emptyRetries = 0
-        var topResynced = false
         while (collected.size < limit && attempts < 6) {
             val pageLimit = (limit - collected.size + (if (from != 0L) 1 else 0)).coerceAtLeast(1)
             val topic = topicOf(chatId)
@@ -1908,26 +1936,18 @@ class ChatRepository(
             val batch = page.getOrThrow().messages.orEmpty().filterNotNull()
             val fresh = batch.filter { it.id != fromMessageId && !collected.containsKey(it.id) }
             if (fresh.isEmpty()) {
-                // В каналах первый удалённый запрос иногда возвращает 0 до подтягивания чанков с сервера.
-                if (emptyRetries < 1) {
+                // В каналах первый удалённый запрос при открытии иногда возвращает 0 до подтягивания чанков с сервера.
+                if (fromMessageId == 0L && collected.isEmpty() && emptyRetries < 1) {
                     emptyRetries++
                     attempts++
-                    delay(200)
+                    delay(120)
                     continue
                 }
                 break
             }
             emptyRetries = 0
             fresh.forEach { collected[it.id] = it.toItem() }
-            // Если с верхушки канала пришёл только 1–3 локальных поста, дожимаем from=0 ещё раз после короткой паузы,
-            // чтобы не пропустить свежие посты на сервере.
-            if (fromMessageId == 0L && !topResynced && collected.size <= 3 && batch.size < pageLimit) {
-                topResynced = true
-                from = 0L
-                attempts++
-                delay(180)
-                continue
-            }
+            if (batch.size < pageLimit) break
             from = batch.last().id
             attempts++
         }
@@ -2222,14 +2242,15 @@ class ChatRepository(
 
     private fun parseInlineMarkdown(src: String): Pair<String, List<StyleSpan>> {
         val hasQuotes = src.lines().any { it.startsWith("> ") }
-        if (!hasQuotes && !src.contains("**") && !src.contains("__") && !src.contains("~~") &&
-            !src.contains("||") && !src.contains('`')
+        if (!hasQuotes && !src.contains("**") && !src.contains("__") && !src.contains("++") &&
+            !src.contains("~~") && !src.contains("||") && !src.contains('`')
         ) {
             return src to emptyList()
         }
         val rules = listOf(
             "**" to StyleKind.BOLD,
             "__" to StyleKind.ITALIC,
+            "++" to StyleKind.UNDERLINE,
             "~~" to StyleKind.STRIKETHROUGH,
             "||" to StyleKind.SPOILER,
             "`" to StyleKind.CODE,
@@ -2441,13 +2462,16 @@ class ChatRepository(
         val big = chat.photo?.big
         big?.let { prepareAvatar(it) }
         val base = when (val type = chat.type) {
-            is ChatTypePrivate -> {
-                val user = client.getUser(userId = type.userId).getOrThrow()
-                val full = (client.getUserFullInfo(userId = type.userId) as? TdlResult.Success)?.result
+            is ChatTypePrivate -> coroutineScope {
+                val userDef = async { client.getUser(userId = type.userId).getOrThrow() }
+                val fullDef = async { (client.getUserFullInfo(userId = type.userId) as? TdlResult.Success)?.result }
+                val meDef = async { runCatching { client.getMe().getOrThrow().id }.getOrDefault(0L) }
+                val user = userDef.await()
+                val full = fullDef.await()
+                val meId = meDef.await()
                 val names = user.usernames?.activeUsernames?.toList().orEmpty()
                 val bot = user.type is UserTypeBot
                 if (!bot && full != null) noteBio(user.id, full.bio?.text.orEmpty())
-                val meId = runCatching { client.getMe().getOrThrow().id }.getOrDefault(0L)
                 val self = meId != 0L && user.id == meId
                 ProfileDetails(
                     kind = if (bot) ProfileKind.BOT else ProfileKind.USER,
@@ -2465,9 +2489,11 @@ class ChatRepository(
                     isSelf = self,
                 )
             }
-            is ChatTypeSupergroup -> {
-                val group = client.getSupergroup(supergroupId = type.supergroupId).getOrThrow()
-                val full = (client.getSupergroupFullInfo(supergroupId = type.supergroupId) as? TdlResult.Success)?.result
+            is ChatTypeSupergroup -> coroutineScope {
+                val groupDef = async { client.getSupergroup(supergroupId = type.supergroupId).getOrThrow() }
+                val fullDef = async { (client.getSupergroupFullInfo(supergroupId = type.supergroupId) as? TdlResult.Success)?.result }
+                val group = groupDef.await()
+                val full = fullDef.await()
                 val names = group.usernames?.activeUsernames?.toList().orEmpty()
                 val count = maxOf(full?.memberCount ?: 0, group.memberCount)
                 ProfileDetails(
@@ -2488,9 +2514,11 @@ class ChatRepository(
                     isCreator = group.status is ChatMemberStatusCreator,
                 )
             }
-            is ChatTypeBasicGroup -> {
-                val group = client.getBasicGroup(basicGroupId = type.basicGroupId).getOrThrow()
-                val full = (client.getBasicGroupFullInfo(basicGroupId = type.basicGroupId) as? TdlResult.Success)?.result
+            is ChatTypeBasicGroup -> coroutineScope {
+                val groupDef = async { client.getBasicGroup(basicGroupId = type.basicGroupId).getOrThrow() }
+                val fullDef = async { (client.getBasicGroupFullInfo(basicGroupId = type.basicGroupId) as? TdlResult.Success)?.result }
+                val group = groupDef.await()
+                val full = fullDef.await()
                 ProfileDetails(
                     kind = ProfileKind.GROUP,
                     chatId = chatId,
@@ -2741,7 +2769,7 @@ class ChatRepository(
                     messageId = messageId,
                     replyMarkup = null,
                     inputMessageContent = InputMessageText(
-                        text = FormattedText(text = finalText, entities = emptyArray()),
+                        text = buildFormattedText(finalText, emptyMap(), emptyList(), emptyList()),
                         linkPreviewOptions = null,
                         clearDraft = false,
                     ),
@@ -2887,7 +2915,7 @@ class ChatRepository(
         val label = when (status) {
             is MessageReadDateRead -> {
                 val at = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(status.readDate * 1000L))
-                tr("Прочитано в %s", at)
+                tr("Прочитано в {0}", at)
             }
             is MessageReadDateUnread -> tr("Не прочитано")
             is MessageReadDateTooOld -> null
@@ -3556,10 +3584,24 @@ class ChatRepository(
             limit = limit,
             onlyMissed = onlyMissed,
         ).getOrThrow()
+        val rawMsgs = found.messages.orEmpty().filterNotNull()
+        val callMsgs = rawMsgs.filter { it.content is MessageCall }
+        val knownStates = chatStates.value
         val chatCache = HashMap<Long, Pair<String, Int?>?>()
-        val items = found.messages.orEmpty().filterNotNull().mapNotNull { message ->
-            val call = message.content as? MessageCall ?: return@mapNotNull null
-            val info = chatCache.getOrPut(message.chatId) { callChatInfo(message.chatId) }
+        val missingIds = ArrayList<Long>()
+        callMsgs.map { it.chatId }.distinct().forEach { id ->
+            val st = knownStates[id]
+            if (st != null) chatCache[id] = st.title to st.avatarFileId
+            else missingIds += id
+        }
+        if (missingIds.isNotEmpty()) {
+            coroutineScope {
+                missingIds.map { id -> async { id to callChatInfo(id) } }.awaitAll()
+            }.forEach { (id, info) -> chatCache[id] = info }
+        }
+        val items = callMsgs.map { message ->
+            val call = message.content as MessageCall
+            val info = chatCache[message.chatId]
             val reason = call.discardReason
             val kind = when {
                 reason is CallDiscardReasonMissed -> CallKind.MISSED
@@ -3642,7 +3684,8 @@ class ChatRepository(
         )
     }
 
-    private val backfilling = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Long, Boolean>())
+    private val backfilling = ConcurrentHashMap.newKeySet<Long>()
+    private val emptyBackfilled = ConcurrentHashMap.newKeySet<Long>()
     private val backfillGate = Semaphore(4)
 
     /**
@@ -3650,7 +3693,7 @@ class ChatRepository(
      * пропадают текст и время. Спрашиваем у TDLib актуальный чат, а если и там пусто — берём из истории.
      */
     private fun backfillLastMessage(chatId: Long) {
-        if (!backfilling.add(chatId)) return
+        if (chatId in emptyBackfilled || !backfilling.add(chatId)) return
         scope.launch {
             try {
                 val last = backfillGate.withPermit {
@@ -3666,6 +3709,8 @@ class ChatRepository(
                         if (s.lastMessage != null) map else map + (chatId to s.copy(lastMessage = last))
                     }
                     publish()
+                } else {
+                    emptyBackfilled.add(chatId)
                 }
             } finally {
                 backfilling.remove(chatId)
@@ -4623,6 +4668,7 @@ class ChatRepository(
             senderId = MessageSenderUser(userId = userId),
             blockList = if (blocked) BlockListMain() else null,
         ).getOrThrow()
+        cachedBlockedIds = cachedBlockedIds?.let { cur -> if (blocked) cur + userId else cur - userId }
     }
 
     private fun MessageContent.toMedia(): MediaItem? = when (this) {
