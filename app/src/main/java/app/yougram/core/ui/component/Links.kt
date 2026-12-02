@@ -83,11 +83,15 @@ fun normalizeUrl(raw: String): String {
 fun isWebUrl(url: String): Boolean =
     url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
 
-/** Ссылки Telegram лучше отдавать системе: их откроет само приложение Telegram. */
+/** Ссылки Telegram (t.me, telegram.me, telegram.dog, tg://) разбираются и открываются прямо внутри Yougram. */
 fun isTelegramUrl(url: String): Boolean {
-    if (url.startsWith("tg:", ignoreCase = true)) return true
-    val host = runCatching { Uri.parse(url).host }.getOrNull()?.lowercase() ?: return false
-    return host == "t.me" || host.endsWith(".t.me") || host == "telegram.me" || host == "telegram.dog"
+    val raw = url.trim()
+    if (raw.startsWith("tg:", ignoreCase = true)) return true
+    val normalized = if (SchemePattern.containsMatchIn(raw)) raw else "https://$raw"
+    val host = runCatching { Uri.parse(normalized).host }.getOrNull()?.lowercase() ?: return false
+    return host == "t.me" || host.endsWith(".t.me") ||
+        host == "telegram.me" || host.endsWith(".telegram.me") ||
+        host == "telegram.dog" || host.endsWith(".telegram.dog")
 }
 
 /** HTTP без шифрования Android 9+ всё равно блокирует, поэтому поднимаем до HTTPS. */
