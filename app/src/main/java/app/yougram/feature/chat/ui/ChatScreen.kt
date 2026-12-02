@@ -157,6 +157,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -211,6 +212,7 @@ import app.yougram.core.ui.component.TextButton
 import app.yougram.core.ui.component.openExternally
 import app.yougram.core.ui.component.rememberLinkified
 import app.yougram.feature.chat.data.AvailableReactionsInfo
+import app.yougram.feature.chat.data.ReplyKeyKind
 import app.yougram.feature.chat.data.ReplyKeyboardItem
 import app.yougram.core.ui.glass.LocalGlass
 import app.yougram.core.ui.glass.backdropSource
@@ -251,7 +253,7 @@ private val ComposerHeight = 48.dp
 
 private sealed interface ComposerMode {
     data object Idle : ComposerMode
-    data class Reply(val message: MessageItem, val quote: String? = null) : ComposerMode
+    data class Reply(val message: MessageItem, val quote: String? = null, val author: String = "") : ComposerMode
     data class Edit(val message: MessageItem) : ComposerMode
 }
 
@@ -342,9 +344,10 @@ fun ChatScreen(
     var pickerOpen by remember { mutableStateOf(false) }
     var pickerTab by remember { mutableStateOf(PickerTab.Emoji) }
     var stickerQuery by remember { mutableStateOf("") }
-    val replyKb = remember(state.messages) { activeReplyKeyboard(state.messages) }
+    val replyKb by viewModel.replyKeyboard.collectAsState()
     var replyKbOpen by remember { mutableStateOf(false) }
     var botCommandsOpen by remember { mutableStateOf(false) }
+    var confirmSharePhone by remember { mutableStateOf(false) }
     LaunchedEffect(replyKb?.second) {
         if (replyKb != null) replyKbOpen = true else replyKbOpen = false
     }
@@ -695,7 +698,17 @@ fun ChatScreen(
                             },
                             onReact = { id, emoji -> viewModel.react(id, emoji); haptics(Haptics.Kind.Click) },
                             onReplyTap = { viewModel.jumpTo(it) },
-                            onSwipeReply = { mode = ComposerMode.Reply(it); haptics(Haptics.Kind.Tick) },
+                            onSwipeReply = { m ->
+                                val author = if (m.isOutgoing) tr("Вы") else m.senderKey?.let { senders[it]?.name } ?: state.title
+                                mode = ComposerMode.Reply(m, author = author)
+                                haptics(Haptics.Kind.Tick)
+                            },
+                            onInsertDraft = { text ->
+                                setDraftText(text)
+                                pickerOpen = false
+                                attachOpen = false
+                                replyKbOpen = false
+                            },
                         )
                     }
                 }
@@ -895,6 +908,7 @@ fun ChatScreen(
                             mode = ComposerMode.Idle
                         },
                         paidStars = state.paidMessageStars,
+                        placeholderOverride = replyKb?.first?.placeholder?.takeIf { it.isNotBlank() },
                         pickerOpen = pickerOpen,
                         attachOpen = attachOpen,
                         hasReplyKeyboard = replyKb != null,
@@ -1023,19 +1037,26 @@ fun ChatScreen(
                                     ReplyKeyboardPanel(
                                         keyboard = kb,
                                         onKey = { key ->
-                                            if (key.webAppUrl != null) {
-                                                openMiniApp(
-                                                    app.yougram.feature.miniapp.ui.MiniAppRequest(
-                                                        chatId = viewModel.chatId,
-                                                        botUserId = viewModel.chatId,
-                                                        url = key.webAppUrl,
-                                                        buttonText = key.text,
-                                                    ),
-                                                )
-                                            } else if (key.sendable) {
-                                                viewModel.send(key.text)
-                                            } else {
-                                                Toast.makeText(context, tr("Эта спец-кнопка пока не поддерживается"), Toast.LENGTH_SHORT).show()
+                                            when (key.kind) {
+                                                ReplyKeyKind.WEBAPP -> key.webAppUrl?.let { url ->
+                                                    openMiniApp(
+                                                        app.yougram.feature.miniapp.ui.MiniAppRequest(
+                                                            chatId = viewModel.chatId,
+                                                            botUserId = viewModel.chatId,
+                                                            url = url,
+                                                            buttonText = key.text,
+                                                        ),
+                                                    )
+                                                }
+                                                ReplyKeyKind.TEXT -> viewModel.send(key.text)
+                                                ReplyKeyKind.CONTACT -> confirmSharePhone = true
+                                                ReplyKeyKind.LOCATION -> locationOpen = true
+                                                ReplyKeyKind.POLL -> pollOpen = true
+                                                ReplyKeyKind.UNSUPPORTED -> Toast.makeText(
+                                                    context,
+                                                    tr("Эта спец-кнопка пока не поддерживается"),
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
                                             }
                                             if (kb.oneTime) {
                                                 replyKbOpen = false
@@ -1274,7 +1295,11 @@ fun ChatScreen(
             reactions = menuReactions.emojis.ifEmpty { QuickReactions },
             onDismiss = { menuFor = null },
             onReact = { viewModel.react(m.id, it) },
-            onReply = { mode = ComposerMode.Reply(m); menuFor = null },
+            onReply = {
+                val author = if (m.isOutgoing) tr("Вы") else m.senderKey?.let { senders[it]?.name } ?: state.title
+                mode = ComposerMode.Reply(m, author = author)
+                menuFor = null
+            },
             onReplyWithQuote = if (m.text.isNotBlank()) ({ quoteTarget = m; menuFor = null }) else null,
             onSave = {
                 val media = m.media
@@ -1541,12 +1566,29 @@ fun ChatScreen(
                 TextButton(
                     enabled = chosen.isNotEmpty(),
                     onClick = {
-                        mode = ComposerMode.Reply(targetMsg, chosen)
+                        val author = if (targetMsg.isOutgoing) tr("Вы") else targetMsg.senderKey?.let { senders[it]?.name } ?: state.title
+                        mode = ComposerMode.Reply(targetMsg, chosen, author = author)
                         quoteTarget = null
                     },
                 ) { Text("Цитировать") }
             },
             dismissButton = { TextButton(onClick = { quoteTarget = null }) { Text("Отмена") } },
+        )
+    }
+
+    if (confirmSharePhone) {
+        AlertDialog(
+            onDismissRequest = { confirmSharePhone = false },
+            icon = { Icon(Icons.Filled.Call, contentDescription = null) },
+            title = { Text("Отправить номер телефона?") },
+            text = { Text(tr("Ваш номер телефона будет отправлен в чат «{0}».", state.title)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmSharePhone = false
+                    viewModel.sendOwnContact()
+                }) { Text("Отправить") }
+            },
+            dismissButton = { TextButton(onClick = { confirmSharePhone = false }) { Text("Отмена") } },
         )
     }
 }
@@ -1865,6 +1907,7 @@ private fun MessageList(
     onReact: (Long, String) -> Unit,
     onReplyTap: (Long) -> Unit,
     onSwipeReply: (MessageItem) -> Unit,
+    onInsertDraft: (String) -> Unit = {},
 ) {
     val motion = MaterialTheme.motionScheme
     val lowTier = rememberDeviceTier() == DeviceTier.Low
@@ -1962,6 +2005,7 @@ private fun MessageList(
                             listHaptics(Haptics.Kind.Click)
                         }) else null,
                         onSwipeReply = { onSwipeReply(m) },
+                        onInsertDraft = onInsertDraft,
                     )
                 }
             }
@@ -2004,6 +2048,7 @@ private fun MessageRow(
     onReplyTap: () -> Unit,
     onDoubleTap: (() -> Unit)?,
     onSwipeReply: () -> Unit,
+    onInsertDraft: (String) -> Unit = {},
 ) {
     val m = entry.message
     val scheme = MaterialTheme.colorScheme
@@ -2218,14 +2263,17 @@ private fun MessageRow(
                         }
 
                         if (m.reply != null) {
+                            val replyTint = if (mine) content.copy(alpha = 0.88f) else scheme.primary
                             ReplyQuote(
                                 author = replyPreview?.author.orEmpty(),
                                 text = m.reply.quote ?: replyPreview?.text ?: "…",
                                 emojis = if (m.reply.quote != null) emptyList() else replyPreview?.emojis.orEmpty(),
                                 viewModel = viewModel,
                                 onClick = onReplyTap,
-                                tint = if (mine) scheme.primary else scheme.secondary,
-                                background = content.copy(alpha = 0.08f),
+                                tint = replyTint,
+                                textColor = content,
+                                background = replyTint.copy(alpha = 0.11f),
+                                isQuote = m.reply.quote != null,
                             )
                         }
 
@@ -2269,9 +2317,12 @@ private fun MessageRow(
                         val openLink = LocalOpenLink.current
                         val openUsername = LocalOpenUsername.current
                         var spoilerRevealed by remember(m.id) { mutableStateOf(false) }
+                        val effectiveLinkColor = remember(scheme.primary, container) {
+                            app.yougram.core.ui.theme.ensureContrast(scheme.primary, container, 3.2f)
+                        }
                         val annotated = rememberLinkified(
                             text = m.text,
-                            linkColor = scheme.primary,
+                            linkColor = effectiveLinkColor,
                             onOpen = openLink,
                             onMention = openUsername,
                             onCommand = { cmd -> viewModel.send(cmd) },
@@ -2280,6 +2331,7 @@ private fun MessageRow(
                             styles = m.styles,
                             spoilerRevealed = spoilerRevealed,
                             onToggleSpoiler = { spoilerRevealed = !spoilerRevealed },
+                            textColor = content,
                         )
                         val emojiInline = rememberEmojiInlineContent(
                             emojis = m.emojis,
@@ -2385,10 +2437,25 @@ private fun MessageRow(
                 }
             }
             if (m.buttons.isNotEmpty()) {
+                val kbScope = rememberCoroutineScope()
                 InlineKeyboard(
                     message = m,
                     viewModel = viewModel,
                     mine = mine,
+                    customBubbleBg = if (customHex != 0L) baseContainer else null,
+                    bottomOuter = if (m.hasComments) small else big,
+                    onSwitchInline = { query, _, botId ->
+                        kbScope.launch {
+                            val targetId = botId ?: viewModel.chatId
+                            val uname = viewModel.botUsername(targetId)
+                            val prefill = buildString {
+                                if (!uname.isNullOrBlank()) append("@").append(uname).append(' ')
+                                if (query.isNotBlank()) append(query.trim()).append(' ')
+                            }
+                            if (prefill.isNotEmpty()) onInsertDraft(prefill)
+                        }
+                    },
+                    onOpenUser = { uid -> viewModel.openSender(uid, onOpenProfile) },
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
@@ -2436,35 +2503,59 @@ private fun ReplyQuote(
     viewModel: ChatViewModel,
     onClick: () -> Unit,
     tint: Color,
+    textColor: Color,
     background: Color,
+    isQuote: Boolean = false,
 ) {
-    val scheme = MaterialTheme.colorScheme
     val cleanText = remember(text) { text.replace('\r', ' ').replace('\n', ' ') }
     val annotated = remember(cleanText, emojis) { annotatedWithCustomEmojis(cleanText, emojis) }
     val inline = rememberEmojiInlineContent(emojis, viewModel, 13.sp, viewModel.animateEmoji)
-    Row(
-        Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-            .height(IntrinsicSize.Min)
-            .clip(RoundedCornerShape(12.dp))
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(10.dp))
             .background(background)
             .combinedClickable(onClick = onClick)
-            .padding(end = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.width(3.dp).fillMaxHeight().background(tint))
-        Spacer(Modifier.size(8.dp))
-        Column(Modifier.padding(vertical = 4.dp)) {
-            if (author.isNotEmpty()) {
-                Text(author, style = MaterialTheme.typography.labelMedium, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            .drawBehind {
+                val barW = 3.dp.toPx()
+                val vPad = 5.dp.toPx()
+                val h = (size.height - vPad * 2f).coerceAtLeast(barW)
+                drawRoundRect(
+                    color = tint,
+                    topLeft = androidx.compose.ui.geometry.Offset(6.dp.toPx(), vPad),
+                    size = androidx.compose.ui.geometry.Size(barW, h),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(barW / 2f, barW / 2f),
+                )
             }
-            BasicText(
-                text = annotated,
-                style = MaterialTheme.typography.bodySmall.copy(color = scheme.onSurface),
-                inlineContent = inline,
-                maxLines = 2,
+            .padding(start = 15.dp, end = 10.dp, top = 5.dp, bottom = 5.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                author.ifEmpty { tr("Сообщение") },
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = tint,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
+            if (isQuote) {
+                Icon(
+                    Icons.Filled.FormatQuote,
+                    contentDescription = null,
+                    tint = tint.copy(alpha = 0.8f),
+                    modifier = Modifier.size(13.dp),
+                )
+            }
         }
+        BasicText(
+            text = annotated,
+            style = MaterialTheme.typography.bodySmall.copy(color = textColor.copy(alpha = 0.86f)),
+            inlineContent = inline,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -2572,6 +2663,7 @@ private fun Composer(
     onForgetHashtag: (String) -> Unit = {},
     onCancelMode: () -> Unit,
     paidStars: Long,
+    placeholderOverride: String? = null,
     pickerOpen: Boolean,
     attachOpen: Boolean = false,
     hasReplyKeyboard: Boolean = false,
@@ -2642,29 +2734,72 @@ private fun Composer(
             }
             AnimatedVisibility(
                 visible = mode !is ComposerMode.Idle,
-                enter = slideInVertically { it } + fadeIn(),
-                exit = slideOutVertically { it } + fadeOut(),
+                enter = slideInVertically { it } + fadeIn() + expandVertically(),
+                exit = slideOutVertically { it } + fadeOut() + shrinkVertically(),
             ) {
                 val (icon, label, preview) = when (mode) {
-                    is ComposerMode.Reply -> Triple(
-                        Icons.AutoMirrored.Filled.Reply,
-                        if (!mode.quote.isNullOrBlank()) tr("Цитата") else tr("Ответ"),
-                        mode.quote?.takeIf { it.isNotBlank() } ?: mode.message.summary,
+                    is ComposerMode.Reply -> {
+                        val title = when {
+                            !mode.quote.isNullOrBlank() && mode.author.isNotBlank() -> tr("Цитата · {0}", mode.author)
+                            !mode.quote.isNullOrBlank() -> tr("Цитата")
+                            mode.author.isNotBlank() -> tr("Ответ · {0}", mode.author)
+                            else -> tr("Ответ")
+                        }
+                        val rawPreview = mode.quote?.takeIf { it.isNotBlank() } ?: mode.message.summary
+                        Triple(Icons.AutoMirrored.Filled.Reply, title, rawPreview.replace('\r', ' ').replace('\n', ' '))
+                    }
+                    is ComposerMode.Edit -> Triple(
+                        Icons.Filled.Edit,
+                        tr("Редактирование"),
+                        mode.message.text.replace('\r', ' ').replace('\n', ' '),
                     )
-                    is ComposerMode.Edit -> Triple(Icons.Filled.Edit, tr("Редактирование"), mode.message.text)
                     ComposerMode.Idle -> Triple(Icons.AutoMirrored.Filled.Reply, "", "")
                 }
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color.Black.copy(alpha = 0.54f),
+                    contentColor = Color.White,
+                    modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 4.dp),
                 ) {
-                    Icon(icon, null, tint = scheme.primary, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.size(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(label, style = MaterialTheme.typography.labelLarge, color = scheme.primary)
-                        Text(preview, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .drawBehind {
+                                val barW = 3.dp.toPx()
+                                val vPad = 8.dp.toPx()
+                                val h = (size.height - vPad * 2f).coerceAtLeast(barW)
+                                drawRoundRect(
+                                    color = scheme.primary,
+                                    topLeft = androidx.compose.ui.geometry.Offset(10.dp.toPx(), vPad),
+                                    size = androidx.compose.ui.geometry.Size(barW, h),
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(barW / 2f, barW / 2f),
+                                )
+                            }
+                            .padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(icon, null, tint = scheme.primary, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = scheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                preview,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.80f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        IconButton(onClick = onCancelMode, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Filled.Close, tr("Отмена"), tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(18.dp))
+                        }
                     }
-                    IconButton(onClick = onCancelMode) { Icon(Icons.Filled.Close, tr("Отмена")) }
                 }
             }
 
@@ -2747,7 +2882,10 @@ private fun Composer(
                             }
                         },
                     placeholder = {
-                        Text(if (paidStars > 0) tr("Сообщение · {0} ★", paidStars) else "Сообщение")
+                        Text(
+                            if (paidStars > 0) tr("Сообщение · {0} ★", paidStars)
+                            else (placeholderOverride ?: tr("Сообщение")),
+                        )
                     },
                     shape = RoundedCornerShape(24.dp),
                     maxLines = 6,

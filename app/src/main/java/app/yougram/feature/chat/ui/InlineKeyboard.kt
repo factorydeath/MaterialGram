@@ -22,10 +22,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.NorthEast
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -41,6 +44,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,7 +74,10 @@ fun InlineKeyboard(
     viewModel: ChatViewModel,
     modifier: Modifier = Modifier,
     mine: Boolean = false,
-    customBubbleBg: androidx.compose.ui.graphics.Color? = null,
+    customBubbleBg: Color? = null,
+    bottomOuter: Dp = 18.dp,
+    onSwitchInline: ((query: String, currentChat: Boolean, botUserId: Long?) -> Unit)? = null,
+    onOpenUser: ((userId: Long) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val openLink = LocalOpenLink.current
@@ -118,26 +126,36 @@ fun InlineKeyboard(
                     ),
                 )
             }
+            InlineButtonKind.SWITCH_INLINE -> {
+                if (onSwitchInline != null) {
+                    onSwitchInline(button.query.orEmpty(), button.switchCurrentChat, message.senderUserId)
+                } else {
+                    Toast.makeText(context, tr("Переключение inline-запроса"), Toast.LENGTH_SHORT).show()
+                }
+            }
+            InlineButtonKind.USER -> {
+                val uid = button.userId
+                if (uid != null && onOpenUser != null) onOpenUser(uid)
+            }
             InlineButtonKind.OTHER ->
                 Toast.makeText(context, tr("Эта кнопка пока не поддерживается"), Toast.LENGTH_SHORT).show()
         }
     }
 
-    // Цвета кнопок синхронизированы с акцентом и адаптированы к фону пузыря:
-    //  • своё сообщение (primaryContainer): инверсия — onPrimaryContainer-фон, primaryContainer-текст
-    //  • чужое сообщение: стандартный акцент — primary-фон, onPrimary-текст
-    //  • кастомный фон: контрастный цвет поверх него
+    // Аккуратные тональные кнопки под пузырём (как в Telegram / M3 Expressive, без кричащих сплошных плашек).
     val scheme = MaterialTheme.colorScheme
     val (btnColor, btnContent) = when {
         customBubbleBg != null -> {
-            val fg = app.yougram.core.ui.theme.ensureContrast(scheme.primary, customBubbleBg, 4.5f)
-            fg to app.yougram.core.ui.theme.ensureContrast(scheme.onPrimary, fg, 4.5f)
+            val isLight = customBubbleBg.luminance() > 0.52f
+            val fg = if (isLight) Color(0xFF1A1C1E) else Color.White
+            val bg = if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.14f)
+            bg to fg
         }
-        mine -> scheme.onPrimaryContainer to scheme.primaryContainer
-        else -> scheme.primary to scheme.onPrimary
+        mine -> scheme.primaryContainer.copy(alpha = 0.85f) to scheme.onPrimaryContainer
+        else -> scheme.surfaceContainerHighest to scheme.onSurface
     }
 
-    // Сгруппированная клавиатура: внешние углы крупные, внутренние мелкие; нажатая кнопка «округляется».
+    // Сгруппированная клавиатура: верхние углы состыкованы с пузырём, нижние внешние — крупные.
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         message.buttons.forEachIndexed { rowIndex, row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -148,7 +166,8 @@ fun InlineKeyboard(
                         lastRow = rowIndex == message.buttons.lastIndex,
                         firstCol = colIndex == 0,
                         lastCol = colIndex == row.lastIndex,
-                        pending = pending == rowIndex to colIndex,
+                        bottomOuter = bottomOuter,
+                        pending = pending == (rowIndex to colIndex),
                         btnColor = btnColor,
                         btnContent = btnContent,
                         modifier = Modifier.weight(1f),
@@ -168,8 +187,8 @@ fun InlineKeyboard(
     }
 }
 
-private val KeyOuter = 12.dp
-private val KeyInner = 4.dp
+private val KeyTop = 6.dp
+private val KeyInner = 5.dp
 
 @Composable
 private fun InlineButtonCell(
@@ -178,9 +197,10 @@ private fun InlineButtonCell(
     lastRow: Boolean,
     firstCol: Boolean,
     lastCol: Boolean,
+    bottomOuter: Dp = 18.dp,
     pending: Boolean,
-    btnColor: androidx.compose.ui.graphics.Color,
-    btnContent: androidx.compose.ui.graphics.Color,
+    btnColor: Color,
+    btnContent: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -188,21 +208,21 @@ private fun InlineButtonCell(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val cornerSpec: FiniteAnimationSpec<Dp> = if (lowTier) snap() else MaterialTheme.motionScheme.fastSpatialSpec()
-    // При нажатии внутренние углы вырастают до внешних: форма «перетекает».
-    val inner by animateDpAsState(if (pressed) KeyOuter else KeyInner, cornerSpec, label = "keyInner")
+    // При нажатии внутренние углы мягко скругляются.
+    val inner by animateDpAsState(if (pressed) bottomOuter.coerceAtMost(14.dp) else KeyInner, cornerSpec, label = "keyInner")
     val i = inner.coerceAtLeast(0.dp)
     val shape = RoundedCornerShape(
-        topStart = if (firstRow && firstCol) KeyOuter else i,
-        topEnd = if (firstRow && lastCol) KeyOuter else i,
-        bottomStart = if (lastRow && firstCol) KeyOuter else i,
-        bottomEnd = if (lastRow && lastCol) KeyOuter else i,
+        topStart = if (firstRow && firstCol) KeyTop else i,
+        topEnd = if (firstRow && lastCol) KeyTop else i,
+        bottomStart = if (lastRow && firstCol) bottomOuter else i,
+        bottomEnd = if (lastRow && lastCol) bottomOuter else i,
     )
     Surface(
         modifier = modifier
+            .widthIn(min = 44.dp)
             .heightIn(min = 38.dp)
             .alpha(if (pending) 0.5f else 1f),
         shape = shape,
-        // Цвет синхронизирован с акцентом; адаптирован к фону пузыря (передаётся из InlineKeyboard).
         color = btnColor,
         contentColor = btnContent,
         interactionSource = interaction,
@@ -213,6 +233,8 @@ private fun InlineButtonCell(
                 InlineButtonKind.URL -> Icons.Filled.NorthEast
                 InlineButtonKind.WEBAPP -> Icons.Filled.RocketLaunch
                 InlineButtonKind.COPY -> Icons.Filled.ContentCopy
+                InlineButtonKind.SWITCH_INLINE -> Icons.AutoMirrored.Filled.Reply
+                InlineButtonKind.USER -> Icons.Filled.Person
                 else -> null
             }
             Text(
@@ -221,12 +243,13 @@ private fun InlineButtonCell(
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.labelLarge,
-                modifier = if (badge != null) Modifier.padding(horizontal = 14.dp) else Modifier,
+                modifier = if (badge != null) Modifier.padding(end = 14.dp) else Modifier,
             )
             if (badge != null) {
                 Icon(
                     badge,
                     contentDescription = null,
+                    tint = btnContent.copy(alpha = 0.72f),
                     modifier = Modifier.size(12.dp).align(Alignment.TopEnd),
                 )
             }

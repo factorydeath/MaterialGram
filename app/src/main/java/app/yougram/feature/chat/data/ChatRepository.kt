@@ -54,18 +54,29 @@ import dev.g000sha256.tdl.dto.InputPollOption
 import dev.g000sha256.tdl.dto.InputPollTypeRegular
 import dev.g000sha256.tdl.dto.InlineKeyboardButtonTypeCallback
 import dev.g000sha256.tdl.dto.InlineKeyboardButtonTypeCopyText
+import dev.g000sha256.tdl.dto.InlineKeyboardButtonTypeLoginUrl
+import dev.g000sha256.tdl.dto.InlineKeyboardButtonTypeSwitchInline
 import dev.g000sha256.tdl.dto.InlineKeyboardButtonTypeUrl
+import dev.g000sha256.tdl.dto.InlineKeyboardButtonTypeUser
 import dev.g000sha256.tdl.dto.CallbackQueryPayloadData
+import dev.g000sha256.tdl.dto.Contact
+import dev.g000sha256.tdl.dto.ReplyMarkup
 import dev.g000sha256.tdl.dto.ReplyMarkupInlineKeyboard
 import dev.g000sha256.tdl.dto.ReplyMarkupShowKeyboard
 import dev.g000sha256.tdl.dto.ReplyMarkupRemoveKeyboard
+import dev.g000sha256.tdl.dto.KeyboardButtonTypeRequestLocation
+import dev.g000sha256.tdl.dto.KeyboardButtonTypeRequestPhoneNumber
+import dev.g000sha256.tdl.dto.KeyboardButtonTypeRequestPoll
 import dev.g000sha256.tdl.dto.KeyboardButtonTypeText
+import dev.g000sha256.tdl.dto.KeyboardButtonTypeWebApp
+import dev.g000sha256.tdl.dto.TargetChatCurrent
 import dev.g000sha256.tdl.dto.InputAnimation
 import dev.g000sha256.tdl.dto.InputChatPhotoStatic
 import dev.g000sha256.tdl.dto.InputDocument
 import dev.g000sha256.tdl.dto.InputFileId
 import dev.g000sha256.tdl.dto.InputFileLocal
 import dev.g000sha256.tdl.dto.InputMessageAnimation
+import dev.g000sha256.tdl.dto.InputMessageContact
 import dev.g000sha256.tdl.dto.InputMessageContent
 import dev.g000sha256.tdl.dto.InputMessageDocument
 import dev.g000sha256.tdl.dto.InputMessagePhoto
@@ -350,7 +361,7 @@ data class StickerItem(
 )
 
 /** Тип кнопки inline-клавиатуры бота. */
-enum class InlineButtonKind { URL, CALLBACK, COPY, WEBAPP, OTHER }
+enum class InlineButtonKind { URL, CALLBACK, COPY, WEBAPP, SWITCH_INLINE, USER, OTHER }
 
 data class InlineButton(
     val text: String,
@@ -358,13 +369,46 @@ data class InlineButton(
     val url: String? = null,
     val data: ByteArray? = null,
     val copyText: String? = null,
+    val query: String? = null,
+    val switchCurrentChat: Boolean = false,
+    val userId: Long? = null,
 )
 
-/** Кнопка reply-клавиатуры бота (панель под полем ввода). sendable=false — спец-кнопка (контакт, гео…). */
-/** [webAppUrl] != null — кнопка открывает мини-приложение, а не отправляет текст. */
-data class ReplyKey(val text: String, val sendable: Boolean, val webAppUrl: String? = null)
+enum class ReplyKeyKind { TEXT, WEBAPP, CONTACT, LOCATION, POLL, UNSUPPORTED }
 
-data class ReplyKeyboardItem(val rows: List<List<ReplyKey>>, val oneTime: Boolean)
+/** Кнопка reply-клавиатуры бота (панель под полем ввода). */
+data class ReplyKey(
+    val text: String,
+    val sendable: Boolean,
+    val webAppUrl: String? = null,
+    val kind: ReplyKeyKind = if (webAppUrl != null) ReplyKeyKind.WEBAPP else if (sendable) ReplyKeyKind.TEXT else ReplyKeyKind.UNSUPPORTED,
+    val forceQuizPoll: Boolean = false,
+    val forceRegularPoll: Boolean = false,
+)
+
+data class ReplyKeyboardItem(
+    val rows: List<List<ReplyKey>>,
+    val oneTime: Boolean,
+    val isPersistent: Boolean = false,
+    val placeholder: String = "",
+)
+
+/** Обновление inline-разметки или reply-клавиатуры существующего сообщения от бота. */
+data class ReplyMarkupEvent(
+    val chatId: Long,
+    val messageId: Long,
+    val buttons: List<List<InlineButton>>,
+    val replyKeyboard: ReplyKeyboardItem?,
+    val removed: Boolean,
+)
+
+/** Изменение активной reply-клавиатуры чата по событию TDLib updateChatReplyMarkup. */
+data class ChatReplyKeyboardEvent(
+    val chatId: Long,
+    val messageId: Long,
+    val keyboard: ReplyKeyboardItem?,
+    val removed: Boolean,
+)
 
 /** Ответ бота на нажатие callback-кнопки. */
 data class ButtonAnswer(val text: String, val showAlert: Boolean, val url: String)
@@ -812,6 +856,12 @@ class ChatRepository(
     private val _pollEvents = MutableSharedFlow<PollEvent>(extraBufferCapacity = 64)
     val pollEvents: SharedFlow<PollEvent> = _pollEvents.asSharedFlow()
 
+    private val _replyMarkupEvents = MutableSharedFlow<ReplyMarkupEvent>(extraBufferCapacity = 64)
+    val replyMarkupEvents: SharedFlow<ReplyMarkupEvent> = _replyMarkupEvents.asSharedFlow()
+
+    private val _chatReplyKeyboardEvents = MutableSharedFlow<ChatReplyKeyboardEvent>(extraBufferCapacity = 32)
+    val chatReplyKeyboardEvents: SharedFlow<ChatReplyKeyboardEvent> = _chatReplyKeyboardEvents.asSharedFlow()
+
     private val _yougramUsers = MutableStateFlow<Set<Long>>(emptySet())
     /** Пользователи, у которых найдена метка Yougram. */
     val yougramUsers: StateFlow<Set<Long>> = _yougramUsers.asStateFlow()
@@ -1160,6 +1210,30 @@ class ChatRepository(
         }
         client.messageIsPinnedUpdates.collectSafe("messageIsPinned") { update ->
             _pinEvents.tryEmit(PinEvent(update.chatId, update.messageId, update.isPinned))
+        }
+        client.messageEditedUpdates.collectSafe("messageEdited") { update ->
+            val markup = update.replyMarkup
+            _replyMarkupEvents.tryEmit(
+                ReplyMarkupEvent(
+                    chatId = update.chatId,
+                    messageId = update.messageId,
+                    buttons = buttonsOf(markup),
+                    replyKeyboard = replyKeyboardOf(markup),
+                    removed = markup is ReplyMarkupRemoveKeyboard,
+                ),
+            )
+        }
+        client.chatReplyMarkupUpdates.collectSafe("chatReplyMarkup") { update ->
+            val msg = update.replyMarkupMessage
+            val markup = msg?.replyMarkup
+            _chatReplyKeyboardEvents.tryEmit(
+                ChatReplyKeyboardEvent(
+                    chatId = update.chatId,
+                    messageId = msg?.id ?: 0L,
+                    keyboard = replyKeyboardOf(markup),
+                    removed = msg == null || markup is ReplyMarkupRemoveKeyboard,
+                ),
+            )
         }
         client.messageSendSucceededUpdates.collectSafe("messageSendSucceeded") { update ->
             sentIdMap[update.oldMessageId] = update.message.id
@@ -2212,13 +2286,15 @@ class ChatRepository(
     ): FormattedText {
         var finalText = rawText
         val outStyles = ArrayList(styles)
-        if (styles.isEmpty() && customEmojis.isEmpty()) {
-            val parsed = parseInlineMarkdown(rawText)
-            finalText = parsed.first
-            outStyles.addAll(parsed.second)
+        var finalEmojis = customEmojis
+        if (styles.isEmpty()) {
+            val parsed = parseInlineMarkdownMapped(rawText, customEmojis)
+            finalText = parsed.text
+            outStyles.addAll(parsed.styles)
+            finalEmojis = parsed.emojis
         }
         val base = mentionEntities(finalText, mentions)
-        val emojiEntities = customEmojis.mapNotNull { e ->
+        val emojiEntities = finalEmojis.mapNotNull { e ->
             if (e.offset >= 0 && e.length > 0 && e.offset + e.length <= finalText.length) {
                 TextEntity(offset = e.offset, length = e.length, type = TextEntityTypeCustomEmoji(customEmojiId = e.id))
             } else null
@@ -2240,56 +2316,143 @@ class ChatRepository(
         return FormattedText(text = finalText, entities = entities)
     }
 
-    private fun parseInlineMarkdown(src: String): Pair<String, List<StyleSpan>> {
-        val hasQuotes = src.lines().any { it.startsWith("> ") }
+    private class MappedMarkdown(
+        val text: String,
+        val styles: List<StyleSpan>,
+        val emojis: List<CustomEmojiSpan>,
+    )
+
+    private fun parseInlineMarkdownMapped(
+        src: String,
+        customEmojis: List<CustomEmojiSpan> = emptyList(),
+    ): MappedMarkdown {
+        val hasQuotes = src.startsWith("> ") || src.contains("\n> ")
         if (!hasQuotes && !src.contains("**") && !src.contains("__") && !src.contains("++") &&
             !src.contains("~~") && !src.contains("||") && !src.contains('`')
         ) {
-            return src to emptyList()
+            return MappedMarkdown(src, emptyList(), customEmojis)
         }
+        val sb = StringBuilder(src.length)
+        val spans = ArrayList<StyleSpan>()
+        val srcToOut = IntArray(src.length + 1)
         val rules = listOf(
             "**" to StyleKind.BOLD,
             "__" to StyleKind.ITALIC,
             "++" to StyleKind.UNDERLINE,
             "~~" to StyleKind.STRIKETHROUGH,
             "||" to StyleKind.SPOILER,
-            "`" to StyleKind.CODE,
         )
-        val sb = StringBuilder()
-        val spans = ArrayList<StyleSpan>()
-        val lines = src.split('\n')
-        lines.forEachIndexed { lineIdx, rawLine ->
-            if (lineIdx > 0) sb.append('\n')
-            val isQuote = rawLine.startsWith("> ")
-            val line = if (isQuote) rawLine.removePrefix("> ") else rawLine
-            val lineStartOut = sb.length
-            var i = 0
-            while (i < line.length) {
+
+        fun emitMappedRange(from: Int, to: Int) {
+            val lineStart = sb.length
+            var isLineStart = from == 0 || src[from - 1] == '\n'
+            var quoteLineStart = -1
+            var i = from
+            while (i < to) {
+                srcToOut[i] = sb.length
+                if (isLineStart) {
+                    if (quoteLineStart >= 0 && sb.length > quoteLineStart) {
+                        spans += StyleSpan(quoteLineStart, sb.length - quoteLineStart, StyleKind.QUOTE)
+                    }
+                    quoteLineStart = -1
+                    if (i + 1 < to && src[i] == '>' && src[i + 1] == ' ') {
+                        srcToOut[i] = sb.length
+                        srcToOut[i + 1] = sb.length
+                        i += 2
+                        quoteLineStart = sb.length
+                        isLineStart = false
+                        continue
+                    }
+                }
+                if (src[i] == '\n') {
+                    if (quoteLineStart >= 0 && sb.length > quoteLineStart) {
+                        spans += StyleSpan(quoteLineStart, sb.length - quoteLineStart, StyleKind.QUOTE)
+                        quoteLineStart = -1
+                    }
+                    sb.append('\n')
+                    i++
+                    srcToOut[i] = sb.length
+                    isLineStart = true
+                    continue
+                }
+                isLineStart = false
+
+                // Многострочный блок кода ```...```
+                if (i + 2 < to && src.startsWith("```", i)) {
+                    val close = src.indexOf("```", i + 3).takeIf { it in (i + 3) until to }
+                    if (close != null) {
+                        var bodyStart = i + 3
+                        if (bodyStart < close && src[bodyStart] == '\n') bodyStart++
+                        for (k in i until bodyStart) srcToOut[k] = sb.length
+                        val startOut = sb.length
+                        for (k in bodyStart until close) {
+                            srcToOut[k] = sb.length
+                            sb.append(src[k])
+                        }
+                        if (sb.length > startOut) spans += StyleSpan(startOut, sb.length - startOut, StyleKind.CODE)
+                        for (k in close until close + 3) srcToOut[k] = sb.length
+                        i = close + 3
+                        continue
+                    }
+                }
+
+                // Однострочный или многострочный `code` (без рекурсивного парсинга внутри кода).
+                if (src[i] == '`') {
+                    val close = src.indexOf('`', i + 1).takeIf { it in (i + 1) until to }
+                    if (close != null && close > i + 1) {
+                        srcToOut[i] = sb.length
+                        val startOut = sb.length
+                        for (k in (i + 1) until close) {
+                            srcToOut[k] = sb.length
+                            sb.append(src[k])
+                        }
+                        spans += StyleSpan(startOut, sb.length - startOut, StyleKind.CODE)
+                        srcToOut[close] = sb.length
+                        i = close + 1
+                        continue
+                    }
+                }
+
                 var matched = false
                 for ((delim, kind) in rules) {
-                    if (line.startsWith(delim, i)) {
-                        val end = line.indexOf(delim, i + delim.length)
-                        if (end > i + delim.length) {
-                            val content = line.substring(i + delim.length, end)
+                    if (i + delim.length <= to && src.startsWith(delim, i)) {
+                        val close = src.indexOf(delim, i + delim.length).takeIf { it in (i + delim.length) until to }
+                        if (close != null && close > i + delim.length) {
+                            for (k in i until i + delim.length) srcToOut[k] = sb.length
                             val startOut = sb.length
-                            sb.append(content)
-                            spans += StyleSpan(startOut, content.length, kind)
-                            i = end + delim.length
+                            // Поддержка вложенного форматирования, кроме переноса строки-цитаты внутри inline.
+                            emitMappedRange(i + delim.length, close)
+                            if (sb.length > startOut) spans += StyleSpan(startOut, sb.length - startOut, kind)
+                            for (k in close until close + delim.length) srcToOut[k] = sb.length
+                            i = close + delim.length
                             matched = true
                             break
                         }
                     }
                 }
                 if (!matched) {
-                    sb.append(line[i])
+                    sb.append(src[i])
                     i++
                 }
             }
-            if (isQuote && sb.length > lineStartOut) {
-                spans += StyleSpan(lineStartOut, sb.length - lineStartOut, StyleKind.QUOTE)
+            if (quoteLineStart >= 0 && sb.length > quoteLineStart) {
+                spans += StyleSpan(quoteLineStart, sb.length - quoteLineStart, StyleKind.QUOTE)
             }
+            if (to <= src.length) srcToOut[to] = sb.length
+            // Сдерживаем unused warning, lineStart служит точкой отладки.
+            if (lineStart < 0) sb.append("")
         }
-        return sb.toString() to spans
+
+        emitMappedRange(0, src.length)
+        srcToOut[src.length] = sb.length
+        val outText = sb.toString()
+        val mappedEmojis = if (customEmojis.isEmpty()) emptyList() else customEmojis.mapNotNull { e ->
+            val s = srcToOut[e.offset.coerceIn(0, src.length)]
+            val en = srcToOut[(e.offset + e.length).coerceIn(0, src.length)]
+            val len = (en - s).coerceAtLeast(if (s < outText.length) 1 else 0)
+            if (len > 0 && s + len <= outText.length) CustomEmojiSpan(s, len, e.id) else null
+        }
+        return MappedMarkdown(outText, spans, mappedEmojis)
     }
 
     private fun SendSchedule.toSchedulingState(): MessageSchedulingState = when (this) {
@@ -4013,30 +4176,97 @@ class ChatRepository(
                 .map { }
         }
 
-    private fun replyKeyboardOf(m: Message): ReplyKeyboardItem? {
-        val markup = m.replyMarkup as? ReplyMarkupShowKeyboard ?: return null
+    private fun replyKeyboardOf(m: Message): ReplyKeyboardItem? = replyKeyboardOf(m.replyMarkup)
+
+    private fun replyKeyboardOf(replyMarkup: ReplyMarkup?): ReplyKeyboardItem? {
+        val markup = replyMarkup as? ReplyMarkupShowKeyboard ?: return null
         val rows = markup.rows.orEmpty().filterNotNull().map { row ->
             row.orEmpty().filterNotNull().map { b ->
-                ReplyKey(b.text, b.type is KeyboardButtonTypeText, (b.type as? dev.g000sha256.tdl.dto.KeyboardButtonTypeWebApp)?.url)
+                when (val t = b.type) {
+                    is KeyboardButtonTypeText -> ReplyKey(b.text, sendable = true, kind = ReplyKeyKind.TEXT)
+                    is KeyboardButtonTypeWebApp -> ReplyKey(b.text, sendable = false, webAppUrl = t.url, kind = ReplyKeyKind.WEBAPP)
+                    is KeyboardButtonTypeRequestPhoneNumber -> ReplyKey(b.text, sendable = false, kind = ReplyKeyKind.CONTACT)
+                    is KeyboardButtonTypeRequestLocation -> ReplyKey(b.text, sendable = false, kind = ReplyKeyKind.LOCATION)
+                    is KeyboardButtonTypeRequestPoll -> ReplyKey(
+                        text = b.text,
+                        sendable = false,
+                        kind = ReplyKeyKind.POLL,
+                        forceQuizPoll = t.forceQuiz,
+                        forceRegularPoll = t.forceRegular,
+                    )
+                    else -> ReplyKey(b.text, sendable = false, kind = ReplyKeyKind.UNSUPPORTED)
+                }
             }
         }.filter { it.isNotEmpty() }
-        return if (rows.isEmpty()) null else ReplyKeyboardItem(rows, markup.oneTime)
+        return if (rows.isEmpty()) null else ReplyKeyboardItem(
+            rows = rows,
+            oneTime = markup.oneTime,
+            isPersistent = markup.isPersistent,
+            placeholder = markup.inputFieldPlaceholder,
+        )
     }
 
-    private fun buttonsOf(m: Message): List<List<InlineButton>> {
-        val markup = m.replyMarkup as? ReplyMarkupInlineKeyboard ?: return emptyList()
+    private fun buttonsOf(m: Message): List<List<InlineButton>> = buttonsOf(m.replyMarkup)
+
+    private fun buttonsOf(replyMarkup: ReplyMarkup?): List<List<InlineButton>> {
+        val markup = replyMarkup as? ReplyMarkupInlineKeyboard ?: return emptyList()
         return markup.rows.orEmpty().filterNotNull().map { row ->
             row.orEmpty().filterNotNull().map { b ->
                 when (val t = b.type) {
                     is InlineKeyboardButtonTypeUrl -> InlineButton(b.text, InlineButtonKind.URL, url = t.url)
+                    is InlineKeyboardButtonTypeLoginUrl -> InlineButton(b.text, InlineButtonKind.URL, url = t.url)
                     is InlineKeyboardButtonTypeCallback -> InlineButton(b.text, InlineButtonKind.CALLBACK, data = t.data)
                     is InlineKeyboardButtonTypeCopyText -> InlineButton(b.text, InlineButtonKind.COPY, copyText = t.text)
                     is dev.g000sha256.tdl.dto.InlineKeyboardButtonTypeWebApp -> InlineButton(b.text, InlineButtonKind.WEBAPP, url = t.url)
+                    is InlineKeyboardButtonTypeSwitchInline -> InlineButton(
+                        text = b.text,
+                        kind = InlineButtonKind.SWITCH_INLINE,
+                        query = t.query,
+                        switchCurrentChat = t.targetChat is TargetChatCurrent,
+                    )
+                    is InlineKeyboardButtonTypeUser -> InlineButton(b.text, InlineButtonKind.USER, userId = t.userId)
                     else -> InlineButton(b.text, InlineButtonKind.OTHER)
                 }
             }
         }.filter { it.isNotEmpty() }
     }
+
+    /** Отправляет свой номер телефона боту по кнопке «Поделиться номером». */
+    suspend fun sendOwnContact(chatId: Long) = withContext(Dispatchers.IO) {
+        val me = client.getMe().getOrThrow()
+        client.sendMessage(
+            chatId = chatId,
+            topicId = topicParam(chatId),
+            replyTo = threadReply(chatId),
+            options = null,
+            replyMarkup = null,
+            inputMessageContent = InputMessageContact(
+                contact = Contact(
+                    phoneNumber = me.phoneNumber,
+                    firstName = me.firstName,
+                    lastName = me.lastName,
+                    vcard = "",
+                    userId = me.id,
+                ),
+            ),
+        ).getOrThrow()
+        Unit
+    }
+
+    /** Основной @username бота/собеседника (без «@»), если есть. */
+    suspend fun chatUsername(userId: Long): String? = runCatching {
+        client.getUser(userId = userId).getOrThrow().usernames?.activeUsernames?.firstOrNull()
+    }.getOrNull()
+
+    /** Запрашивает актуальный replyMarkupMessage у TDLib для чата с ботом (если он был старше последних 50 сообщений). */
+    suspend fun activeChatReplyKeyboard(chatId: Long): ChatReplyKeyboardEvent? = runCatching {
+        val chat = client.getChat(chatId = chatId).getOrThrow()
+        val msgId = chat.replyMarkupMessageId
+        if (msgId == 0L) return@runCatching null
+        val msg = client.getMessage(chatId = chatId, messageId = msgId).getOrThrow()
+        val kb = replyKeyboardOf(msg.replyMarkup)
+        ChatReplyKeyboardEvent(chatId, msg.id, kb, removed = kb == null)
+    }.getOrNull()
 
     // ------------------------------------------------------------------ Мини-приложения (Telegram Web Apps)
 
