@@ -204,6 +204,7 @@ fun rememberLinkified(
     styles: List<StyleSpan> = emptyList(),
     spoilerRevealed: Boolean = false,
     onToggleSpoiler: () -> Unit = {},
+    textColor: Color = Color.Unspecified,
 ): AnnotatedString {
     val currentOpen by rememberUpdatedState(onOpen)
     val currentMention by rememberUpdatedState(onMention)
@@ -211,14 +212,34 @@ fun rememberLinkified(
     val currentCommand by rememberUpdatedState(onCommand)
     val currentToggleSpoiler by rememberUpdatedState(onToggleSpoiler)
     val tokens = remember(text, emojis, links) { tokenize(text, emojis, links) }
-    return remember(text, linkColor, tokens, styles, spoilerRevealed) {
+    val toneBase = if (textColor != Color.Unspecified) textColor else linkColor
+    return remember(text, linkColor, toneBase, tokens, styles, spoilerRevealed) {
+        val spoilerRanges = if (!spoilerRevealed) {
+            styles.asSequence()
+                .filter { it.kind == StyleKind.SPOILER }
+                .map { s ->
+                    val start = s.offset.coerceIn(0, text.length)
+                    val end = (s.offset + s.length).coerceIn(start, text.length)
+                    start to end
+                }
+                .filter { (a, b) -> a < b }
+                .toList()
+        } else emptyList()
+
+        fun hiddenBySpoiler(start: Int, end: Int): Boolean =
+            spoilerRanges.any { (a, b) -> start < b && end > a }
+
         buildAnnotatedString {
             var cursor = 0
             for (t in tokens) {
                 if (t.start < cursor) continue
                 append(text.substring(cursor, t.start))
+                val masked = !spoilerRevealed && t.emojiId == 0L && hiddenBySpoiler(t.start, t.end)
                 if (t.emojiId != 0L) {
                     appendInlineContent(customEmojiKey(t.emojiId), text.substring(t.start, t.end))
+                } else if (masked) {
+                    // Ссылка/упоминание внутри закрытого спойлера: не светим цветом и при тапе открываем спойлер.
+                    append(text.substring(t.start, t.end))
                 } else if (t.command) {
                     withLink(
                         LinkAnnotation.Clickable(
@@ -265,33 +286,36 @@ fun rememberLinkified(
                     StyleKind.UNDERLINE -> addStyle(SpanStyle(textDecoration = TextDecoration.Underline), start, end)
                     StyleKind.STRIKETHROUGH -> addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough), start, end)
                     StyleKind.CODE -> addStyle(
-                        SpanStyle(fontFamily = FontFamily.Monospace, background = linkColor.copy(alpha = 0.12f)),
+                        SpanStyle(
+                            fontFamily = FontFamily.Monospace,
+                            background = toneBase.copy(alpha = 0.12f),
+                        ),
                         start,
                         end,
                     )
                     StyleKind.QUOTE -> addStyle(
-                        SpanStyle(fontStyle = FontStyle.Italic, background = linkColor.copy(alpha = 0.09f)),
+                        SpanStyle(background = toneBase.copy(alpha = 0.08f)),
                         start,
                         end,
                     )
                     StyleKind.SPOILER -> {
                         if (!spoilerRevealed) {
                             addStyle(
-                                SpanStyle(color = Color.Transparent, background = linkColor.copy(alpha = 0.28f)),
-                                start,
-                                end,
-                            )
-                            addLink(
-                                LinkAnnotation.Clickable(
-                                    tag = "spoiler",
-                                    linkInteractionListener = { currentToggleSpoiler() },
-                                ),
+                                SpanStyle(color = Color.Transparent, background = toneBase.copy(alpha = 0.24f)),
                                 start,
                                 end,
                             )
                         } else {
-                            addStyle(SpanStyle(background = linkColor.copy(alpha = 0.08f)), start, end)
+                            addStyle(SpanStyle(background = toneBase.copy(alpha = 0.09f)), start, end)
                         }
+                        addLink(
+                            LinkAnnotation.Clickable(
+                                tag = "spoiler",
+                                linkInteractionListener = { currentToggleSpoiler() },
+                            ),
+                            start,
+                            end,
+                        )
                     }
                 }
             }

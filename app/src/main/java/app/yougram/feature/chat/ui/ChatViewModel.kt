@@ -13,6 +13,7 @@ import app.yougram.feature.chat.data.FileState
 import app.yougram.feature.chat.data.GifItem
 import app.yougram.feature.chat.data.MessageItem
 import app.yougram.feature.chat.data.PinnedItem
+import app.yougram.feature.chat.data.ReplyKeyboardItem
 import app.yougram.feature.chat.data.ReplyPreview
 import app.yougram.feature.chat.data.ReplyRef
 import app.yougram.feature.chat.data.ScheduledItem
@@ -133,6 +134,9 @@ class ChatViewModel(
     }
 
     val typingWatch = settings.typingWatch
+    private val _replyKeyboard = MutableStateFlow<Pair<ReplyKeyboardItem, Long>?>(null)
+    /** Активная reply-клавиатура бота в чате (живые обновления + начальная история). */
+    val replyKeyboard: StateFlow<Pair<ReplyKeyboardItem, Long>?> = _replyKeyboard.asStateFlow()
 
     /** Сообщения, которые открепили событием после открытия чата: начальная загрузка не должна их вернуть. */
     private val unpinnedByEvent = HashSet<Long>()
@@ -455,7 +459,43 @@ class ChatViewModel(
                     if (s.messages.any { it.id == message.id }) s
                     else s.copy(messages = listOf(message) + s.messages)
                 }
-                if (!message.isOutgoing) repository.markRead(chatId, listOf(message.id))
+                if (!message.isOutgoing) {
+                    when {
+                        message.removesKeyboard -> _replyKeyboard.value = null
+                        message.replyKeyboard != null -> _replyKeyboard.value = message.replyKeyboard to message.id
+                    }
+                    repository.markRead(chatId, listOf(message.id))
+                }
+            }
+        }
+        viewModelScope.launch {
+            repository.replyMarkupEvents.collect { event ->
+                if (event.chatId != chatId) return@collect
+                _state.update { s ->
+                    s.copy(
+                        messages = s.messages.map {
+                            if (it.id == event.messageId) {
+                                it.copy(
+                                    buttons = event.buttons,
+                                    replyKeyboard = event.replyKeyboard,
+                                    removesKeyboard = event.removed,
+                                )
+                            } else it
+                        },
+                    )
+                }
+                val cur = _replyKeyboard.value
+                if (cur != null && cur.second == event.messageId) {
+                    _replyKeyboard.value = if (event.removed || event.replyKeyboard == null) null else (event.replyKeyboard to event.messageId)
+                } else if (!event.removed && event.replyKeyboard != null) {
+                    _replyKeyboard.value = event.replyKeyboard to event.messageId
+                }
+            }
+        }
+        viewModelScope.launch {
+            repository.chatReplyKeyboardEvents.collect { event ->
+                if (event.chatId != chatId) return@collect
+                _replyKeyboard.value = if (event.removed || event.keyboard == null) null else (event.keyboard to event.messageId)
             }
         }
         // Отправленное сообщение получает настоящий id вместо временного — иначе правка/удаление/ответ
@@ -691,6 +731,15 @@ class ChatViewModel(
                     }
 
                     applySnapshot(remoteHistory, finishLoading = true)
+                    val activeFromHistory = activeReplyKeyboard(remoteHistory.asReversed())
+                    _replyKeyboard.value = activeFromHistory
+                    if (activeFromHistory == null && chatInfo.isBot) {
+                        launch {
+                            repository.activeChatReplyKeyboard(chatId)?.let { ev ->
+                                if (!ev.removed && ev.keyboard != null) _replyKeyboard.value = ev.keyboard to ev.messageId
+                            }
+                        }
+                    }
                     repository.markRead(chatId, remoteHistory.filter { !it.isOutgoing }.map { it.id })
                     if (initialMessageId != 0L) {
                         // Даём списку примениться и закончить стартовую прокрутку вниз.
@@ -781,8 +830,20 @@ class ChatViewModel(
     }
 
     fun dismissReplyKeyboard(messageId: Long) {
+        _replyKeyboard.value = null
+        _state.update { s ->
+            s.copy(
+                messages = s.messages.map {
+                    if (it.id == messageId) it.copy(replyKeyboard = null, removesKeyboard = true) else it
+                },
+            )
+        }
         viewModelScope.launch { repository.deleteReplyMarkup(chatId, messageId) }
     }
+
+    fun sendOwnContact() = sendMedia { repository.sendOwnContact(chatId) }
+
+    suspend fun botUsername(userId: Long): String? = repository.chatUsername(userId)
 
     fun pin(messageId: Long) = action("Сообщение закреплено") { repository.pinMessage(chatId, messageId) }
 

@@ -9,18 +9,26 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Poll
+import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import app.yougram.core.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -31,6 +39,7 @@ import app.yougram.core.ui.DeviceTier
 import app.yougram.core.ui.rememberDeviceTier
 import app.yougram.feature.chat.data.MessageItem
 import app.yougram.feature.chat.data.ReplyKey
+import app.yougram.feature.chat.data.ReplyKeyKind
 import app.yougram.feature.chat.data.ReplyKeyboardItem
 
 /** Активная reply-клавиатура: берётся от последнего входящего сообщения с разметкой (список: новые — первыми). */
@@ -43,10 +52,10 @@ fun activeReplyKeyboard(messages: List<MessageItem>): Pair<ReplyKeyboardItem, Lo
     return null
 }
 
-private val ReplyKeyOuter = 16.dp
-private val ReplyKeyInner = 6.dp
+private val ReplyKeyOuter = 14.dp
+private val ReplyKeyInner = 5.dp
 
-/** Панель кнопок бота под полем ввода: ряды равной ширины, сгруппированные скругления. */
+/** Панель кнопок бота под полем ввода: ряды равной ширины, спокойный тональный стиль M3. */
 @Composable
 fun ReplyKeyboardPanel(
     keyboard: ReplyKeyboardItem,
@@ -56,13 +65,13 @@ fun ReplyKeyboardPanel(
     Column(
         modifier
             .fillMaxWidth()
-            .heightIn(max = 300.dp)
+            .heightIn(max = 260.dp)
             .verticalScroll(rememberScrollState())
-            .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         keyboard.rows.forEachIndexed { rowIndex, row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 row.forEachIndexed { colIndex, key ->
                     ReplyKeyCell(
                         key = key,
@@ -90,7 +99,7 @@ private fun ReplyKeyCell(
     onClick: () -> Unit,
 ) {
     val lowTier = rememberDeviceTier() == DeviceTier.Low
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = androidx.compose.runtime.remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val cornerSpec: FiniteAnimationSpec<Dp> = if (lowTier) snap() else MaterialTheme.motionScheme.fastSpatialSpec()
     val inner by animateDpAsState(if (pressed) ReplyKeyOuter else ReplyKeyInner, cornerSpec, label = "replyKeyInner")
@@ -101,15 +110,36 @@ private fun ReplyKeyCell(
         bottomStart = if (lastRow && firstCol) ReplyKeyOuter else i,
         bottomEnd = if (lastRow && lastCol) ReplyKeyOuter else i,
     )
+    val scheme = MaterialTheme.colorScheme
     Surface(
-        modifier = modifier.heightIn(min = 52.dp),
+        modifier = modifier.heightIn(min = 44.dp),
         shape = shape,
-        color = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
+        color = scheme.surfaceContainerHighest,
+        contentColor = scheme.onSurface,
         interactionSource = interaction,
         onClick = onClick,
     ) {
-        Box(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            val icon = when (key.kind) {
+                ReplyKeyKind.WEBAPP -> Icons.Filled.RocketLaunch
+                ReplyKeyKind.CONTACT -> Icons.Filled.Phone
+                ReplyKeyKind.LOCATION -> Icons.Filled.LocationOn
+                ReplyKeyKind.POLL -> Icons.Filled.Poll
+                else -> null
+            }
+            if (icon != null) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = scheme.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+            }
             Text(
                 key.text,
                 maxLines = 2,
