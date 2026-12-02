@@ -517,9 +517,10 @@ class ChatViewModel(
             repository.sendSucceeded.collect { event ->
                 if (event.chatId != chatId) return@collect
                 _state.update { s ->
-                    if (s.messages.none { it.id == event.oldMessageId }) return@update s
-                    val replaced = s.messages.filterNot { it.id == event.message.id }
-                        .map { if (it.id == event.oldMessageId) event.message else it }
+                    val prev = s.messages.firstOrNull { it.id == event.oldMessageId } ?: return@update s
+                    val stabilized = event.message.copy(stableKey = prev.itemKey)
+                    val replaced = s.messages.filterNot { it.id == stabilized.id }
+                        .map { if (it.id == event.oldMessageId) stabilized else it }
                     s.copy(messages = replaced.sortedByDescending { it.id })
                 }
             }

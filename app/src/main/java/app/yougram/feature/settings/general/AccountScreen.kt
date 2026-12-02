@@ -297,10 +297,10 @@ fun AccountScreen(
     when (dialog) {
         AccountDialog.Username -> EditDialog(
             title = "Имя пользователя",
-            labels = listOf("Имя пользователя"),
+            labels = listOf("Ник (a–z, 0–9, _, от 5 символов)"),
             initial = listOf(account?.editableUsername ?: account?.username.orEmpty()),
             onConfirm = { values ->
-                viewModel.saveUsername(values[0])
+                viewModel.saveUsername(values[0].trim().removePrefix("@"))
                 dialog = null
             },
             onDismiss = { dialog = null },
