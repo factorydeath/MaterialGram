@@ -12,6 +12,12 @@ import dev.g000sha256.tdl.TdlResult
 import dev.g000sha256.tdl.dto.AuthorizationState
 import dev.g000sha256.tdl.dto.AuthorizationStateClosed
 import dev.g000sha256.tdl.dto.AuthorizationStateWaitTdlibParameters
+import dev.g000sha256.tdl.dto.ConnectionState
+import dev.g000sha256.tdl.dto.ConnectionStateConnecting
+import dev.g000sha256.tdl.dto.ConnectionStateConnectingToProxy
+import dev.g000sha256.tdl.dto.ConnectionStateReady
+import dev.g000sha256.tdl.dto.ConnectionStateUpdating
+import dev.g000sha256.tdl.dto.ConnectionStateWaitingForNetwork
 import dev.g000sha256.tdl.dto.NetworkType
 import dev.g000sha256.tdl.dto.NetworkTypeMobile
 import dev.g000sha256.tdl.dto.NetworkTypeMobileRoaming
@@ -38,6 +44,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
+enum class ConnectionStatus {
+    Connecting,
+    ConnectingToProxy,
+    WaitingForNetwork,
+    Updating,
+    Ready,
+}
+
 /**
  * Единственная точка контакта с TDLib. Всё остальное приложение работает через
  * репозитории и не знает про generated-классы библиотеки — если API TDLib
@@ -52,6 +66,9 @@ class TelegramClient(
 
     private val _authState = MutableStateFlow<AuthorizationState?>(null)
     val authState: StateFlow<AuthorizationState?> = _authState.asStateFlow()
+
+    private val _connectionStatus = MutableStateFlow(ConnectionStatus.Connecting)
+    val connectionStatus: StateFlow<ConnectionStatus> = _connectionStatus.asStateFlow()
 
     /** true, если в local.properties не заданы TG_API_ID / TG_API_HASH. */
     private val _credentialsMissing = MutableStateFlow(false)
@@ -121,6 +138,18 @@ class TelegramClient(
 
     fun start() {
         registerNetworkMonitor()
+        scope.launch {
+            client.connectionStateUpdates.collect { update ->
+                _connectionStatus.value = when (update.state) {
+                    is ConnectionStateConnecting -> ConnectionStatus.Connecting
+                    is ConnectionStateConnectingToProxy -> ConnectionStatus.ConnectingToProxy
+                    is ConnectionStateWaitingForNetwork -> ConnectionStatus.WaitingForNetwork
+                    is ConnectionStateUpdating -> ConnectionStatus.Updating
+                    is ConnectionStateReady -> ConnectionStatus.Ready
+                    else -> ConnectionStatus.Connecting
+                }
+            }
+        }
         scope.launch {
             client.optionUpdates.collect { update ->
                 if (update.name == AUTHENTICATION_TOKEN_OPTION) {

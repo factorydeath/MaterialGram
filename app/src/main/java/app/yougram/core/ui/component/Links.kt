@@ -18,6 +18,8 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
@@ -50,6 +52,8 @@ private val EmailPattern = Regex(
 private val MentionPattern = Regex("""(?<![\p{L}\p{N}_@./])@([A-Za-z][A-Za-z0-9_]{3,31})(?![A-Za-z0-9_])""")
 // #тег: буквы, цифры и «_», не чисто из цифр; не трогаем якоря внутри ссылок (…/page#top) и слова вида a#b.
 private val HashtagPattern = Regex("""(?<![\p{L}\p{N}_&/#])#([\p{L}\p{N}_]{1,64})(?![\p{L}\p{N}_])""")
+// /команда или /команда@bot в сообщениях ботов и групп.
+private val BotCommandPattern = Regex("""(?<![\p{L}\p{N}_/:-])(/[A-Za-z][A-Za-z0-9_]{0,63}(?:@[A-Za-z][A-Za-z0-9_]{3,31})?)(?![\p{L}\p{N}_/])""")
 private val SchemePattern = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
 private const val TrailingPunctuation = ".,;:!?)]}»\u2026"
 
@@ -65,6 +69,11 @@ private fun trimUrlEnd(raw: String): String {
 
 /** Ссылка, спрятанная за текстом сообщения (TextUrl из Telegram): диапазон символов и адрес. */
 data class LinkSpan(val offset: Int, val length: Int, val url: String)
+
+enum class StyleKind { BOLD, ITALIC, UNDERLINE, STRIKETHROUGH, CODE, SPOILER, QUOTE }
+
+/** Форматирование фрагмента текста из Telegram (жирный, курсив, код, спойлер и др.). */
+data class StyleSpan(val offset: Int, val length: Int, val kind: StyleKind)
 
 fun normalizeUrl(raw: String): String {
     val t = raw.trim()
@@ -93,7 +102,15 @@ fun openExternally(context: Context, url: String) {
     }
 }
 
-private class LinkToken(val start: Int, val end: Int, val value: String, val mention: Boolean, val emojiId: Long = 0L, val hashtag: Boolean = false)
+private class LinkToken(
+    val start: Int,
+    val end: Int,
+    val value: String,
+    val mention: Boolean,
+    val emojiId: Long = 0L,
+    val hashtag: Boolean = false,
+    val command: Boolean = false,
+)
 
 private fun overlaps(tokens: List<LinkToken>, from: Int, to: Int, start: Int, end: Int): Boolean =
     (from until to).any { start < tokens[it].end && end > tokens[it].start }
@@ -155,6 +172,12 @@ private fun tokenize(text: String, emojis: List<CustomEmojiSpan>, links: List<Li
         if (overlaps(tokens, 0, tokens.size, start, end)) continue
         tokens += LinkToken(start, end, match.value, mention = false, hashtag = true)
     }
+    if (text.indexOf('/') >= 0) for (match in BotCommandPattern.findAll(text)) {
+        val start = match.range.first
+        val end = match.range.last + 1
+        if (overlaps(tokens, 0, tokens.size, start, end)) continue
+        tokens += LinkToken(start, end, match.groupValues[1], mention = false, command = true)
+    }
     val textTokens = tokens.size
     for (e in emojis) {
         val end = e.offset + e.length
@@ -167,7 +190,7 @@ private fun tokenize(text: String, emojis: List<CustomEmojiSpan>, links: List<Li
     return tokens
 }
 
-/** Текст сообщения, в котором ссылки и @юзернеймы подсвечены и кликабельны. */
+/** Текст сообщения, в котором ссылки, @юзернеймы, команды, спойлеры и форматирование кликабельны и стилизованы. */
 @Composable
 fun rememberLinkified(
     text: String,
@@ -175,14 +198,20 @@ fun rememberLinkified(
     onOpen: (String) -> Unit,
     onMention: (String) -> Unit = {},
     onHashtag: (String) -> Unit = LocalOpenHashtag.current,
+    onCommand: (String) -> Unit = {},
     emojis: List<CustomEmojiSpan> = emptyList(),
     links: List<LinkSpan> = emptyList(),
+    styles: List<StyleSpan> = emptyList(),
+    spoilerRevealed: Boolean = false,
+    onToggleSpoiler: () -> Unit = {},
 ): AnnotatedString {
     val currentOpen by rememberUpdatedState(onOpen)
     val currentMention by rememberUpdatedState(onMention)
     val currentHashtag by rememberUpdatedState(onHashtag)
+    val currentCommand by rememberUpdatedState(onCommand)
+    val currentToggleSpoiler by rememberUpdatedState(onToggleSpoiler)
     val tokens = remember(text, emojis, links) { tokenize(text, emojis, links) }
-    return remember(text, linkColor, tokens) {
+    return remember(text, linkColor, tokens, styles, spoilerRevealed) {
         buildAnnotatedString {
             var cursor = 0
             for (t in tokens) {
@@ -190,6 +219,14 @@ fun rememberLinkified(
                 append(text.substring(cursor, t.start))
                 if (t.emojiId != 0L) {
                     appendInlineContent(customEmojiKey(t.emojiId), text.substring(t.start, t.end))
+                } else if (t.command) {
+                    withLink(
+                        LinkAnnotation.Clickable(
+                            tag = "command",
+                            styles = TextLinkStyles(SpanStyle(color = linkColor, fontWeight = FontWeight.Medium)),
+                            linkInteractionListener = { currentCommand(t.value) },
+                        ),
+                    ) { append(text.substring(t.start, t.end)) }
                 } else if (t.hashtag) {
                     withLink(
                         LinkAnnotation.Clickable(
@@ -218,6 +255,46 @@ fun rememberLinkified(
                 cursor = t.end
             }
             append(text.substring(cursor))
+            for (s in styles) {
+                val start = s.offset.coerceIn(0, text.length)
+                val end = (s.offset + s.length).coerceIn(start, text.length)
+                if (start >= end) continue
+                when (s.kind) {
+                    StyleKind.BOLD -> addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, end)
+                    StyleKind.ITALIC -> addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, end)
+                    StyleKind.UNDERLINE -> addStyle(SpanStyle(textDecoration = TextDecoration.Underline), start, end)
+                    StyleKind.STRIKETHROUGH -> addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough), start, end)
+                    StyleKind.CODE -> addStyle(
+                        SpanStyle(fontFamily = FontFamily.Monospace, background = linkColor.copy(alpha = 0.12f)),
+                        start,
+                        end,
+                    )
+                    StyleKind.QUOTE -> addStyle(
+                        SpanStyle(fontStyle = FontStyle.Italic, background = linkColor.copy(alpha = 0.09f)),
+                        start,
+                        end,
+                    )
+                    StyleKind.SPOILER -> {
+                        if (!spoilerRevealed) {
+                            addStyle(
+                                SpanStyle(color = Color.Transparent, background = linkColor.copy(alpha = 0.28f)),
+                                start,
+                                end,
+                            )
+                            addLink(
+                                LinkAnnotation.Clickable(
+                                    tag = "spoiler",
+                                    linkInteractionListener = { currentToggleSpoiler() },
+                                ),
+                                start,
+                                end,
+                            )
+                        } else {
+                            addStyle(SpanStyle(background = linkColor.copy(alpha = 0.08f)), start, end)
+                        }
+                    }
+                }
+            }
         }
     }
 }

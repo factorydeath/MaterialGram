@@ -1,7 +1,12 @@
 package app.yougram
 
 import android.app.Application
+import android.util.Log
 import app.yougram.core.di.AppContainer
+import java.io.File
+import java.io.PrintWriter
+import java.io.StringWriter
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,11 +27,15 @@ class YougramApp : Application() {
 
     val container: AppContainer get() = mutableContainer.value
 
-    private val reloadScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val reloadScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate +
+            CoroutineExceptionHandler { _, e -> Log.e("YougramApp", "reload error", e) },
+    )
     private val reloadMutex = Mutex()
 
     override fun onCreate() {
         super.onCreate()
+        installCrashHandler()
         // Нативный tgcalls читает контекст из этого поля.
         org.telegram.messenger.ApplicationLoader.applicationContext = applicationContext
         app.yougram.core.i18n.Localization.init(this)
@@ -58,6 +67,20 @@ class YougramApp : Application() {
                 mutableContainer.value = fresh
                 if (!sameDir) old.shutdown()
             }
+        }
+    }
+
+    private fun installCrashHandler() {
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            runCatching {
+                val sw = StringWriter()
+                throwable.printStackTrace(PrintWriter(sw))
+                val msg = "thread=${thread.name}\n$sw"
+                Log.e("YougramCrash", msg)
+                File(filesDir, "crash_last.log").writeText(msg)
+            }
+            prev?.uncaughtException(thread, throwable)
         }
     }
 }

@@ -17,21 +17,33 @@ object HalloweenEvent {
 
     private const val Prefs = "yougram_promo"
     private const val KeyEnabled = "events_enabled"
+    private const val KeyParticles = "particles_enabled"
 
     /** Состояние Compose: при переключении всё оформление обновляется сразу. */
     var themingEnabled by mutableStateOf(true)
         private set
 
+    /** Отдельное выключение падающих частиц («снега» / тыкв) в шапке и на фонах. */
+    var particlesEnabled by mutableStateOf(true)
+        private set
+
     /** Вызывается один раз при старте приложения. */
     fun init(context: Context) {
-        themingEnabled = context.getSharedPreferences(Prefs, Context.MODE_PRIVATE)
-            .getBoolean(KeyEnabled, true)
+        val sp = context.getSharedPreferences(Prefs, Context.MODE_PRIVATE)
+        themingEnabled = sp.getBoolean(KeyEnabled, true)
+        particlesEnabled = sp.getBoolean(KeyParticles, true)
     }
 
     fun setThemingEnabled(context: Context, enabled: Boolean) {
         themingEnabled = enabled
         context.getSharedPreferences(Prefs, Context.MODE_PRIVATE)
             .edit().putBoolean(KeyEnabled, enabled).apply()
+    }
+
+    fun setParticlesEnabled(context: Context, enabled: Boolean) {
+        particlesEnabled = enabled
+        context.getSharedPreferences(Prefs, Context.MODE_PRIVATE)
+            .edit().putBoolean(KeyParticles, enabled).apply()
     }
 
     /** Идёт ли ивент по датам (без учёта настройки). */
@@ -41,4 +53,8 @@ object HalloweenEvent {
     /** Нужно ли сейчас рисовать ивентовое оформление: ивент идёт и оно не выключено в настройках. */
     fun isActive(now: LocalDateTime = LocalDateTime.now()): Boolean =
         themingEnabled && isInPeriod(now)
+
+    /** Нужно ли рисовать падающий снег/частицы в шапке и на заставках. */
+    fun shouldDrawParticles(now: LocalDateTime = LocalDateTime.now()): Boolean =
+        particlesEnabled && isActive(now)
 }

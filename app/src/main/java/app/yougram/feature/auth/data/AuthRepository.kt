@@ -2,9 +2,12 @@ package app.yougram.feature.auth.data
 
 import android.telephony.PhoneNumberUtils
 import android.util.Log
+import app.yougram.core.telegram.ConnectionStatus
 import app.yougram.core.telegram.TelegramClient
 import app.yougram.core.telegram.getOrThrow
 import app.yougram.feature.account.data.AccountManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import dev.g000sha256.tdl.dto.AuthorizationState
 import dev.g000sha256.tdl.dto.AuthorizationStateReady
 import dev.g000sha256.tdl.dto.AuthorizationStateWaitCode
@@ -59,14 +62,17 @@ class AuthRepository(
     /** Fallback с Firebase уже пробовали для текущего номера (защита от цикла повторных запросов). */
     private var firebaseFallbackUsed = false
 
+    val connectionStatus = telegram.connectionStatus
+
     val step: Flow<AuthStep> = combine(telegram.authState, telegram.credentialsMissing, lastPhone) { state, missing, phone ->
         if (missing) AuthStep.MissingCredentials else state.toStep(phone)
     }
 
     /** Работает и из шага «код» (смена номера), и из шага QR (переход на вход по номеру). */
     suspend fun sendPhone(phone: String) {
-        val p = phone.trim()
-        val digits = p.filter { it.isDigit() }
+        val raw = phone.trim()
+        val digits = raw.filter { it.isDigit() }
+        val normalized = if (raw.startsWith("+")) "+$digits" else digits
 
         // Как в LoginActivity: номер, который уже залогинен в другом аккаунте, второй раз не добавляем.
         val duplicate = accounts.accounts.value.firstOrNull {
@@ -75,11 +81,12 @@ class AuthRepository(
         if (duplicate != null) throw AccountAlreadyAddedException(duplicate.id)
 
         firebaseFallbackUsed = false
+        val settings = withContext(Dispatchers.IO) { codeSettings.create(digits) }
         telegram.client.setAuthenticationPhoneNumber(
-            phoneNumber = p,
-            settings = codeSettings.create(digits),
+            phoneNumber = normalized,
+            settings = settings,
         ).getOrThrow()
-        lastPhone.value = p
+        lastPhone.value = raw
     }
 
     /** Запрос QR-входа: дальше TDLib сам присылает AuthorizationStateWaitOtherDeviceConfirmation со ссылкой. */

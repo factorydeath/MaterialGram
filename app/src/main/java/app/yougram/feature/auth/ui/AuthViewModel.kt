@@ -8,10 +8,13 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.yougram.core.settings.ProxyEntry
 import app.yougram.core.settings.SettingsRepository
+import app.yougram.core.telegram.ConnectionStatus
 import app.yougram.feature.auth.data.AccountAlreadyAddedException
 import app.yougram.feature.auth.data.AuthRepository
 import app.yougram.feature.auth.data.AuthStep
 import app.yougram.feature.auth.data.CodeVia
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +23,7 @@ import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 
 class AuthViewModel(
     private val repository: AuthRepository,
@@ -28,6 +32,7 @@ class AuthViewModel(
 
     val step: StateFlow<AuthStep> = repository.step
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AuthStep.Loading)
+    val connectionStatus: StateFlow<ConnectionStatus> = repository.connectionStatus
 
     /** Сохранённые прокси и активный (то же хранилище, что и в «Данные и память»). */
     val proxies: StateFlow<List<ProxyEntry>> = settings.proxies
@@ -41,6 +46,8 @@ class AuthViewModel(
     /** true — пользователь нажал «Изменить номер» / «Войти по номеру» и видит поле телефона поверх шага кода или QR. */
     private val _editPhone = MutableStateFlow(false)
     val editPhone: StateFlow<Boolean> = _editPhone.asStateFlow()
+
+    private var activeJob: Job? = null
 
     init {
         // Сервер выбрал Firebase-SMS, который сторонний клиент получить не может: сразу просим другой способ,
@@ -57,6 +64,12 @@ class AuthViewModel(
     fun resendCode() = run { repository.resendCode() }
     fun submitPassword(password: String) = run { repository.sendPassword(password) }
 
+    fun cancelRequest() {
+        activeJob?.cancel()
+        activeJob = null
+        _ui.update { Ui() }
+    }
+
     fun startQr() {
         // QR уже запрошен (мы лишь «заглянули» на экран номера из QR) — просто возвращаемся к нему.
         if (step.value is AuthStep.QrLogin) {
@@ -67,11 +80,11 @@ class AuthViewModel(
         run(onDone = { _editPhone.value = false }) { repository.requestQr() }
     }
     fun startEditPhone() {
-        _ui.update { Ui() }
+        cancelRequest()
         _editPhone.value = true
     }
     fun cancelEditPhone() {
-        _ui.update { Ui() }
+        cancelRequest()
         _editPhone.value = false
     }
 
@@ -86,12 +99,21 @@ class AuthViewModel(
     }
 
     private fun run(onDone: () -> Unit = {}, block: suspend () -> Unit) {
-        viewModelScope.launch {
+        activeJob?.cancel()
+        activeJob = viewModelScope.launch {
             _ui.update { Ui(busy = true) }
             try {
-                block()
+                withTimeout(AUTH_REQUEST_TIMEOUT_MS) { block() }
                 _ui.update { Ui() }
                 onDone()
+            } catch (e: CancellationException) {
+                if (e is kotlinx.coroutines.TimeoutCancellationException) {
+                    _ui.update {
+                        Ui(error = tr("Сервер Telegram не отвечает. Проверьте интернет или включите прокси"))
+                    }
+                } else {
+                    _ui.update { Ui() }
+                }
             } catch (e: Exception) {
                 android.util.Log.w("YougramAuth", "auth request failed: ${e.message}")
                 _ui.update { Ui(error = humanize(e.message)) }
@@ -118,6 +140,8 @@ class AuthViewModel(
     }
 
     companion object {
+        private const val AUTH_REQUEST_TIMEOUT_MS = 25_000L
+
         fun factory(repository: AuthRepository, settings: SettingsRepository): ViewModelProvider.Factory = viewModelFactory {
             initializer { AuthViewModel(repository, settings) }
         }
