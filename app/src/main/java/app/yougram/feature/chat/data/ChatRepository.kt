@@ -96,6 +96,9 @@ import dev.g000sha256.tdl.dto.MessageAnimation
 import dev.g000sha256.tdl.dto.MessageCall
 import dev.g000sha256.tdl.dto.MessageLocation
 import dev.g000sha256.tdl.dto.MessageLiveLocation
+import dev.g000sha256.tdl.dto.MessageRefundedUpgradedGift
+import dev.g000sha256.tdl.dto.MessageUpgradedGift
+import dev.g000sha256.tdl.dto.MessageUpgradedGiftPurchaseOffer
 import dev.g000sha256.tdl.dto.MessageReadDateMyPrivacyRestricted
 import dev.g000sha256.tdl.dto.MessageReadDateRead
 import dev.g000sha256.tdl.dto.MessageReadDateTooOld
@@ -621,11 +624,14 @@ data class ProfileDetails(
     /** Основной username без @. */
     val username: String?,
     val otherUsernames: List<String>,
+    val collectibleUsernames: List<String> = emptyList(),
+    val disabledUsernames: List<String> = emptyList(),
     /** Ссылка вида t.me/... для групп и каналов. */
     val link: String?,
     val id: Long,
     val avatarFileId: Int?,
     val muted: Boolean = false,
+    val isAnonymousPhone: Boolean = false,
     /** Можно менять название, описание и фото. */
     val canEdit: Boolean = false,
     /** Можно менять публичный адрес (создатель супергруппы или канала). */
@@ -2248,21 +2254,38 @@ class ChatRepository(
         val quoteObj = replyQuote?.trim()?.takeIf { it.isNotEmpty() }?.let { q ->
             InputTextQuote(text = FormattedText(text = q, entities = emptyArray()), position = 0)
         }
-        val sendOptions = schedule?.toSendOptions() ?: if (silent) {
-            MessageSendOptions(
+        val paidStars = chatPaidStars(chatId)
+        val baseOptions = schedule?.toSendOptions()
+        val sendOptions = when {
+            baseOptions != null && paidStars > 0L -> MessageSendOptions(
+                suggestedPostInfo = baseOptions.suggestedPostInfo,
+                disableNotification = baseOptions.disableNotification,
+                fromBackground = baseOptions.fromBackground,
+                protectContent = baseOptions.protectContent,
+                allowPaidBroadcast = baseOptions.allowPaidBroadcast,
+                paidMessageStarCount = paidStars,
+                updateOrderOfInstalledStickerSets = baseOptions.updateOrderOfInstalledStickerSets,
+                schedulingState = baseOptions.schedulingState,
+                effectId = baseOptions.effectId,
+                sendingId = baseOptions.sendingId,
+                onlyPreview = baseOptions.onlyPreview,
+            )
+            baseOptions != null -> baseOptions
+            silent || paidStars > 0L -> MessageSendOptions(
                 suggestedPostInfo = null,
-                disableNotification = true,
+                disableNotification = silent,
                 fromBackground = false,
                 protectContent = false,
                 allowPaidBroadcast = false,
-                paidMessageStarCount = 0L,
+                paidMessageStarCount = paidStars,
                 updateOrderOfInstalledStickerSets = false,
                 schedulingState = null,
                 effectId = 0L,
                 sendingId = 0,
                 onlyPreview = false,
             )
-        } else null
+            else -> null
+        }
         client.sendMessage(
             chatId = chatId,
             topicId = topicParam(chatId),
@@ -2633,6 +2656,9 @@ class ChatRepository(
                 val full = fullDef.await()
                 val meId = meDef.await()
                 val names = user.usernames?.activeUsernames?.toList().orEmpty()
+                val collectibleNames = user.usernames?.collectibleUsernames?.toList().orEmpty()
+                val disabledNames = user.usernames?.disabledUsernames?.toList().orEmpty()
+                val phoneStr = user.phoneNumber.takeIf { it.isNotEmpty() }?.let { "+$it" }
                 val bot = user.type is UserTypeBot
                 if (!bot && full != null) noteBio(user.id, full.bio?.text.orEmpty())
                 val self = meId != 0L && user.id == meId
@@ -2642,14 +2668,17 @@ class ChatRepository(
                     title = if (self) "${user.firstName} ${user.lastName}".trim() else chat.displayTitle(),
                     subtitle = if (bot) tr("бот") else statusText(user),
                     description = YougramBadge.strip(full?.bio?.text.orEmpty()),
-                    phone = user.phoneNumber.takeIf { it.isNotEmpty() }?.let { "+$it" },
+                    phone = phoneStr,
                     username = names.firstOrNull(),
                     otherUsernames = names.drop(1),
+                    collectibleUsernames = collectibleNames,
+                    disabledUsernames = disabledNames,
                     link = null,
                     id = user.id,
                     avatarFileId = big?.id,
                     canEdit = self,
                     isSelf = self,
+                    isAnonymousPhone = phoneStr?.removePrefix("+")?.startsWith("888") == true,
                 )
             }
             is ChatTypeSupergroup -> coroutineScope {
@@ -2658,6 +2687,8 @@ class ChatRepository(
                 val group = groupDef.await()
                 val full = fullDef.await()
                 val names = group.usernames?.activeUsernames?.toList().orEmpty()
+                val collectibleNames = group.usernames?.collectibleUsernames?.toList().orEmpty()
+                val disabledNames = group.usernames?.disabledUsernames?.toList().orEmpty()
                 val count = maxOf(full?.memberCount ?: 0, group.memberCount)
                 ProfileDetails(
                     kind = if (type.isChannel) ProfileKind.CHANNEL else ProfileKind.GROUP,
@@ -2668,6 +2699,8 @@ class ChatRepository(
                     phone = null,
                     username = names.firstOrNull(),
                     otherUsernames = names.drop(1),
+                    collectibleUsernames = collectibleNames,
+                    disabledUsernames = disabledNames,
                     link = names.firstOrNull()?.let { "t.me/$it" }
                         ?: full?.inviteLink?.inviteLink?.removePrefix("https://"),
                     id = chatId,
@@ -3116,12 +3149,36 @@ class ChatRepository(
     private fun captionOf(text: String): FormattedText? =
         text.trim().takeIf { it.isNotEmpty() }?.let { FormattedText(text = it, entities = emptyArray()) }
 
+    private suspend fun chatPaidStars(chatId: Long): Long = runCatching {
+        when (val type = client.getChat(chatId = chatId).getOrThrow().type) {
+            is ChatTypePrivate -> client.getUser(userId = type.userId).getOrThrow().paidMessageStarCount
+            is ChatTypeSupergroup -> client.getSupergroup(supergroupId = type.supergroupId).getOrThrow().paidMessageStarCount
+            else -> 0L
+        }
+    }.getOrDefault(0L)
+
     private suspend fun sendContent(chatId: Long, content: InputMessageContent) {
+        val paidStars = chatPaidStars(chatId)
+        val options = if (paidStars > 0L) {
+            MessageSendOptions(
+                suggestedPostInfo = null,
+                disableNotification = false,
+                fromBackground = false,
+                protectContent = false,
+                allowPaidBroadcast = false,
+                paidMessageStarCount = paidStars,
+                updateOrderOfInstalledStickerSets = false,
+                schedulingState = null,
+                effectId = 0L,
+                sendingId = 0,
+                onlyPreview = false,
+            )
+        } else null
         client.sendMessage(
             chatId = chatId,
             topicId = topicParam(chatId),
             replyTo = threadReply(chatId),
-            options = null,
+            options = options,
             replyMarkup = null,
             inputMessageContent = content,
         ).getOrThrow()
@@ -3962,8 +4019,16 @@ class ChatRepository(
             append("🎁 ")
             append(tr("Подарок"))
             if (c.gift.starCount > 0) append(" · ⭐ ${c.gift.starCount}")
+            if (c.uniqueGiftNumber > 0) append(" #${c.uniqueGiftNumber}")
             if (c.text.text.isNotBlank()) append("\n${c.text.text}")
         }
+        is MessageUpgradedGift -> buildString {
+            append("💎 ")
+            append("${c.gift.title} #${c.gift.number}")
+            if (c.gift.name.isNotBlank()) append("\nhttps://t.me/nft/${c.gift.name}")
+        }
+        is MessageRefundedUpgradedGift -> "↩️ ${tr("Возврат коллекционного подарка")}"
+        is MessageUpgradedGiftPurchaseOffer -> "💎 ${tr("Предложение о покупке подарка")}"
         is MessageGiftedStars -> "⭐ ${tr("Подарок: {0} звёзд", c.starCount)}"
         is MessageGiftedPremium -> "✨ ${tr("Подарок: Telegram Premium ({0} мес.)", c.monthCount)}"
         is MessageLocation, is MessageVenue -> ""
@@ -4672,6 +4737,12 @@ class ChatRepository(
         }
         ImportMusicResult(added = added, sourceTitle = sourceTitle)
     }
+
+    internal fun mapTdSticker(s: TdSticker): StickerItem = mapSticker(s)
+
+    internal suspend fun giftOwnerForChat(chatId: Long): MessageSender = ownerSenderFor(chatId)
+
+    internal suspend fun giftSenderLabel(sender: MessageSender?): String? = senderLabel(sender)
 
     /** Определяет отправителя-владельца подарков для пользователя или канала. */
     private suspend fun ownerSenderFor(chatId: Long): MessageSender {

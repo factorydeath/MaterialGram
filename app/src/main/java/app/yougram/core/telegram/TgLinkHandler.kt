@@ -7,6 +7,7 @@ sealed interface TgLinkResult {
     data class OpenProfile(val chatId: Long) : TgLinkResult
     data class OpenStory(val chatId: Long, val storyId: Int) : TgLinkResult
     data class OpenInstantView(val url: String) : TgLinkResult
+    data class OpenUpgradedGift(val slug: String) : TgLinkResult
     data class OpenUrl(val url: String) : TgLinkResult
     /** Приглашение в чат, где мы ещё не состоим: перед вступлением спрашиваем пользователя. */
     data class JoinInvite(val url: String, val title: String) : TgLinkResult

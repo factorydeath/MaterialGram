@@ -16,6 +16,7 @@ import dev.g000sha256.tdl.dto.InternalLinkTypePublicChat
 import dev.g000sha256.tdl.dto.InternalLinkTypeSavedMessages
 import dev.g000sha256.tdl.dto.InternalLinkTypeStory
 import dev.g000sha256.tdl.dto.InternalLinkTypeUnknownDeepLink
+import dev.g000sha256.tdl.dto.InternalLinkTypeUpgradedGift
 import dev.g000sha256.tdl.dto.InternalLinkTypeUserPhoneNumber
 import dev.g000sha256.tdl.dto.InternalLinkTypeWebApp
 import dev.g000sha256.tdl.dto.MessageTopicForum
@@ -87,6 +88,8 @@ suspend fun TdlClient.resolveInternalLink(rawUrl: String): TgLinkResult {
         }
         is InternalLinkTypeGame ->
             searchPublicChat(type.botUsername).okOrNull()?.let { TgLinkResult.OpenChat(it.id) } ?: TgLinkResult.Failed
+        is InternalLinkTypeUpgradedGift ->
+            if (type.name.isNotBlank()) TgLinkResult.OpenUpgradedGift(type.name) else TgLinkResult.Failed
         is InternalLinkTypeWebApp -> miniAppLink(type.botUsername, type.webAppShortName, type.startParameter)
         is InternalLinkTypeMainWebApp -> miniAppLink(type.botUsername, null, type.startParameter)
         is InternalLinkTypeUnknownDeepLink -> fallbackPublicChat(url)
@@ -96,9 +99,16 @@ suspend fun TdlClient.resolveInternalLink(rawUrl: String): TgLinkResult {
 
 private suspend fun TdlClient.fallbackPublicChat(url: String): TgLinkResult {
     val parsed = runCatching { Uri.parse(url) }.getOrNull() ?: return TgLinkResult.Failed
+    // t.me/nft/<slug>
+    val segs = parsed.pathSegments.orEmpty()
+    if (segs.size >= 2 && segs[0].equals("nft", ignoreCase = true) && segs[1].isNotBlank()) {
+        return TgLinkResult.OpenUpgradedGift(segs[1].trim())
+    }
     val username = when {
         parsed.scheme.equals("tg", ignoreCase = true) && parsed.host.equals("resolve", ignoreCase = true) ->
             parsed.getQueryParameter("domain")?.trim()
+        parsed.scheme.equals("tg", ignoreCase = true) && parsed.host.equals("nft", ignoreCase = true) ->
+            parsed.getQueryParameter("slug")?.trim()?.takeIf { it.isNotEmpty() }?.let { return TgLinkResult.OpenUpgradedGift(it) }
         else -> {
             val seg = parsed.pathSegments?.firstOrNull()?.trim().orEmpty()
             seg.takeIf { it.isNotEmpty() && !it.startsWith("+") && it != "joinchat" && it != "c" && it != "s" }

@@ -1,6 +1,7 @@
 package app.yougram.feature.settings.general
 
 import android.widget.Toast
+import app.yougram.core.i18n.tr
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,9 +18,16 @@ import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Phone
+import app.yougram.feature.gift.data.CollectibleDetails
+import app.yougram.feature.gift.data.GiftRepository
+import app.yougram.feature.gift.ui.CollectibleInfoDialog
+import app.yougram.feature.gift.ui.ManageUsernamesDialog
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -75,13 +83,42 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private enum class AccountDialog { Username, Phone, Birthdate, Channels, AddAccount, Logout, DeleteAvatar }
+private enum class AccountDialog { Username, Usernames, Phone, Birthdate, Channels, AddAccount, Logout, DeleteAvatar }
 
 @Composable
-fun AccountScreen(viewModel: SettingsDetailsViewModel, accountManager: AccountManager, contentPadding: PaddingValues) {
+fun AccountScreen(
+    viewModel: SettingsDetailsViewModel,
+    accountManager: AccountManager,
+    contentPadding: PaddingValues,
+    giftRepository: GiftRepository? = null,
+) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
     val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    var collectibleDetails by remember { mutableStateOf<CollectibleDetails?>(null) }
+    var collectibleLoading by remember { mutableStateOf(false) }
+    var collectibleError by remember { mutableStateOf<String?>(null) }
+    var showCollectibleDialog by remember { mutableStateOf(false) }
+    fun inspectCollectible(uname: String? = null, phone: String? = null) {
+        val repo = giftRepository ?: return
+        showCollectibleDialog = true
+        collectibleLoading = true
+        collectibleError = null
+        collectibleDetails = null
+        scope.launch {
+            runCatching {
+                if (uname != null) repo.collectibleUsernameInfo(uname)
+                else repo.collectiblePhoneInfo(phone.orEmpty())
+            }.onSuccess {
+                collectibleDetails = it
+                collectibleLoading = false
+            }.onFailure { e ->
+                collectibleError = e.message ?: tr("Не удалось получить данные с Fragment")
+                collectibleLoading = false
+            }
+        }
+    }
     LaunchedEffect(Unit) {
         viewModel.loadAccount()
         viewModel.loadAvatarState()
@@ -122,17 +159,36 @@ fun AccountScreen(viewModel: SettingsDetailsViewModel, accountManager: AccountMa
             item {
                 SettingRow(
                     if (hideOwn) app.yougram.core.ui.OWN_PHONE_MASK else account?.phone?.ifEmpty { "—" } ?: "…",
-                    subtitle = if (hideOwn) "Номер скрыт" else "Нажмите, чтобы изменить номер телефона",
-                    icon = Icons.Filled.Phone,
-                    onClick = if (hideOwn) null else ({ if (account != null) dialog = AccountDialog.Phone }),
+                    subtitle = when {
+                        hideOwn -> "Номер скрыт"
+                        account?.isAnonymousPhone == true -> "Анонимный номер (+888) · нажмите для Fragment / смены"
+                        else -> "Нажмите, чтобы изменить номер телефона"
+                    },
+                    icon = if (account?.isAnonymousPhone == true && !hideOwn) Icons.Filled.Diamond else Icons.Filled.Phone,
+                    onClick = if (hideOwn) null else ({
+                        val p = account?.phone.orEmpty()
+                        if (account?.isAnonymousPhone == true && giftRepository != null) inspectCollectible(phone = p)
+                        else if (account != null) dialog = AccountDialog.Phone
+                    }),
                 )
             }
             item {
+                val multiCount = (account?.activeUsernames.orEmpty().size + account?.disabledUsernames.orEmpty().size + account?.collectibleUsernames.orEmpty().size)
+                val hasExtras = account?.collectibleUsernames?.isNotEmpty() == true || multiCount > 1
                 SettingRow(
                     if (hideOwn) app.yougram.core.ui.OWN_USERNAME_MASK else account?.username?.let { "@$it" } ?: "Не задано",
-                    subtitle = "Имя пользователя",
+                    subtitle = when {
+                        hideOwn -> "Имя пользователя"
+                        account?.collectibleUsernames?.isNotEmpty() == true ->
+                            "Имя пользователя · коллекционные NFT (${account.collectibleUsernames.size})"
+                        else -> "Имя пользователя"
+                    },
                     icon = Icons.Filled.AlternateEmail,
-                    onClick = if (hideOwn) null else ({ if (account != null) dialog = AccountDialog.Username }),
+                    onClick = if (hideOwn) null else ({
+                        if (account != null) {
+                            dialog = if (hasExtras) AccountDialog.Usernames else AccountDialog.Username
+                        }
+                    }),
                 )
             }
             item {
@@ -242,11 +298,22 @@ fun AccountScreen(viewModel: SettingsDetailsViewModel, accountManager: AccountMa
         AccountDialog.Username -> EditDialog(
             title = "Имя пользователя",
             labels = listOf("Имя пользователя"),
-            initial = listOf(account?.username.orEmpty()),
+            initial = listOf(account?.editableUsername ?: account?.username.orEmpty()),
             onConfirm = { values ->
                 viewModel.saveUsername(values[0])
                 dialog = null
             },
+            onDismiss = { dialog = null },
+        )
+        AccountDialog.Usernames -> ManageUsernamesDialog(
+            active = account?.activeUsernames.orEmpty(),
+            disabled = account?.disabledUsernames.orEmpty(),
+            collectible = account?.collectibleUsernames.orEmpty(),
+            editable = account?.editableUsername,
+            onToggle = { uname, enable -> viewModel.toggleUsernameActive(uname, enable) },
+            onMoveUp = { uname -> viewModel.moveUsernameUp(uname) },
+            onCollectibleInfo = { uname -> inspectCollectible(uname = uname) },
+            onEditPrimary = { dialog = AccountDialog.Username },
             onDismiss = { dialog = null },
         )
         AccountDialog.Phone -> EditDialog(
@@ -326,6 +393,15 @@ fun AccountScreen(viewModel: SettingsDetailsViewModel, accountManager: AccountMa
             onDismiss = { dialog = null },
         )
         null -> Unit
+    }
+
+    if (showCollectibleDialog) {
+        CollectibleInfoDialog(
+            details = collectibleDetails,
+            loading = collectibleLoading,
+            error = collectibleError,
+            onDismiss = { showCollectibleDialog = false },
+        )
     }
 
     if (state.phoneCodeSent) {

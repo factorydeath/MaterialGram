@@ -293,6 +293,19 @@ class ChatViewModel(
     private val _state = MutableStateFlow(ChatUiState())
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
+    private var followLatestUntilMs: Long = 0L
+    private val _scrollToBottom = MutableStateFlow(0L)
+    val scrollToBottom: StateFlow<Long> = _scrollToBottom.asStateFlow()
+
+    /** Запоминает, что пользователь отправил сообщение/команду и нужно докручивать до ответа бота. */
+    fun markFollowLatest(durationMs: Long = 6_000L) {
+        val until = android.os.SystemClock.elapsedRealtime() + durationMs
+        if (until > followLatestUntilMs) followLatestUntilMs = until
+        _scrollToBottom.update { it + 1L }
+    }
+
+    fun isFollowingLatest(): Boolean = android.os.SystemClock.elapsedRealtime() < followLatestUntilMs
+
     private val _stickers = MutableStateFlow<List<StickerItem>>(emptyList())
     val stickers: StateFlow<List<StickerItem>> = _stickers.asStateFlow()
 
@@ -987,6 +1000,7 @@ class ChatViewModel(
             val newOffset = e.offset - leadTrim
             if (newOffset >= 0 && newOffset + e.length <= trimmed.length) e.copy(offset = newOffset) else null
         }
+        markFollowLatest()
         viewModelScope.launch {
             try {
                 repository.sendText(
@@ -1063,6 +1077,7 @@ class ChatViewModel(
         sendMedia { repository.sendStickerFile(chatId, path) }
 
     private fun sendMedia(block: suspend () -> Unit) {
+        markFollowLatest()
         viewModelScope.launch {
             try {
                 block()

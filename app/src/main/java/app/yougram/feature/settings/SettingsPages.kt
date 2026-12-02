@@ -111,7 +111,7 @@ fun SettingsPageContent(
             onGift = { showGift = true },
         )
         SettingsPage.Appearance -> AppearanceChatsScreen(container.settings, container.plates, details, contentPadding, onNavigate)
-        SettingsPage.Account -> AccountScreen(details, container.accountManager, contentPadding)
+        SettingsPage.Account -> AccountScreen(details, container.accountManager, contentPadding, container.giftRepository)
         SettingsPage.Privacy -> SecurityPrivacyScreen(details, container.appLock, container.settings, contentPadding, onNavigate)
         SettingsPage.Blocked -> BlockedScreen(details, contentPadding)
         SettingsPage.Websites -> WebsitesScreen(details, contentPadding)
@@ -153,13 +153,18 @@ fun SettingsPageContent(
             val local by container.settings.localPremium.collectAsState()
             PremiumScreen(if (local) true else real, contentPadding)
         }
-        SettingsPage.Stars -> StarsScreen(contentPadding, onGift = { showGift = true })
+        SettingsPage.Stars -> StarsScreen(
+            contentPadding = contentPadding,
+            giftRepository = container.giftRepository,
+            chatRepository = container.chatRepository,
+            onGift = { showGift = true },
+        )
         SettingsPage.Business -> BusinessScreen(contentPadding)
         SettingsPage.CreateHub -> CreateHubScreen(container.accountManager, contentPadding, onNavigate)
         SettingsPage.SystemHub -> SystemHubScreen(contentPadding, onNavigate)
     }
 
     if (showGift) {
-        GiftSheet(container.chatRepository, onOpenChat = onOpenChat, onDismiss = { showGift = false })
+        GiftSheet(container.chatRepository, container.giftRepository, onOpenChat = onOpenChat, onDismiss = { showGift = false })
     }
 }

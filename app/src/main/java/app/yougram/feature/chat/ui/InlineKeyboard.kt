@@ -188,7 +188,7 @@ fun InlineKeyboard(
 }
 
 private val KeyTop = 6.dp
-private val KeyInner = 5.dp
+private val KeyInner = 4.dp
 
 @Composable
 private fun InlineButtonCell(
@@ -209,7 +209,7 @@ private fun InlineButtonCell(
     val pressed by interaction.collectIsPressedAsState()
     val cornerSpec: FiniteAnimationSpec<Dp> = if (lowTier) snap() else MaterialTheme.motionScheme.fastSpatialSpec()
     // При нажатии внутренние углы мягко скругляются.
-    val inner by animateDpAsState(if (pressed) bottomOuter.coerceAtMost(14.dp) else KeyInner, cornerSpec, label = "keyInner")
+    val inner by animateDpAsState(if (pressed) bottomOuter.coerceAtMost(12.dp) else KeyInner, cornerSpec, label = "keyInner")
     val i = inner.coerceAtLeast(0.dp)
     val shape = RoundedCornerShape(
         topStart = if (firstRow && firstCol) KeyTop else i,
@@ -219,7 +219,7 @@ private fun InlineButtonCell(
     )
     Surface(
         modifier = modifier
-            .widthIn(min = 44.dp)
+            .widthIn(min = 40.dp)
             .heightIn(min = 38.dp)
             .alpha(if (pending) 0.5f else 1f),
         shape = shape,
@@ -228,29 +228,34 @@ private fun InlineButtonCell(
         interactionSource = interaction,
         onClick = onClick,
     ) {
-        Box(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-            val badge = when (button.kind) {
-                InlineButtonKind.URL -> Icons.Filled.NorthEast
-                InlineButtonKind.WEBAPP -> Icons.Filled.RocketLaunch
-                InlineButtonKind.COPY -> Icons.Filled.ContentCopy
-                InlineButtonKind.SWITCH_INLINE -> Icons.AutoMirrored.Filled.Reply
-                InlineButtonKind.USER -> Icons.Filled.Person
-                else -> null
-            }
+        val badge = when (button.kind) {
+            InlineButtonKind.URL -> Icons.Filled.NorthEast
+            InlineButtonKind.WEBAPP -> Icons.Filled.RocketLaunch
+            InlineButtonKind.COPY -> Icons.Filled.ContentCopy
+            InlineButtonKind.SWITCH_INLINE -> Icons.AutoMirrored.Filled.Reply
+            InlineButtonKind.USER -> Icons.Filled.Person
+            else -> null
+        }
+        Box(Modifier.fillMaxWidth()) {
             Text(
                 button.text,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.labelLarge,
-                modifier = if (badge != null) Modifier.padding(end = 14.dp) else Modifier,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = if (badge != null) 14.dp else 10.dp, vertical = 6.dp),
             )
             if (badge != null) {
                 Icon(
                     badge,
                     contentDescription = null,
                     tint = btnContent.copy(alpha = 0.72f),
-                    modifier = Modifier.size(12.dp).align(Alignment.TopEnd),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 4.dp, end = 5.dp)
+                        .size(11.dp),
                 )
             }
         }

@@ -50,7 +50,12 @@ data class AccountInfo(
     val firstName: String,
     val lastName: String,
     val username: String?,
+    val activeUsernames: List<String> = emptyList(),
+    val disabledUsernames: List<String> = emptyList(),
+    val collectibleUsernames: List<String> = emptyList(),
+    val editableUsername: String? = null,
     val phone: String,
+    val isAnonymousPhone: Boolean = false,
     val birthdate: BirthdateInfo?,
     val bio: String,
     val personalChatId: Long,
@@ -140,7 +145,12 @@ class AccountRepository(
             firstName = me.firstName,
             lastName = me.lastName,
             username = me.usernames?.activeUsernames?.firstOrNull(),
+            activeUsernames = me.usernames?.activeUsernames?.toList().orEmpty(),
+            disabledUsernames = me.usernames?.disabledUsernames?.toList().orEmpty(),
+            collectibleUsernames = me.usernames?.collectibleUsernames?.toList().orEmpty(),
+            editableUsername = me.usernames?.editableUsername?.ifBlank { null },
             phone = phoneStr,
+            isAnonymousPhone = me.phoneNumber.startsWith("888"),
             birthdate = full?.birthdate?.let { BirthdateInfo(day = it.day, month = it.month, year = it.year) },
             bio = full?.bio?.text.orEmpty(),
             personalChatId = personalId,
@@ -194,6 +204,18 @@ class AccountRepository(
 
     suspend fun setUsername(username: String) {
         client.setUsername(username = username).getOrThrow()
+    }
+
+    suspend fun toggleUsernameActive(username: String, active: Boolean) {
+        client.toggleUsernameIsActive(username = username, isActive = active).getOrThrow()
+    }
+
+    suspend fun reorderActiveUsernames(usernames: List<String>) {
+        client.reorderActiveUsernames(usernames = usernames.toTypedArray()).getOrThrow()
+    }
+
+    suspend fun toggleSupergroupUsernameActive(supergroupId: Long, username: String, active: Boolean) {
+        client.toggleSupergroupUsernameIsActive(supergroupId = supergroupId, username = username, isActive = active).getOrThrow()
     }
 
     suspend fun loadSessions(): List<SessionItem> =
