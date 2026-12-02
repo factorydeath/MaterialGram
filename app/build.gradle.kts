@@ -15,6 +15,33 @@ val localProps = Properties().apply {
     }
 }
 
+/** Подпись release: значения берутся из окружения или keystore.properties, не из git. */
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) {
+        f.inputStream().use { load(it) }
+    }
+}
+
+/** Release-подпись: значения только из окружения или keystore.properties (не из git). */
+fun secret(env: String, key: String): String? =
+    System.getenv(env)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: keystoreProps.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() }
+
+// KS_* — старые ключи из local.properties; поддержаны, чтобы существующие сборки не сломались.
+val releaseStorePass = secret("YOUGRAM_KEYSTORE_PASSWORD", "storePassword")
+    ?: localProps.getProperty("KS_PASS")?.trim()?.takeIf { it.isNotEmpty() }
+val releaseKeyPass = secret("YOUGRAM_KEY_PASSWORD", "keyPassword")
+    ?: localProps.getProperty("KS_PASS")?.trim()?.takeIf { it.isNotEmpty() }
+    ?: releaseStorePass
+val releaseAlias = secret("YOUGRAM_KEY_ALIAS", "keyAlias")
+    ?: localProps.getProperty("KS_ALIAS")?.trim()?.takeIf { it.isNotEmpty() }
+    ?: "yougram"
+val releaseStoreName = secret("YOUGRAM_KEYSTORE_FILE", "storeFile")
+    ?: localProps.getProperty("KS_FILE")?.trim()?.takeIf { it.isNotEmpty() }
+val releaseStoreFile = releaseStoreName?.let { rootProject.file(it) }?.takeIf { it.exists() }
+val releaseSigningReady = releaseStorePass != null && releaseKeyPass != null && releaseStoreFile != null
+
 androidComponents {
     onVariants { variant ->
         // Правим байткод tdl-coroutines (см. buildSrc/TdJsonPatchFactory.kt и TdJsonFix.kt).
@@ -25,6 +52,7 @@ androidComponents {
 
 android {
     namespace = "app.yougram"
+    // API 37 — стабильный Android 17; targetSdk 36. Material3 1.5.0-beta01 требует compileSdk 37.
     compileSdk = 37
 
     defaultConfig {
@@ -74,6 +102,37 @@ android {
         buildConfigField("String", "AI_URL_DEEPSEEK", "\"${prop("AI_URL_DEEPSEEK") ?: defaultDeepSeekUrl}\"")
         buildConfigField("long", "AI_SIZE_DEEPSEEK", "${prop("AI_SIZE_DEEPSEEK") ?: "1834078546"}L")
 
+        // SHA-256 файлов моделей: проверяются после загрузки, чтобы подменённый файл не попал в исполнение.
+        // Значения соответствуют файлам из релиза julfy-0/Yougram-ai (digest GitHub Releases).
+        buildConfigField(
+            "String",
+            "AI_SHA256_QWEN",
+            "\"${prop("AI_SHA256_QWEN") ?: "e608953f169aeb1bd7b9155fec2559825e08453fc209b84eda3a781ed0452fd2"}\"",
+        )
+        buildConfigField(
+            "String",
+            "AI_SHA256_GEMMA",
+            "\"${prop("AI_SHA256_GEMMA") ?: "ddfaf1210d8b4d1b812b5fadb6652999e852c8be6dd9abe353b9213a25262c10"}\"",
+        )
+        buildConfigField(
+            "String",
+            "AI_SHA256_DEEPSEEK",
+            "\"${prop("AI_SHA256_DEEPSEEK") ?: "16e43481814512d9fa339447d2e0ebf60d27d79281a083711ec1feda1ffe17bd"}\"",
+        )
+
+        // Облачная модель NVIDIA (OpenAI-совместимый API). Ключ задаётся в local.properties
+        // или переменной окружения NVIDIA_API_KEY и не попадает в git.
+        val cloudBase = (prop("AI_CLOUD_BASE_URL") ?: "https://integrate.api.nvidia.com/v1").trimEnd('/')
+        val cloudModel = prop("AI_CLOUD_MODEL") ?: "nvidia/nemotron-3-ultra-550b-a55b"
+        // Ключ не хранится в исходниках: только local.properties или переменная окружения.
+        // Без ключа облачная модель просто недоступна (см. AiModel.configured), сборка не падает.
+        val cloudKey = prop("NVIDIA_API_KEY")
+            ?: System.getenv("NVIDIA_API_KEY")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: ""
+        buildConfigField("String", "AI_CLOUD_BASE_URL", "\"$cloudBase\"")
+        buildConfigField("String", "AI_CLOUD_MODEL", "\"$cloudModel\"")
+        buildConfigField("String", "AI_CLOUD_API_KEY", "\"$cloudKey\"")
+
         buildConfigField(
             "String",
             "GOOGLE_FONTS_API_KEY",
@@ -83,15 +142,13 @@ android {
 
     signingConfigs {
         create("release") {
-            val pass = localProps.getProperty("KS_PASS")
-            val keystoreName = localProps.getProperty("KS_FILE") ?: "yougram.jks"
-            val keystore = rootProject.file(keystoreName)
-
-            if (pass != null && keystore.exists()) {
-                storeFile = keystore
-                storePassword = pass
-                keyAlias = localProps.getProperty("KS_ALIAS") ?: "yougram"
-                keyPassword = pass
+            // Конфиг заполняется только при полном наборе секретов; иначе release-задачи
+            // останавливает проверка taskGraph ниже, а не выпускается неподписанный APK.
+            if (releaseSigningReady) {
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePass
+                keyAlias = releaseAlias
+                keyPassword = releaseKeyPass
             }
         }
     }
@@ -143,6 +200,7 @@ dependencies {
 
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.process)
 
     implementation(libs.androidx.navigation.compose)
 
@@ -167,7 +225,10 @@ dependencies {
     implementation(libs.androidx.camera.view)
     implementation(libs.androidx.media3.transformer)
     implementation(libs.androidx.media3.common)
+    // Плеер раздела «Музыка»: MP3, AAC/M4A, FLAC, OGG/OPUS, WAV, MKA и др.
+    implementation(libs.androidx.media3.exoplayer)
     implementation(libs.zxing.core)
+    implementation(libs.androidx.webkit)
 
     implementation(libs.tdl.coroutines)
 
@@ -177,9 +238,32 @@ dependencies {
 
     // Локальная ИИ-модель (.task). Только для запуска на устройстве.
     implementation("com.google.mediapipe:tasks-genai:0.10.24")
+
+    // JVM-тесты чистой логики (OTA-версии, сканер плагинов, ключи сообщений).
+    testImplementation("junit:junit:4.13.2")
 }
 // Видео-рендерер из Telegram (org.webrtc.TextureViewRenderer) тянет их UI-классы LiteMode и VoIPService.
 // Видеозвонков в Yougram нет, поэтому файл не компилируем; сам исходник остаётся на месте и переживает повторное копирование.
 tasks.withType<JavaCompile>().configureEach {
     exclude("org/webrtc/TextureViewRenderer.java")
+}
+
+// Fail-closed: релизная сборка без keystore не должна тихо выпускать неподписанный APK,
+// который потом нельзя установить поверх предыдущей версии.
+gradle.taskGraph.whenReady {
+    val releaseRequested = allTasks.any { task ->
+        task.project == project && (
+            task.name == "assembleRelease" ||
+                task.name == "bundleRelease" ||
+                task.name.startsWith("packageRelease") ||
+                task.name.startsWith("signingConfigWriterRelease")
+            )
+    }
+    if (releaseRequested && !releaseSigningReady) {
+        throw GradleException(
+            "Release-подпись не настроена. Задайте storeFile/storePassword/keyAlias/keyPassword " +
+                "в keystore.properties или переменные YOUGRAM_KEYSTORE_FILE, YOUGRAM_KEYSTORE_PASSWORD, " +
+                "YOUGRAM_KEY_ALIAS, YOUGRAM_KEY_PASSWORD."
+        )
+    }
 }

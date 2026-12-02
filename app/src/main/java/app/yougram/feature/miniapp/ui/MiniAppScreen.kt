@@ -5,10 +5,9 @@ package app.yougram.feature.miniapp.ui
 import android.annotation.SuppressLint
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.view.HapticFeedbackConstants
 import android.net.http.SslError
+import android.os.SystemClock
 import android.webkit.PermissionRequest
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
@@ -18,6 +17,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -71,6 +71,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -177,6 +178,8 @@ fun MiniAppScreen(
     var fullscreen by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var viewportDp by remember { mutableFloatStateOf(0f) }
+    // Буфер обмена читаем только сразу после жеста пользователя, как требует Telegram.
+    var lastGestureAt by remember { mutableLongStateOf(0L) }
 
     val headerBg = headerColor ?: scheme.surfaceContainer
     val bodyBg = bgColor ?: scheme.surface
@@ -330,11 +333,19 @@ fun MiniAppScreen(
                 }
             }
             "web_app_read_text_from_clipboard" -> {
-                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+                val reqId = d.optString("req_id")
+                // Без свежего касания мини-приложение не должно читать буфер (защита от фонового шпионажа).
+                val fresh = SystemClock.uptimeMillis() - lastGestureAt <= 3_000L
+                val text = if (!fresh) {
+                    null
+                } else {
+                    Toast.makeText(context, tr("Мини-приложение читает буфер обмена"), Toast.LENGTH_SHORT).show()
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+                }
                 web?.sendEvent(
                     "clipboard_text_received",
-                    JSONObject().put("req_id", d.optString("req_id")).put("data", text ?: JSONObject.NULL),
+                    JSONObject().put("req_id", reqId).put("data", text ?: JSONObject.NULL),
                 )
             }
             "web_app_request_write_access" -> writeAsk = true
@@ -471,6 +482,15 @@ fun MiniAppScreen(
                             factory = { ctx ->
                                 WebView(ctx).apply {
                                     setBackgroundColor(bodyBg.toArgb())
+                                    setOnTouchListener { _, _ ->
+                                        lastGestureAt = SystemClock.uptimeMillis()
+                                        false
+                                    }
+                                    val bridge = MiniAppBridge { t, d -> latest(t, d) }
+                                    // Безопасный мост: только главный фрейм и только origin мини-приложения.
+                                    val allowed = launch?.url?.let(MiniAppBridge::originOf)
+                                        ?.let { bridge.attach(this, it) } == true
+                                    if (!allowed) pageError = "Мини-приложение недоступно: обновите WebView"
                                     settings.apply {
                                         javaScriptEnabled = true
                                         domStorageEnabled = true
@@ -481,8 +501,12 @@ fun MiniAppScreen(
                                         setSupportMultipleWindows(false)
                                         mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                     }
-                                    addJavascriptInterface(MiniAppBridge { t, d -> latest(t, d) }, "TelegramWebviewProxy")
                                     webViewClient = object : WebViewClient() {
+                                        override fun onPageStarted(v: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                                            super.onPageStarted(v, url, favicon)
+                                            MiniAppBridge.injectShim(v)
+                                        }
+
                                         override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                                             val u = r.url
                                             val scheme0 = u.scheme?.lowercase()
@@ -501,12 +525,8 @@ fun MiniAppScreen(
                                                     true
                                                 }
                                                 else -> {
-                                                    runCatching {
-                                                        v.context.startActivity(
-                                                            Intent(Intent.ACTION_VIEW, Uri.parse(u.toString()))
-                                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                                        )
-                                                    }
+                                                    // Не даём странице запускать произвольные intent:/file:-схемы.
+                                                    openExternally(v.context, u.toString())
                                                     true
                                                 }
                                             }

@@ -92,6 +92,7 @@ fun ChatOrTopics(
     onOpenProfile: (Long) -> Unit,
     onCall: (Long, Boolean) -> Unit,
     onOpenComments: (Long, Long) -> Unit = { _, _ -> },
+    onOpenForward: (Long, Long) -> Unit = { _, _ -> },
     showBack: Boolean = true,
 ) {
     val skipCheck = topicId != 0 || messageId != 0L
@@ -140,6 +141,7 @@ fun ChatOrTopics(
             onOpenProfile = onOpenProfile,
             onCall = onCall,
             onOpenComments = onOpenComments,
+            onOpenForward = onOpenForward,
             showBack = showBack,
         )
 
@@ -162,6 +164,7 @@ fun ChatOrTopics(
                 onOpenProfile = onOpenProfile,
                 onCall = onCall,
                 onOpenComments = onOpenComments,
+                onOpenForward = onOpenForward,
                 showBack = showBack,
             )
         }

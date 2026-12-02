@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.rememberSliderState
 import app.yougram.core.i18n.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
@@ -347,8 +348,10 @@ fun VideoViewerDialog(path: String, onDismiss: () -> Unit, onError: () -> Unit =
                     ) {
                         val fraction = if (dragging) dragFraction
                         else if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+                        val sliderState = rememberSliderState(value = fraction)
+                        sliderState.value = fraction
                         Slider(
-                            value = fraction,
+                            state = sliderState,
                             onValueChange = { dragging = true; dragFraction = it },
                             onValueChangeFinished = {
                                 seekTo((dragFraction * duration).toInt())

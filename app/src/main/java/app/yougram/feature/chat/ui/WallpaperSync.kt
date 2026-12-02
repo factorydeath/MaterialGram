@@ -214,7 +214,6 @@ class WallpaperSync(
                 angle = (fill.rotationAngle + 90) % 360f
             }
             is BackgroundFillFreeformGradient -> colors = fill.colors.toList()
-            else -> return false
         }
         if (colors.isEmpty()) return false
         store.update {

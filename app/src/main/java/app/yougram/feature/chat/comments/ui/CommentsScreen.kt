@@ -57,6 +57,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -110,8 +111,16 @@ fun CommentsScreen(
         maxOf(WindowInsets.ime.getBottom(density), WindowInsets.navigationBars.getBottom(density)).toDp()
     }
 
-    LaunchedEffect(state.comments.size) {
+    // Низ списка — самые новые: держимся за них при первой загрузке и после отправки.
+    // При подгрузке старых комментариев последний id не меняется, поэтому список не прыгает.
+    LaunchedEffect(state.comments.lastOrNull()?.id) {
         if (state.comments.isNotEmpty()) listState.animateScrollToItem(state.comments.lastIndex)
+    }
+    LaunchedEffect(listState, state.canLoadMore) {
+        if (!state.canLoadMore) return@LaunchedEffect
+        snapshotFlow { listState.firstVisibleItemIndex }.collect { index ->
+            if (index <= 2) viewModel.loadMore()
+        }
     }
 
     Box(Modifier.fillMaxSize().background(LocalChatBackground.current)) {
@@ -139,6 +148,13 @@ fun CommentsScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    if (state.loadingMore) {
+                        item(key = "comments-loading-more") {
+                            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                LoadingIndicator(Modifier.size(22.dp), contained = true)
+                            }
+                        }
+                    }
                     items(state.comments, key = { it.id }) { msg ->
                         CommentRow(msg, state.senders[senderKey(msg)], prefs)
                     }
@@ -170,9 +186,9 @@ fun CommentsScreen(
             Spacer(Modifier.width(16.dp))
             Column {
                 Text("Комментарии", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (state.comments.isNotEmpty()) {
+                if (state.totalCount > 0) {
                     Text(
-                        "${state.comments.size}",
+                        "${state.totalCount}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

@@ -29,8 +29,9 @@ class CommentsRepository(private val client: TdlClient) {
             is TdlResult.Failure -> emptyList()
         }
 
-    suspend fun sendComment(info: MessageThreadInfo, text: String): Boolean =
-        client.sendMessage(
+    /** Отправляет комментарий и возвращает его же, чтобы добавить в список без перезагрузки страницы. */
+    suspend fun sendComment(info: MessageThreadInfo, text: String): Message? =
+        (client.sendMessage(
             chatId = info.chatId,
             topicId = MessageTopicThread(messageThreadId = info.messageThreadId),
             replyTo = InputMessageReplyToMessage(
@@ -46,5 +47,5 @@ class CommentsRepository(private val client: TdlClient) {
                 linkPreviewOptions = null,
                 clearDraft = true,
             ),
-        ) is TdlResult.Success
+        ) as? TdlResult.Success)?.result
 }

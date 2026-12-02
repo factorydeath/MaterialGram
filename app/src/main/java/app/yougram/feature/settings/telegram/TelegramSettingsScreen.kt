@@ -78,8 +78,9 @@ fun TelegramSettingsScreen(
 @Composable
 private fun SettingsRow(title: String, icon: ImageVector, onClick: () -> Unit) {
     ListItem(
-        headlineContent = { Text(title) },
         leadingContent = { Icon(icon, contentDescription = null) },
         modifier = Modifier.clickable(onClick = onClick),
-    )
+    ) {
+        Text(title)
+    }
 }

@@ -13,6 +13,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -30,15 +31,14 @@ import app.yougram.feature.auth.data.PhoneAuthSettingsFactory
 @Stable
 class CallPermissionGate internal constructor(
     private val context: Context,
+    /** Состояние хранится снаружи в rememberSaveable и переживает пересоздание Activity. */
+    private val pending: () -> String?,
+    private val setPending: (String?) -> Unit,
+    private val explaining: () -> Boolean,
+    private val setExplaining: (Boolean) -> Unit,
     private val onReady: (String) -> Unit,
 ) {
     internal var launcher: ManagedActivityResultLauncher<Array<String>, Map<String, Boolean>>? = null
-
-    /** Номер и список разрешений, ожидающие подтверждения в диалоге-пояснении. */
-    private var rationale by mutableStateOf<Pair<String, List<String>>?>(null)
-
-    /** Номер, который отправим, когда система вернёт результат запроса разрешений. */
-    private var awaiting: String? = null
 
     fun request(phone: String) {
         val missing = PhoneAuthSettingsFactory.missingPermissions(context)
@@ -52,7 +52,8 @@ class CallPermissionGate internal constructor(
         val shouldExplain = activity != null && missing.any { activity.shouldShowRequestPermissionRationale(it) }
         if (firstTime || shouldExplain) {
             prefs.edit().putBoolean(KEY_FIRST_LOGIN, false).apply()
-            rationale = phone to missing
+            setPending(phone)
+            setExplaining(true)
         } else {
             launch(phone, missing)
         }
@@ -60,32 +61,36 @@ class CallPermissionGate internal constructor(
 
     private fun launch(phone: String, permissions: List<String>) {
         val l = launcher
-        if (l == null) {
+        if (l == null || permissions.isEmpty()) {
+            setPending(null)
+            setExplaining(false)
             onReady(phone)
             return
         }
-        awaiting = phone
+        setPending(phone)
+        setExplaining(false)
         try {
             l.launch(permissions.toTypedArray())
         } catch (e: Exception) {
-            awaiting = null
+            setPending(null)
             onReady(phone)
         }
     }
 
     internal fun onResult() {
-        val phone = awaiting ?: return
-        awaiting = null
+        val phone = pending() ?: return
+        setPending(null)
+        setExplaining(false)
         onReady(phone)
     }
 
     @Composable
     fun Dialog() {
-        val pending = rationale ?: return
+        if (!explaining()) return
+        val phone = pending() ?: return
         // Как в оригинале: закрытие диалога любым способом ведёт к системному запросу разрешений.
         val proceed = {
-            rationale = null
-            launch(pending.first, pending.second)
+            launch(phone, PhoneAuthSettingsFactory.missingPermissions(context))
         }
         AlertDialog(
             onDismissRequest = proceed,
@@ -110,7 +115,18 @@ class CallPermissionGate internal constructor(
 fun rememberCallPermissionGate(onReady: (String) -> Unit): CallPermissionGate {
     val context = LocalContext.current
     val latest by rememberUpdatedState(onReady)
-    val gate = remember(context) { CallPermissionGate(context) { phone -> latest(phone) } }
+    var pendingPhone by rememberSaveable { mutableStateOf<String?>(null) }
+    var explaining by rememberSaveable { mutableStateOf(false) }
+    val gate = remember(context) {
+        CallPermissionGate(
+            context = context,
+            pending = { pendingPhone },
+            setPending = { pendingPhone = it },
+            explaining = { explaining },
+            setExplaining = { explaining = it },
+            onReady = { phone -> latest(phone) },
+        )
+    }
     gate.launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { gate.onResult() }
     return gate
 }

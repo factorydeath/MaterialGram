@@ -1,6 +1,7 @@
 package app.yougram.feature.chat.ui
 
 import android.media.MediaPlayer
+import app.yougram.feature.settings.player.MusicPlayer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -55,6 +56,8 @@ object AudioPlayback {
                 active.pause()
                 _playing.value = false
             } else {
+                // Музыка из настроек и голосовые не звучат одновременно.
+                MusicPlayer.pause()
                 active.start()
                 applySpeed(active)
                 _playing.value = true
@@ -62,7 +65,13 @@ object AudioPlayback {
             return
         }
         stop()
+        // Музыка из настроек и голосовые не звучат одновременно.
+        MusicPlayer.pause()
         val p = MediaPlayer()
+        player = p
+        _current.value = fileId
+        _playing.value = false
+        _progress.value = 0f
         try {
             p.setDataSource(path)
             p.setOnCompletionListener { stop() }
@@ -70,16 +79,21 @@ object AudioPlayback {
                 stop()
                 true
             }
-            p.prepare()
-            p.start()
-            applySpeed(p)
+            // prepare() читает файл с диска/сети — на главном потоке это фризы вплоть до ANR.
+            p.setOnPreparedListener { mp ->
+                if (player !== mp) {
+                    runCatching { mp.release() }
+                    return@setOnPreparedListener
+                }
+                mp.start()
+                applySpeed(mp)
+                _playing.value = true
+            }
+            p.prepareAsync()
         } catch (e: Exception) {
             runCatching { p.release() }
-            return
+            if (player === p) stop()
         }
-        player = p
-        _current.value = fileId
-        _playing.value = true
     }
 
     /** Обновляет прогресс; вызывается из UI, пока сообщение играет. */

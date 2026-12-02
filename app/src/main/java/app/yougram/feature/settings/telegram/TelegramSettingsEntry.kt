@@ -12,9 +12,10 @@ import androidx.compose.ui.Modifier
 @Composable
 fun TelegramSettingsEntry(onClick: () -> Unit, modifier: Modifier = Modifier) {
     ListItem(
-        headlineContent = { Text("Telegram") },
         supportingContent = { Text("Premium, Звёзды, Бизнес, Подарки, Помощь") },
         leadingContent = { Icon(Icons.Default.Star, contentDescription = null) },
         modifier = modifier.clickable(onClick = onClick),
-    )
+    ) {
+        Text("Telegram")
+    }
 }

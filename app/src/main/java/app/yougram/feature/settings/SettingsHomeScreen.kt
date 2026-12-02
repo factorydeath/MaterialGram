@@ -61,6 +61,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Laptop
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
@@ -140,6 +141,7 @@ enum class SettingsPage(val title: String) {
     Home("Настройки"),
     HomeLayoutEditor("Порядок вкладок"),
     Appearance("Внешний вид и чаты"),
+    Music("Музыка"),
     Account("Аккаунт"),
     Privacy("Безопасность"),
     Notifications("Уведомления"),
@@ -359,6 +361,7 @@ internal class HomeEntry(
 /** Все вкладки главного экрана настроек; [devices] и [language] — значения справа у «Устройства» и «Язык». */
 internal fun homeEntries(devices: String?, language: String?): List<HomeEntry> = listOf(
     HomeEntry("appearance", "Внешний вид и чаты", "Тема, панели, настройки чатов, папки", Icons.Filled.Tune, null, SettingsPage.Appearance),
+    HomeEntry("music", "Музыка", "Плеер, плейлисты и файлы на устройстве", Icons.Filled.MusicNote, null, SettingsPage.Music),
     HomeEntry("client", "Настройки клиента", "Призрак, шпион, фильтры и др.", Icons.Filled.VisibilityOff, null, SettingsPage.Extras),
     HomeEntry("account", "Аккаунт", "Номер телефона, имя пользователя", Icons.Filled.Person, null, SettingsPage.Account),
     HomeEntry("security", "Безопасность", "Пин-код, отпечаток, кто видит ваши данные", Icons.Filled.Lock, null, SettingsPage.Privacy),

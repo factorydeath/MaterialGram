@@ -163,7 +163,7 @@ class StoriesRepository(
 
     private fun map(s: Story, path: String?): StoryItem {
         val c = s.content
-        val duration = (c as? StoryContentVideo)?.video?.duration?.toDouble() ?: 0.0
+        val duration = (c as? StoryContentVideo)?.video?.duration ?: 0.0
         return StoryItem(
             id = s.id,
             date = s.date,
@@ -238,7 +238,6 @@ class StoriesRepository(
                 is MessageSenderUser -> client.getUser(userId = a.userId).getOrThrow()
                     .let { u -> listOf(u.firstName, u.lastName).filter { it.isNotBlank() }.joinToString(" ") }
                 is MessageSenderChat -> client.getChat(chatId = a.chatId).getOrThrow().title
-                else -> "—"
             }
             val reaction = ((i.type as? StoryInteractionTypeView)?.chosenReactionType as? ReactionTypeEmoji)?.emoji
             StoryViewer(name, i.interactionDate, reaction)

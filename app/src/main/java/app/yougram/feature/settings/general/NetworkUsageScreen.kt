@@ -73,7 +73,6 @@ private suspend fun loadUsage(client: TdlClient, onlyCurrent: Boolean): NetworkU
                 calls.sent += e.sentBytes; calls.received += e.receivedBytes
                 seconds += e.duration
             }
-            else -> Unit
         }
     }
     return NetworkUsage(stats.sinceDate, mobile, roaming, wifi, other, calls, seconds)

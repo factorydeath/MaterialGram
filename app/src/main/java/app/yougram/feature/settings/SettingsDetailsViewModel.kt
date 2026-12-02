@@ -81,6 +81,18 @@ class SettingsDetailsViewModel(
 
     fun dismissError() = _state.update { it.copy(error = null) }
 
+    /**
+     * Меняет профиль локально после успешного ответа TDLib и обновляет кэш аккаунтов.
+     * Так экран не делает по 6+ запросов getMe/getUserFullInfo после каждого переключателя.
+     */
+    private fun mutateAccount(transform: (AccountInfo) -> AccountInfo) {
+        val current = _state.value
+        val info = current.account ?: return
+        val next = transform(info)
+        _state.value = current.copy(account = next)
+        account.updateAccountCache(next)
+    }
+
     private fun sizeText(bytes: Long): String = when {
         bytes >= 1L shl 30 -> "%.1f GB".format(bytes / (1L shl 30).toDouble())
         bytes >= 1L shl 20 -> "%.1f MB".format(bytes / (1L shl 20).toDouble())
@@ -107,18 +119,48 @@ class SettingsDetailsViewModel(
     }
 
     fun saveName(firstName: String, lastName: String) = launchCatching {
-        account.setName(firstName.trim(), lastName.trim())
-        _state.update { it.copy(account = account.loadAccount()) }
+        val first = firstName.trim()
+        val last = lastName.trim()
+        account.setName(first, last)
+        mutateAccount { it.copy(firstName = first, lastName = last) }
     }
 
     fun saveUsername(username: String) = launchCatching {
-        account.setUsername(username.trim().removePrefix("@"))
-        _state.update { it.copy(account = account.loadAccount()) }
+        val name = username.trim().removePrefix("@")
+        account.setUsername(name)
+        mutateAccount { info ->
+            val active = if (name.isEmpty()) {
+                info.activeUsernames.filterNot { it.equals(info.editableUsername, ignoreCase = true) }
+            } else {
+                (listOf(name) + info.activeUsernames.filterNot { it.equals(name, ignoreCase = true) }).distinct()
+            }
+            info.copy(
+                username = active.firstOrNull(),
+                activeUsernames = active,
+                editableUsername = name.ifEmpty { null },
+            )
+        }
     }
 
     fun toggleUsernameActive(username: String, active: Boolean) = launchCatching {
         account.toggleUsernameActive(username, active)
-        _state.update { it.copy(account = account.loadAccount()) }
+        mutateAccount { info ->
+            val activeNames = if (active) {
+                (info.activeUsernames + username).distinct()
+            } else {
+                info.activeUsernames.filterNot { it == username }
+            }
+            val disabled = if (active) {
+                info.disabledUsernames.filterNot { it == username }
+            } else {
+                (info.disabledUsernames + username).distinct()
+            }
+            info.copy(
+                username = activeNames.firstOrNull(),
+                activeUsernames = activeNames,
+                disabledUsernames = disabled,
+            )
+        }
     }
 
     fun moveUsernameUp(username: String) = launchCatching {
@@ -129,20 +171,22 @@ class SettingsDetailsViewModel(
             mutable.removeAt(idx)
             mutable.add(idx - 1, username)
             account.reorderActiveUsernames(mutable)
-            _state.update { it.copy(account = account.loadAccount()) }
+            mutateAccount { it.copy(username = mutable.firstOrNull(), activeUsernames = mutable) }
         }
     }
 
     fun saveBio(bio: String) = launchCatching {
-        // Текущий хвост (метка и баннер Yougram) читаем заново: он мог измениться после загрузки экрана.
-        val tail = YougramBadge.tail(account.loadAccount().bio)
-        account.setBio(bio.trim() + tail)
-        _state.update { it.copy(account = account.loadAccount()) }
+        val current = _state.value.account?.bio.orEmpty()
+        // Текущий хвост (метка и баннер Yougram) берём из уже загруженного профиля.
+        val tail = YougramBadge.tail(current)
+        val value = bio.trim() + tail
+        account.setBio(value)
+        mutateAccount { it.copy(bio = value) }
     }
 
     fun saveBirthdate(value: BirthdateInfo?) = launchCatching {
         account.setBirthdate(value)
-        _state.update { it.copy(account = account.loadAccount()) }
+        mutateAccount { it.copy(birthdate = value) }
     }
 
     fun requestPhoneChange(phone: String) = launchCatching {
@@ -166,12 +210,15 @@ class SettingsDetailsViewModel(
 
     fun setPersonalChat(chatId: Long) = launchCatching {
         account.setPersonalChat(chatId)
-        _state.update { it.copy(account = account.loadAccount()) }
+        val title = if (chatId == 0L) null else runCatching { chats.getChatTitle(chatId) }.getOrNull()
+        mutateAccount { it.copy(personalChatId = chatId, personalChatTitle = title) }
     }
 
     /** После выхода TDLib закрыт и пересоздать клиент нельзя — [onDone] перезапускает приложение. */
     fun logOut(onDone: () -> Unit) = launchCatching {
-        account.logOut()
+        check(account.logOut()) {
+            "TDLib не подтвердил выход из аккаунта. Проверьте соединение и попробуйте ещё раз"
+        }
         onDone()
     }
 

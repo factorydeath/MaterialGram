@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
@@ -168,6 +167,7 @@ fun InlineKeyboard(
                         lastCol = colIndex == row.lastIndex,
                         bottomOuter = bottomOuter,
                         pending = pending == (rowIndex to colIndex),
+                        compact = row.size >= 4,
                         btnColor = btnColor,
                         btnContent = btnContent,
                         modifier = Modifier.weight(1f),
@@ -199,6 +199,8 @@ private fun InlineButtonCell(
     lastCol: Boolean,
     bottomOuter: Dp = 18.dp,
     pending: Boolean,
+    /** Много кнопок в ряду: уменьшаем боковые отступы, чтобы подписи не обрезались раньше времени. */
+    compact: Boolean,
     btnColor: Color,
     btnContent: Color,
     modifier: Modifier = Modifier,
@@ -219,13 +221,13 @@ private fun InlineButtonCell(
     )
     Surface(
         modifier = modifier
-            .widthIn(min = 40.dp)
-            .heightIn(min = 38.dp)
-            .alpha(if (pending) 0.5f else 1f),
+            .heightIn(min = 42.dp)
+            .alpha(if (pending) 0.55f else 1f),
         shape = shape,
         color = btnColor,
         contentColor = btnContent,
         interactionSource = interaction,
+        enabled = !pending,
         onClick = onClick,
     ) {
         val badge = when (button.kind) {
@@ -239,13 +241,19 @@ private fun InlineButtonCell(
         Box(Modifier.fillMaxWidth()) {
             Text(
                 button.text,
-                maxLines = 2,
+                // Как в Telegram: одна строка, длинная подпись аккуратно обрезается.
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .padding(horizontal = if (badge != null) 14.dp else 10.dp, vertical = 6.dp),
+                    .padding(
+                        start = if (badge != null) (if (compact) 10.dp else 14.dp) else (if (compact) 4.dp else 10.dp),
+                        end = if (badge != null) (if (compact) 14.dp else 20.dp) else (if (compact) 4.dp else 10.dp),
+                        top = 6.dp,
+                        bottom = 6.dp,
+                    ),
             )
             if (badge != null) {
                 Icon(
@@ -253,9 +261,9 @@ private fun InlineButtonCell(
                     contentDescription = null,
                     tint = btnContent.copy(alpha = 0.72f),
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 4.dp, end = 5.dp)
-                        .size(11.dp),
+                        .align(Alignment.CenterEnd)
+                        .padding(end = if (compact) 4.dp else 7.dp)
+                        .size(if (compact) 10.dp else 12.dp),
                 )
             }
         }

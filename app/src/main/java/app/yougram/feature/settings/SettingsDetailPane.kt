@@ -28,6 +28,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,6 +39,9 @@ import app.yougram.core.ui.glass.rememberBackdropState
 import app.yougram.core.ui.shape.LocalShapeBag
 import app.yougram.core.ui.shape.ShapeBag
 import app.yougram.feature.settings.about.UpdateGlassBar
+import app.yougram.feature.settings.player.MusicPlayerHost
+import app.yougram.feature.settings.player.MusicPlayerSheetState
+import app.yougram.feature.settings.player.rememberMusicMiniInset
 
 /**
  * Страница настроек в правой панели планшета: заголовок со стрелкой «назад» (если есть куда вернуться)
@@ -55,6 +59,9 @@ fun SettingsDetailPane(
     val backdrop = rememberBackdropState()
     val glass by container.settings.glass.collectAsState()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val musicPage = page == SettingsPage.Music
+    val musicMiniInset = rememberMusicMiniInset(musicPage)
+    val musicPlayer = rememberSaveable(saver = MusicPlayerSheetState.Saver) { MusicPlayerSheetState() }
 
     Box(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
@@ -97,13 +104,24 @@ fun SettingsDetailPane(
                     SettingsPageContent(
                         page = page,
                         container = container,
-                        contentPadding = PaddingValues(bottom = navBottom + 8.dp),
+                        contentPadding = PaddingValues(bottom = navBottom + (if (musicPage) 16.dp else 8.dp) + musicMiniInset),
                         onNavigate = onNavigate,
                         onOpenChat = onOpenChat,
                     )
                 }
             }
         }
+        MusicPlayerHost(
+            state = musicPlayer,
+            sectionVisible = musicPage,
+            backdrop = backdrop,
+            glass = glass,
+            bottomOffset = navBottom,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            collapsedMaxWidth = 640.dp,
+            horizontalMargin = 0.dp,
+            bottomBarReserve = 0.dp,
+        )
         if (page == SettingsPage.Update) {
             UpdateGlassBar(
                 updater = container.updater,

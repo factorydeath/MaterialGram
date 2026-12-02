@@ -12,7 +12,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -21,7 +31,9 @@ import app.yougram.core.di.AccountViewModelStores
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import app.yougram.feature.settings.appearance.HalloweenPromo
 import app.yougram.feature.settings.appearance.markHalloweenPromoSeen
 import app.yougram.feature.settings.appearance.shouldShowHalloweenPromo
@@ -108,6 +120,7 @@ class MainActivity : ComponentActivity() {
             val inCall by container.callManager.call.collectAsState()
             val authStep by container.authRepository.step.collectAsState(initial = AuthStep.Loading)
             val notifPrefs by container.settings.notifications.collectAsState()
+            val startupError by container.startupError.collectAsState()
             // Масштаб интерфейса: меняем плотность для всего дерева (и dp, и sp).
             val uiScale = container.settings.chatPrefs.collectAsState().value.uiScale
             val baseDensity = androidx.compose.ui.platform.LocalDensity.current
@@ -123,9 +136,14 @@ class MainActivity : ComponentActivity() {
             // После входа: запрашиваем разрешение на уведомления и поднимаем фоновое соединение.
             LaunchedEffect(authStep == AuthStep.Ready, notifPrefs.backgroundConnection) {
                 if (authStep != AuthStep.Ready) return@LaunchedEffect
+                val misc = getSharedPreferences("yougram_misc", MODE_PRIVATE)
                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) !=
-                    PackageManager.PERMISSION_GRANTED
+                    PackageManager.PERMISSION_GRANTED &&
+                    !misc.getBoolean("notification_prompted", false)
                 ) {
+                    // Спрашиваем один раз: повторный запрос при каждом запуске раздражает,
+                    // а после отказа система всё равно не покажет диалог.
+                    misc.edit().putBoolean("notification_prompted", true).apply()
                     notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
                 if (notifPrefs.backgroundConnection) {
@@ -193,6 +211,14 @@ class MainActivity : ComponentActivity() {
                                 },
                             )
                         }
+                        // Необязательный шаг старта упал (прокси, данные аккаунта): не прячем ошибку.
+                        startupError?.takeIf { !showSplash }?.let { message ->
+                            StartupErrorBanner(
+                                message = message,
+                                onRetry = { container.retryStartup() },
+                                modifier = Modifier.align(Alignment.TopCenter),
+                            )
+                        }
                     }
                 }
             }
@@ -218,7 +244,9 @@ class MainActivity : ComponentActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         val activeCall = container.callManager.call.value
-        if (activeCall != null && activeCall.isVideo && activeCall.phase == app.yougram.feature.calls.data.CallPhase.ACTIVE) {
+        if (activeCall != null && activeCall.isVideo && activeCall.phase == app.yougram.feature.calls.data.CallPhase.ACTIVE &&
+            !container.callManager.uiMinimized
+        ) {
             // PiP может отказать (многооконный режим, устройство без PiP, окно не в нужном состоянии):
             // исключение отсюда роняло приложение прямо посреди звонка.
             if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
@@ -234,22 +262,49 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        container.notificationCenter.appVisible = true
-        container.appLock.onForeground()
+        // appVisible и блокировка живут на ProcessLifecycleOwner (см. YougramApp): здесь только
+        // то, что привязано к конкретной Activity.
         app.yougram.core.ui.OwnContactMask.startWatching(this)
     }
 
     override fun onStop() {
         super.onStop()
-        container.notificationCenter.appVisible = false
         app.yougram.core.ui.OwnContactMask.stopWatching(this)
-        // Поворот экрана тоже вызывает onStop, но это не уход из приложения.
-        if (!isChangingConfigurations) container.appLock.onBackground()
     }
 
     private fun applySecureFlag(secure: Boolean) {
         // Скриншоты разрешены везде, кроме секретных чатов (их флаг держит SecureWindowEffect).
         if (secure || app.yougram.core.ui.SecureScreen.count.value > 0) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+}
+
+@Composable
+private fun StartupErrorBanner(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(12.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = RoundedCornerShape(16.dp),
+        tonalElevation = 3.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = message,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            TextButton(onClick = onRetry) { Text("Повторить") }
+        }
     }
 }

@@ -59,9 +59,28 @@ class AppLock(context: Context) {
     private val _locked = MutableStateFlow(_settings.value.type != LockType.None)
     val locked: StateFlow<Boolean> = _locked.asStateFlow()
 
-    /** Момент (мс, системные часы), до которого вход заблокирован после неверных попыток. */
-    private val _lockoutUntil = MutableStateFlow(prefs.getLong(KEY_LOCKOUT_UNTIL, 0L))
+    /**
+     * Момент (мс, [SystemClock.elapsedRealtime]), до которого вход заблокирован после неверных попыток.
+     * Монотонные часы нельзя обойти переводом системного времени; после перезагрузки срок
+     * восстанавливается по сохранённому wall-clock дедлайну.
+     */
+    private val _lockoutUntil = MutableStateFlow(restoreLockout())
     val lockoutUntil: StateFlow<Long> = _lockoutUntil.asStateFlow()
+
+    private fun restoreLockout(): Long {
+        val delay = prefs.getLong(KEY_LOCKOUT_DELAY, 0L)
+        if (delay <= 0L) return 0L
+        val start = prefs.getLong(KEY_LOCKOUT_START, 0L)
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val remaining = if (start > 0L && nowElapsed >= start) {
+            // Та же загрузка устройства: elapsedRealtime монотонен, сдвиг часов не влияет.
+            (start + delay - nowElapsed).coerceAtLeast(0L)
+        } else {
+            // Была перезагрузка: elapsedRealtime сбросился, берём wall-clock дедлайн.
+            (prefs.getLong(KEY_LOCKOUT_WALL, 0L) - System.currentTimeMillis()).coerceAtLeast(0L)
+        }
+        return if (remaining > 0L) nowElapsed + remaining else 0L
+    }
 
     private var backgroundAt = 0L
 
@@ -113,7 +132,7 @@ class AppLock(context: Context) {
                 .putString(KEY_SALT, Base64.getEncoder().encodeToString(salt))
                 .putString(KEY_HASH, Base64.getEncoder().encodeToString(hash))
                 .putInt(KEY_FAILED, 0)
-                .putLong(KEY_LOCKOUT_UNTIL, 0L)
+                .remove(KEY_LOCKOUT_START).remove(KEY_LOCKOUT_DELAY).remove(KEY_LOCKOUT_WALL)
                 .commit()
         }
         _lockoutUntil.value = 0L
@@ -122,7 +141,7 @@ class AppLock(context: Context) {
 
     /** Проверяет код; при успехе снимает блокировку. */
     suspend fun verify(secret: String): VerifyResult = withContext(Dispatchers.Default) {
-        val now = System.currentTimeMillis()
+        val now = SystemClock.elapsedRealtime()
         val until = _lockoutUntil.value
         if (until > now) return@withContext VerifyResult.LockedOut(until - now)
 
@@ -141,7 +160,12 @@ class AppLock(context: Context) {
     }
 
     private fun clearFailures() {
-        prefs.edit().putInt(KEY_FAILED, 0).putLong(KEY_LOCKOUT_UNTIL, 0L).commit()
+        prefs.edit()
+            .putInt(KEY_FAILED, 0)
+            .remove(KEY_LOCKOUT_START)
+            .remove(KEY_LOCKOUT_DELAY)
+            .remove(KEY_LOCKOUT_WALL)
+            .commit()
         _lockoutUntil.value = 0L
     }
 
@@ -155,7 +179,11 @@ class AppLock(context: Context) {
         }
         val step = (failed / 5 - 1).coerceAtMost(7)
         val delayMs = minOf(30_000L * (1L shl step), 3_600_000L)
-        editor.putLong(KEY_LOCKOUT_UNTIL, now + delayMs).commit()
+        editor
+            .putLong(KEY_LOCKOUT_START, now)
+            .putLong(KEY_LOCKOUT_DELAY, delayMs)
+            .putLong(KEY_LOCKOUT_WALL, System.currentTimeMillis() + delayMs)
+            .commit()
         _lockoutUntil.value = now + delayMs
         return VerifyResult.LockedOut(delayMs)
     }
@@ -164,12 +192,15 @@ class AppLock(context: Context) {
     fun disable() {
         prefs.edit()
             .remove(KEY_TYPE).remove(KEY_SALT).remove(KEY_HASH)
-            .remove(KEY_BIOMETRIC).putInt(KEY_FAILED, 0).putLong(KEY_LOCKOUT_UNTIL, 0L)
+            .remove(KEY_BIOMETRIC).remove(KEY_BIOMETRIC_WEAK)
+            .putInt(KEY_FAILED, 0)
+            .remove(KEY_LOCKOUT_START).remove(KEY_LOCKOUT_DELAY).remove(KEY_LOCKOUT_WALL)
             .commit()
         deleteBiometricKey()
         _lockoutUntil.value = 0L
         _locked.value = false
-        _settings.update { it.copy(type = LockType.None, biometric = false) }
+        // Слабый биометрический флаг тоже сбрасываем: иначе он всплывёт при повторном включении.
+        _settings.update { it.copy(type = LockType.None, biometric = false, biometricWeak = false) }
     }
 
     // --- Параметры ---
@@ -267,6 +298,8 @@ class AppLock(context: Context) {
         const val KEY_AUTO_LOCK = "auto_lock_seconds"
         const val KEY_SECURE = "secure_screen_v2"
         const val KEY_FAILED = "failed_attempts"
-        const val KEY_LOCKOUT_UNTIL = "lockout_until"
+        const val KEY_LOCKOUT_START = "lockout_start_elapsed"
+        const val KEY_LOCKOUT_DELAY = "lockout_delay_ms"
+        const val KEY_LOCKOUT_WALL = "lockout_wall_deadline"
     }
 }

@@ -1,8 +1,10 @@
 *.iml
 .gradle/
+/.kotlin/
 /local.properties
 /.idea/
 .DS_Store
+/app/release/
 /build/
 /app/build/
 /navbar/build/
@@ -16,3 +18,7 @@
 *.zip
 .yougram-updates-json
 *.jks
+*.keystore
+/keystore.properties
+__pycache__/
+*.pyc

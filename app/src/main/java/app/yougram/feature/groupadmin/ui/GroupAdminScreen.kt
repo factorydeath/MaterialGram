@@ -5,23 +5,38 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -30,22 +45,31 @@ import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PersonRemove
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -58,27 +82,42 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.yougram.core.i18n.Localization
 import app.yougram.core.i18n.Text
 import app.yougram.core.i18n.tr
 import app.yougram.core.settings.PlateArea
 import app.yougram.core.ui.component.Button
+import app.yougram.core.ui.component.FileAvatar
 import app.yougram.core.ui.component.LoadingIndicator
 import app.yougram.core.ui.component.TextButton
 import app.yougram.core.ui.glass.plateColor
+import app.yougram.feature.chat.data.FileState
 import app.yougram.feature.groupadmin.data.AdminEventKind
+import app.yougram.feature.groupadmin.data.AdminInviteLinkCount
 import app.yougram.feature.groupadmin.data.AdminLogEntry
+import app.yougram.feature.groupadmin.data.AdminRightsState
 import app.yougram.feature.groupadmin.data.BoostInfo
+import app.yougram.feature.groupadmin.data.BoostSource
+import app.yougram.feature.groupadmin.data.ChatBoostItem
 import app.yougram.feature.groupadmin.data.ChatStatsResult
 import app.yougram.feature.groupadmin.data.GroupAdminRepository
+import app.yougram.feature.groupadmin.data.GroupMemberItem
 import app.yougram.feature.groupadmin.data.InviteLinkItem
 import app.yougram.feature.groupadmin.data.JoinRequestItem
 import app.yougram.feature.groupadmin.data.LinkLifetime
+import app.yougram.feature.groupadmin.data.ManagedChatKind
+import app.yougram.feature.groupadmin.data.MemberFilter
+import app.yougram.feature.groupadmin.data.MemberPermissions
+import app.yougram.feature.groupadmin.data.MemberStatusKind
+import app.yougram.feature.groupadmin.data.UserCandidate
 import app.yougram.feature.settings.component.ConnectedChoiceGroup
 import app.yougram.feature.settings.component.segmentShape
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Управление группой или каналом (порт ChannelAdminLogActivity / MemberRequestsActivity / ManageLinksActivity
@@ -87,15 +126,28 @@ import java.util.Date
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GroupAdminScreen(viewModel: GroupAdminViewModel, onBack: () -> Unit) {
+fun GroupAdminScreen(
+    viewModel: GroupAdminViewModel,
+    onBack: () -> Unit,
+    onOpenProfile: ((userId: Long) -> Unit)? = null,
+) {
     val state by viewModel.state.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     var showCreate by remember { mutableStateOf(false) }
+    var showAdd by remember { mutableStateOf(false) }
+    var selectedMember by remember { mutableStateOf<GroupMemberItem?>(null) }
+    var promoteTarget by remember { mutableStateOf<GroupMemberItem?>(null) }
+    var banTarget by remember { mutableStateOf<GroupMemberItem?>(null) }
 
     LaunchedEffect(state.error) {
         val message = state.error ?: return@LaunchedEffect
         snackbar.showSnackbar(message)
         viewModel.dismissError()
+    }
+    LaunchedEffect(state.notice) {
+        val message = state.notice ?: return@LaunchedEffect
+        snackbar.showSnackbar(message)
+        viewModel.dismissNotice()
     }
 
     Scaffold(
@@ -108,12 +160,24 @@ fun GroupAdminScreen(viewModel: GroupAdminViewModel, onBack: () -> Unit) {
             )
         },
         floatingActionButton = {
-            if (state.tab == AdminTab.LINKS) {
-                ExtendedFloatingActionButton(
-                    onClick = { showCreate = true },
-                    icon = { Icon(Icons.Filled.Add, null) },
-                    text = { Text("Новая ссылка") },
-                )
+            when {
+                state.tab == AdminTab.MEMBERS && state.permissions?.canInvite == true -> {
+                    ExtendedFloatingActionButton(
+                        onClick = {
+                            showAdd = true
+                            viewModel.startAddSearch()
+                        },
+                        icon = { Icon(Icons.Filled.PersonAdd, null) },
+                        text = { Text("Добавить") },
+                    )
+                }
+                state.tab == AdminTab.LINKS -> {
+                    ExtendedFloatingActionButton(
+                        onClick = { showCreate = true },
+                        icon = { Icon(Icons.Filled.Add, null) },
+                        text = { Text("Новая ссылка") },
+                    )
+                }
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -127,6 +191,14 @@ fun GroupAdminScreen(viewModel: GroupAdminViewModel, onBack: () -> Unit) {
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             )
             when (state.tab) {
+                AdminTab.MEMBERS -> MembersTab(
+                    state = state,
+                    fileState = viewModel.fileState,
+                    onFilter = viewModel::setMemberFilter,
+                    onQuery = viewModel::setMemberQuery,
+                    onMore = viewModel::loadMoreMembers,
+                    onMemberClick = { selectedMember = it },
+                )
                 AdminTab.LOG -> LogTab(state.log, state.logEnd, state.logLoadingMore, viewModel::loadMoreLog)
                 AdminTab.REQUESTS -> RequestsTab(
                     items = state.requests,
@@ -136,10 +208,25 @@ fun GroupAdminScreen(viewModel: GroupAdminViewModel, onBack: () -> Unit) {
                 AdminTab.LINKS -> LinksTab(
                     active = state.links,
                     revoked = state.revokedLinks,
+                    counts = state.linkCounts,
+                    fileState = viewModel.fileState,
                     onRevoke = viewModel::revokeLink,
                     onDelete = viewModel::deleteRevokedLink,
+                    onOpenMembers = viewModel::openLinkMembers,
+                    onOpenProfile = onOpenProfile,
                 )
-                AdminTab.STATS -> StatsTab(state.statsLoaded, state.stats, state.statsError)
+                AdminTab.STATS -> StatsTab(
+                    loaded = state.statsLoaded,
+                    stats = state.stats,
+                    error = state.statsError,
+                    boosts = state.boosts,
+                    boostsTotal = state.boostsTotal,
+                    boostsEnd = state.boostsEnd,
+                    boostsLoadingMore = state.boostsLoadingMore,
+                    fileState = viewModel.fileState,
+                    onLoadMoreBoosts = viewModel::loadMoreBoosts,
+                    onOpenProfile = onOpenProfile,
+                )
                 AdminTab.SETTINGS -> SlowModeTab(
                     loaded = state.slowModeLoaded,
                     current = state.slowMode,
@@ -160,6 +247,101 @@ fun GroupAdminScreen(viewModel: GroupAdminViewModel, onBack: () -> Unit) {
                 showCreate = false
                 viewModel.createLink(name, lifetime, limit, requests)
             },
+        )
+    }
+
+    if (showAdd) {
+        AddMembersDialog(
+            state = state,
+            fileState = viewModel.fileState,
+            onQuery = viewModel::setAddQuery,
+            onAdd = { ids ->
+                showAdd = false
+                viewModel.closeAddSearch()
+                viewModel.addMembers(ids)
+            },
+            onDismiss = {
+                showAdd = false
+                viewModel.closeAddSearch()
+            },
+        )
+    }
+
+    val permissions = state.permissions
+    selectedMember?.let { member ->
+        if (permissions != null) {
+            MemberSheet(
+                member = member,
+                permissions = permissions,
+                fileState = viewModel.fileState,
+                onDismiss = { selectedMember = null },
+                onOpenProfile = onOpenProfile,
+                onPromote = {
+                    promoteTarget = member
+                    selectedMember = null
+                },
+                onDemote = {
+                    selectedMember = null
+                    member.userId?.let(viewModel::demoteMember)
+                },
+                onBan = {
+                    banTarget = member
+                    selectedMember = null
+                },
+                onUnban = {
+                    selectedMember = null
+                    member.userId?.let(viewModel::unbanMember)
+                },
+                onMute = { muted ->
+                    selectedMember = null
+                    member.userId?.let { viewModel.setMuted(it, muted) }
+                },
+            )
+        }
+    }
+
+    promoteTarget?.let { member ->
+        if (permissions != null) {
+            PromoteDialog(
+                member = member,
+                kind = permissions.kind,
+                isForum = permissions.isForum,
+                onDismiss = { promoteTarget = null },
+                onSave = { rights ->
+                    promoteTarget = null
+                    member.userId?.let { viewModel.promoteMember(it, rights) }
+                },
+            )
+        }
+    }
+
+    banTarget?.let { member ->
+        if (permissions != null) {
+            BanMemberDialog(
+                member = member,
+                kind = permissions.kind,
+                onDismiss = { banTarget = null },
+                onBan = { untilDate, revoke ->
+                    banTarget = null
+                    member.userId?.let { viewModel.banMember(it, untilDate, revoke) }
+                },
+            )
+        }
+    }
+
+    state.linkMembers?.let { members ->
+        InviteLinkMembersSheet(
+            state = members,
+            fileState = viewModel.fileState,
+            onLoadMore = viewModel::loadMoreLinkMembers,
+            onRetry = viewModel::retryLinkMembers,
+            onOpenProfile = onOpenProfile?.let { open ->
+                { userId: Long ->
+                    viewModel.closeLinkMembers()
+                    open(userId)
+                }
+            },
+            onDismiss = viewModel::closeLinkMembers,
         )
     }
 }
@@ -201,6 +383,554 @@ private fun formatDate(seconds: Int): String =
     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(seconds * 1000L))
 
 private val ListPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp)
+
+// ── Участники ───────────────────────────────────────────────────────────────────────────────────
+
+@Composable
+private fun MembersTab(
+    state: GroupAdminState,
+    fileState: (Int) -> Flow<FileState>,
+    onFilter: (MemberFilter) -> Unit,
+    onQuery: (String) -> Unit,
+    onMore: () -> Unit,
+    onMemberClick: (GroupMemberItem) -> Unit,
+) {
+    val permissions = state.permissions
+    Column(Modifier.fillMaxSize()) {
+        OutlinedTextField(
+            value = state.memberQuery,
+            onValueChange = onQuery,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            placeholder = { Text("Поиск по имени или @username") },
+            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            trailingIcon = {
+                if (state.memberQuery.isNotEmpty()) {
+                    IconButton(onClick = { onQuery("") }) { Icon(Icons.Filled.Close, tr("Очистить")) }
+                }
+            },
+            singleLine = true,
+            shape = MaterialTheme.shapes.extraLarge,
+        )
+        if (permissions != null) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(permissions.availableFilters, key = { it.name }) { filter ->
+                    FilterChip(
+                        selected = state.memberFilter == filter,
+                        onClick = { onFilter(filter) },
+                        label = { Text(tr(filter.title)) },
+                    )
+                }
+            }
+        }
+        val members = state.members
+        if (members != null) {
+            Text(
+                if (state.memberQuery.isNotBlank()) {
+                    tr("Найдено: {0}", state.membersTotal)
+                } else {
+                    state.membersTotal.toString() + " " + Localization.pluralForm(
+                        state.membersTotal,
+                        tr("участник"),
+                        tr("участника"),
+                        tr("участников"),
+                    )
+                },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Box(Modifier.weight(1f)) {
+            when {
+                permissions?.canGetMembers == false ->
+                    EmptyState(Icons.Filled.Group, "Список участников скрыт настройками чата")
+                members == null -> Centered { LoadingIndicator(contained = true) }
+                members.isEmpty() -> EmptyState(
+                    Icons.Filled.Group,
+                    if (state.memberQuery.isNotBlank()) "Никого не найдено" else "Участников пока нет",
+                )
+                else -> {
+                    val listState = rememberLazyListState()
+                    val nearEnd by remember(members.size) {
+                        derivedStateOf {
+                            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                            last >= members.size - 5
+                        }
+                    }
+                    LaunchedEffect(nearEnd, state.membersEnd) { if (nearEnd && !state.membersEnd) onMore() }
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = ListPadding,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        itemsIndexed(members, key = { _, m -> m.memberKey }) { index, member ->
+                            SegmentTile(index, members.size) {
+                                MemberRow(member, fileState) { onMemberClick(member) }
+                            }
+                        }
+                        if (state.membersLoadingMore) {
+                            item {
+                                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                    LoadingIndicator()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemberRow(
+    member: GroupMemberItem,
+    fileState: (Int) -> Flow<FileState>,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        FileAvatar(title = member.name, fileId = member.photoFileId, fileState = fileState, size = 44.dp)
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    member.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (member.isOwner || member.isAdmin) {
+                    Icon(
+                        Icons.Filled.AdminPanelSettings,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            val meta = buildList {
+                member.username?.takeIf { it.isNotBlank() }?.let { add("@$it") }
+                add(member.statusLabel)
+            }.joinToString(" · ")
+            Text(
+                meta,
+                style = MaterialTheme.typography.bodySmall,
+                color = when {
+                    member.isBanned -> MaterialTheme.colorScheme.error
+                    member.isOwner || member.isAdmin -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MemberSheet(
+    member: GroupMemberItem,
+    permissions: MemberPermissions,
+    fileState: (Int) -> Flow<FileState>,
+    onDismiss: () -> Unit,
+    onOpenProfile: ((Long) -> Unit)?,
+    onPromote: () -> Unit,
+    onDemote: () -> Unit,
+    onBan: () -> Unit,
+    onUnban: () -> Unit,
+    onMute: (Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                FileAvatar(title = member.name, fileId = member.photoFileId, fileState = fileState, size = 64.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        member.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!member.username.isNullOrBlank()) {
+                        Text(
+                            "@" + member.username,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Text(
+                        member.statusLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (member.isBanned) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (member.joinedDate > 0) {
+                        Text(
+                            tr("В чате с {0}", formatDate(member.joinedDate)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            val self = member.userId == permissions.ownUserId
+            val isChannel = permissions.kind == ManagedChatKind.CHANNEL
+            val isBasic = permissions.kind == ManagedChatKind.BASIC_GROUP
+            if (onOpenProfile != null && member.userId != null) {
+                SheetAction(Icons.Filled.Person, "Открыть профиль") {
+                    onOpenProfile(member.userId)
+                    onDismiss()
+                }
+            }
+            if (!self && member.userId != null && !member.isOwner) {
+                if (member.isAdmin) {
+                    if (permissions.canPromote && member.canBeEdited) {
+                        SheetAction(Icons.Filled.AdminPanelSettings, "Изменить права", onPromote)
+                        SheetAction(Icons.Filled.PersonRemove, "Разжаловать", onDemote)
+                    }
+                } else if (permissions.canPromote) {
+                    SheetAction(Icons.Filled.AdminPanelSettings, "Сделать администратором", onPromote)
+                }
+            }
+            if (!self && permissions.canRestrict && !member.isOwner) {
+                if (member.isBanned) {
+                    SheetAction(Icons.Filled.CheckCircle, "Разбанить", onUnban)
+                } else {
+                    SheetAction(Icons.Filled.Block, "Забанить", onBan)
+                }
+                if (!isBasic && !isChannel && !member.isBanned) {
+                    if (member.isRestricted) {
+                        SheetAction(Icons.AutoMirrored.Filled.VolumeUp, "Снять ограничения") { onMute(false) }
+                    } else {
+                        SheetAction(Icons.AutoMirrored.Filled.VolumeOff, "Ограничить") { onMute(true) }
+                    }
+                }
+            }
+            if (!member.username.isNullOrBlank()) {
+                SheetAction(Icons.Filled.ContentCopy, "Скопировать @username") {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("username", "@" + member.username))
+                    Toast.makeText(context, tr("Скопировано"), Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetAction(icon: ImageVector, text: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+        Text(text, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun PromoteDialog(
+    member: GroupMemberItem,
+    kind: ManagedChatKind,
+    isForum: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (AdminRightsState) -> Unit,
+) {
+    var rights by remember(member.memberKey) {
+        mutableStateOf(member.rights ?: AdminRightsState.defaults(kind))
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Filled.AdminPanelSettings, null) },
+        title = { Text(if (member.isAdmin) "Права администратора" else "Сделать администратором") },
+        text = {
+            Column(
+                Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(member.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                if (kind == ManagedChatKind.BASIC_GROUP) {
+                    Text(
+                        "В обычных группах администратор получает все доступные права: изменение профиля, " +
+                            "удаление сообщений, приглашение и ограничение участников, закрепление сообщений и управление тегами.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                } else {
+                    if (kind == ManagedChatKind.CHANNEL) {
+                        RightSwitch("Публикация сообщений", rights.canPostMessages) {
+                            rights = rights.copy(canPostMessages = it)
+                        }
+                        RightSwitch("Редактирование сообщений", rights.canEditMessages) {
+                            rights = rights.copy(canEditMessages = it)
+                        }
+                    }
+                    RightSwitch("Управление чатом", rights.canManageChat) {
+                        rights = rights.copy(canManageChat = it)
+                    }
+                    RightSwitch("Изменение профиля чата", rights.canChangeInfo) {
+                        rights = rights.copy(canChangeInfo = it)
+                    }
+                    RightSwitch("Удаление сообщений", rights.canDeleteMessages) {
+                        rights = rights.copy(canDeleteMessages = it)
+                    }
+                    RightSwitch("Приглашение участников", rights.canInviteUsers) {
+                        rights = rights.copy(canInviteUsers = it)
+                    }
+                    RightSwitch("Ограничение участников", rights.canRestrictMembers) {
+                        rights = rights.copy(canRestrictMembers = it)
+                    }
+                    if (kind == ManagedChatKind.SUPERGROUP) {
+                        RightSwitch("Закрепление сообщений", rights.canPinMessages) {
+                            rights = rights.copy(canPinMessages = it)
+                        }
+                        RightSwitch("Управление видеочатами", rights.canManageVideoChats) {
+                            rights = rights.copy(canManageVideoChats = it)
+                        }
+                        RightSwitch("Управление тегами", rights.canManageTags) {
+                            rights = rights.copy(canManageTags = it)
+                        }
+                        if (isForum) {
+                            RightSwitch("Управление темами", rights.canManageTopics) {
+                                rights = rights.copy(canManageTopics = it)
+                            }
+                        }
+                        RightSwitch("Анонимный администратор", rights.isAnonymous) {
+                            rights = rights.copy(isAnonymous = it)
+                        }
+                    }
+                    if (kind == ManagedChatKind.CHANNEL) {
+                        RightSwitch("Управление видеочатами", rights.canManageVideoChats) {
+                            rights = rights.copy(canManageVideoChats = it)
+                        }
+                        RightSwitch("Прямые сообщения", rights.canManageDirectMessages) {
+                            rights = rights.copy(canManageDirectMessages = it)
+                        }
+                    }
+                    RightSwitch("Публикация историй", rights.canPostStories) {
+                        rights = rights.copy(canPostStories = it)
+                    }
+                    RightSwitch("Редактирование историй", rights.canEditStories) {
+                        rights = rights.copy(canEditStories = it)
+                    }
+                    RightSwitch("Удаление историй", rights.canDeleteStories) {
+                        rights = rights.copy(canDeleteStories = it)
+                    }
+                    RightSwitch("Назначение администраторов", rights.canPromoteMembers) {
+                        rights = rights.copy(canPromoteMembers = it)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(rights.maskedFor(kind)) },
+                enabled = kind == ManagedChatKind.BASIC_GROUP || rights.hasAnyRight,
+            ) { Text("Сохранить") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+
+@Composable
+private fun RightSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+private enum class BanLifetime(val label: String, val seconds: Int) {
+    FOREVER("Навсегда", 0),
+    DAY("1 день", 86_400),
+    WEEK("7 дней", 604_800),
+    MONTH("30 дней", 2_592_000),
+}
+
+@Composable
+private fun BanMemberDialog(
+    member: GroupMemberItem,
+    kind: ManagedChatKind,
+    onDismiss: () -> Unit,
+    onBan: (untilDate: Int, revokeMessages: Boolean) -> Unit,
+) {
+    var lifetime by remember { mutableStateOf(BanLifetime.FOREVER) }
+    var revoke by remember { mutableStateOf(true) }
+    val basic = kind == ManagedChatKind.BASIC_GROUP
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Filled.Block, null) },
+        title = { Text(if (basic) "Удалить участника" else "Забанить участника") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(member.name, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (basic) "Участник будет удалён из группы и сможет вернуться только по новой ссылке или приглашению."
+                    else "Участник не сможет вернуться в чат, пока его не разбанят.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (basic) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Удалить его сообщения", Modifier.weight(1f))
+                        Switch(checked = revoke, onCheckedChange = { revoke = it })
+                    }
+                } else {
+                    ConnectedChoiceGroup(
+                        options = BanLifetime.entries,
+                        selected = lifetime,
+                        label = { tr(it.label) },
+                        onSelect = { lifetime = it },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val until = if (basic || lifetime.seconds == 0) 0
+                else (System.currentTimeMillis() / 1000).toInt() + lifetime.seconds
+                onBan(until, if (basic) revoke else true)
+            }) { Text(if (basic) "Удалить" else "Забанить") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+
+@Composable
+private fun AddMembersDialog(
+    state: GroupAdminState,
+    fileState: (Int) -> Flow<FileState>,
+    onQuery: (String) -> Unit,
+    onAdd: (List<Long>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var selected by remember { mutableStateOf<Map<Long, UserCandidate>>(emptyMap()) }
+    val limit = 20
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Filled.PersonAdd, null) },
+        title = { Text("Добавить участников") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = state.addQuery,
+                    onValueChange = onQuery,
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Имя, @username или телефон") },
+                    leadingIcon = { Icon(Icons.Filled.Search, null) },
+                    singleLine = true,
+                )
+                val candidates = state.addCandidates
+                when {
+                    state.addCandidatesLoading -> Box(
+                        Modifier.fillMaxWidth().height(120.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { LoadingIndicator() }
+                    candidates.isNullOrEmpty() -> Text(
+                        if (state.addQuery.isBlank()) "Контактов нет — введите имя или @username"
+                        else "Никого не найдено",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    else -> LazyColumn(
+                        Modifier.heightIn(max = 300.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        items(candidates, key = { it.userId }) { candidate ->
+                            val checked = candidate.userId in selected
+                            val enabled = checked || selected.size < limit
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .toggleable(
+                                        value = checked,
+                                        enabled = enabled,
+                                        role = Role.Checkbox,
+                                        onValueChange = { on ->
+                                            selected = if (on) {
+                                                selected + (candidate.userId to candidate)
+                                            } else {
+                                                selected - candidate.userId
+                                            }
+                                        },
+                                    )
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                FileAvatar(
+                                    title = candidate.name,
+                                    fileId = candidate.photoFileId,
+                                    fileState = fileState,
+                                    size = 36.dp,
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        candidate.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    candidate.username?.let {
+                                        Text(
+                                            "@" + it,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                                Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+                            }
+                        }
+                    }
+                }
+                if (selected.isNotEmpty()) {
+                    Text(
+                        "Выбрано: ${selected.size}" + if (selected.size >= limit) " · максимум $limit" else "",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onAdd(selected.keys.toList()) }, enabled = selected.isNotEmpty()) {
+                Text(if (selected.isEmpty()) "Добавить" else "Добавить (${selected.size})")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
 
 // ── Журнал ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -322,82 +1052,186 @@ private fun RequestsTab(
 private fun LinksTab(
     active: List<InviteLinkItem>?,
     revoked: List<InviteLinkItem>,
+    counts: List<AdminInviteLinkCount>?,
+    fileState: (Int) -> Flow<FileState>,
     onRevoke: (String) -> Unit,
     onDelete: (String) -> Unit,
+    onOpenMembers: (InviteLinkItem) -> Unit,
+    onOpenProfile: ((Long) -> Unit)?,
 ) {
     if (active == null) {
         Centered { LoadingIndicator(contained = true) }
         return
     }
-    if (active.isEmpty() && revoked.isEmpty()) {
+    if (active.isEmpty() && revoked.isEmpty() && counts.isNullOrEmpty()) {
         EmptyState(Icons.Filled.Link, "Ссылок, созданных вами, нет")
         return
     }
     LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        itemsIndexed(active, key = { _, l -> l.link }) { index, link ->
-            SegmentTile(index, active.size) { LinkRow(link, onRevoke = { onRevoke(link.link) }, onDelete = null) }
+        if (!counts.isNullOrEmpty()) {
+            item("admin-links-header") { LinksSectionLabel(tr("Ссылки администраторов")) }
+            itemsIndexed(counts, key = { _, c -> "admin-" + c.userId }) { index, count ->
+                SegmentTile(index, counts.size) {
+                    AdminLinkCountRow(
+                        count = count,
+                        fileState = fileState,
+                        onClick = onOpenProfile?.let { open -> ({ open(count.userId) }) },
+                    )
+                }
+            }
+        }
+        if (active.isNotEmpty()) {
+            item("my-links-header") { LinksSectionLabel(tr("Мои ссылки")) }
+            itemsIndexed(active, key = { _, l -> l.link }) { index, link ->
+                SegmentTile(index, active.size) {
+                    LinkRow(
+                        link = link,
+                        onOpenMembers = { onOpenMembers(link) },
+                        onRevoke = { onRevoke(link.link) },
+                        onDelete = null,
+                    )
+                }
+            }
         }
         if (revoked.isNotEmpty()) {
-            item {
-                Text(
-                    "Отозванные",
-                    modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.labelLargeEmphasized,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
+            item("revoked-links-header") { LinksSectionLabel(tr("Отозванные")) }
             itemsIndexed(revoked, key = { _, l -> "r-" + l.link }) { index, link ->
-                SegmentTile(index, revoked.size) { LinkRow(link, onRevoke = null, onDelete = { onDelete(link.link) }) }
+                SegmentTile(index, revoked.size) {
+                    LinkRow(
+                        link = link,
+                        onOpenMembers = { onOpenMembers(link) },
+                        onRevoke = null,
+                        onDelete = { onDelete(link.link) },
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun LinkRow(link: InviteLinkItem, onRevoke: (() -> Unit)?, onDelete: (() -> Unit)?) {
+private fun LinksSectionLabel(text: String) {
+    Text(
+        text,
+        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+        style = MaterialTheme.typography.labelLargeEmphasized,
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+/** Строка сводки: сколько ссылок создал администратор. Тап открывает его профиль. */
+@Composable
+private fun AdminLinkCountRow(
+    count: AdminInviteLinkCount,
+    fileState: (Int) -> Flow<FileState>,
+    onClick: (() -> Unit)?,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        FileAvatar(
+            title = count.name,
+            fileId = count.photoFileId,
+            fileState = fileState,
+            size = 40.dp,
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                count.name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            count.username?.takeIf { it.isNotBlank() }?.let {
+                Text(
+                    "@$it",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                )
+            }
+            val details = buildList {
+                add(tr("Активных: {0}", count.inviteLinkCount))
+                if (count.revokedInviteLinkCount > 0) add(tr("Отозванных: {0}", count.revokedInviteLinkCount))
+            }.joinToString(" · ")
+            Text(
+                details,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LinkRow(
+    link: InviteLinkItem,
+    onOpenMembers: () -> Unit,
+    onRevoke: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
+) {
     val context = LocalContext.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text(
-            link.name.ifBlank { link.link.removePrefix("https://") },
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            link.link.removePrefix("https://"),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        val details = buildList {
-            if (link.isPrimary) add(tr("Основная"))
-            add(tr("Вступили: {0}", link.memberCount))
-            if (link.memberLimit > 0) add(tr("Лимит: {0}", link.memberLimit))
-            if (link.pendingRequests > 0) add(tr("Заявок: {0}", link.pendingRequests))
-            if (link.createsJoinRequest) add(tr("По заявке"))
-            if (link.expirationDate > 0) add(tr("До {0}", formatDate(link.expirationDate)))
-        }.joinToString(" · ")
-        Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (!link.isRevoked) {
-                IconButton(onClick = {
-                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("link", link.link))
-                    Toast.makeText(context, tr("Ссылка скопирована"), Toast.LENGTH_SHORT).show()
-                }) { Icon(Icons.Filled.ContentCopy, tr("Копировать")) }
-                IconButton(onClick = {
-                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link.link)
-                    context.startActivity(Intent.createChooser(send, null))
-                }) { Icon(Icons.Filled.Share, tr("Поделиться")) }
-            }
-            if (onRevoke != null && !link.isPrimary) {
-                IconButton(onClick = onRevoke) { Icon(Icons.Filled.Close, tr("Отозвать")) }
-            }
-            if (onDelete != null) {
-                IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, tr("Удалить")) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenMembers)
+            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                link.name.ifBlank { link.link.removePrefix("https://") },
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                link.link.removePrefix("https://"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val details = buildList {
+                if (link.isPrimary) add(tr("Основная"))
+                add(tr("Вступили: {0}", link.memberCount))
+                if (link.memberLimit > 0) add(tr("Лимит: {0}", link.memberLimit))
+                if (link.pendingRequests > 0) add(tr("Заявок: {0}", link.pendingRequests))
+                if (link.createsJoinRequest) add(tr("По заявке"))
+                if (link.expirationDate > 0) add(tr("До {0}", formatDate(link.expirationDate)))
+            }.joinToString(" · ")
+            Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (!link.isRevoked) {
+                    IconButton(onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("link", link.link))
+                        Toast.makeText(context, tr("Ссылка скопирована"), Toast.LENGTH_SHORT).show()
+                    }) { Icon(Icons.Filled.ContentCopy, tr("Копировать")) }
+                    IconButton(onClick = {
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link.link)
+                        context.startActivity(Intent.createChooser(send, null))
+                    }) { Icon(Icons.Filled.Share, tr("Поделиться")) }
+                }
+                if (onRevoke != null && !link.isPrimary) {
+                    IconButton(onClick = onRevoke) { Icon(Icons.Filled.Close, tr("Отозвать")) }
+                }
+                if (onDelete != null) {
+                    IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, tr("Удалить")) }
+                }
             }
         }
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = tr("Кто вступил"),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -456,17 +1290,28 @@ private fun formatNumber(v: Double): String =
     if (v == v.toLong().toDouble()) "%,d".format(v.toLong()) else "%.1f".format(v)
 
 @Composable
-private fun StatsTab(loaded: Boolean, stats: ChatStatsResult?, error: String?) {
+private fun StatsTab(
+    loaded: Boolean,
+    stats: ChatStatsResult?,
+    error: String?,
+    boosts: List<ChatBoostItem>?,
+    boostsTotal: Int,
+    boostsEnd: Boolean,
+    boostsLoadingMore: Boolean,
+    fileState: (Int) -> Flow<FileState>,
+    onLoadMoreBoosts: () -> Unit,
+    onOpenProfile: ((Long) -> Unit)?,
+) {
     when {
         !loaded -> Centered { LoadingIndicator(contained = true) }
         stats == null -> EmptyState(Icons.Filled.Settings, error ?: "Статистика недоступна")
         else -> LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            val boost = stats.boost
-            val cards = stats.items.size + if (boost != null) 1 else 0
+            val boostStatus = stats.boost
+            val cards = stats.items.size + if (boostStatus != null) 1 else 0
             var index = 0
-            if (boost != null) {
+            if (boostStatus != null) {
                 val i = index++
-                item(key = "boost") { SegmentTile(i, cards) { BoostCard(boost) } }
+                item(key = "boost") { SegmentTile(i, cards) { BoostCard(boostStatus) } }
             }
             stats.items.forEach { stat ->
                 val i = index++
@@ -497,6 +1342,101 @@ private fun StatsTab(loaded: Boolean, stats: ChatStatsResult?, error: String?) {
                         }
                     }
                 }
+            }
+            if (!boosts.isNullOrEmpty()) {
+                item("boosts-header") {
+                    LinksSectionLabel(
+                        if (boostsTotal > 0) tr("Бусты · {0}", boostsTotal) else tr("Бусты"),
+                    )
+                }
+                itemsIndexed(boosts, key = { _, boost -> "boost-" + boost.id }) { i, boost ->
+                    SegmentTile(i, boosts.size) {
+                        ChatBoostRow(
+                            boost = boost,
+                            fileState = fileState,
+                            onOpenProfile = onOpenProfile,
+                        )
+                    }
+                }
+                if (!boostsEnd) {
+                    item("boosts-more") {
+                        Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+                            if (boostsLoadingMore) {
+                                LoadingIndicator()
+                            } else {
+                                TextButton(onClick = onLoadMoreBoosts) { Text(tr("Показать ещё")) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatBoostRow(
+    boost: ChatBoostItem,
+    fileState: (Int) -> Flow<FileState>,
+    onOpenProfile: ((Long) -> Unit)?,
+) {
+    val open = onOpenProfile
+    val onClick: (() -> Unit)? = if (open != null) {
+        boost.userId?.let { id -> { open(id) } }
+    } else {
+        null
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        FileAvatar(
+            title = boost.name,
+            fileId = boost.photoFileId,
+            fileState = fileState,
+            size = 40.dp,
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                boost.name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            boost.username?.takeIf { it.isNotBlank() }?.let { username ->
+                Text(
+                    "@$username",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                )
+            }
+            val source = when (boost.source) {
+                BoostSource.PREMIUM -> tr("Telegram Premium")
+                BoostSource.GIFT_CODE -> tr("Подарочный код")
+                BoostSource.GIVEAWAY -> if (boost.unclaimed) tr("Розыгрыш · приз не получен") else tr("Розыгрыш")
+            }
+            Text(
+                "$source · ×${boost.count}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (boost.startDate > 0 && boost.expirationDate > 0) {
+                Text(
+                    tr("С {0} до {1}", formatDate(boost.startDate), formatDate(boost.expirationDate)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else if (boost.expirationDate > 0) {
+                Text(
+                    tr("До {0}", formatDate(boost.expirationDate)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

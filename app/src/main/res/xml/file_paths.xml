@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Наружу через FileProvider отдаются только специально подготовленные каталоги.
+  Всё остальное (база TDLib, модели ИИ, данные плагинов, настройки) недоступно
+  даже при подборе content:// Uri.
+-->
 <paths>
-    <files-path name="files" path="."/>
-    <cache-path name="cache" path="."/>
-    <external-files-path name="ext" path="."/>
+    <cache-path name="shared" path="shared/" />
+    <cache-path name="logs" path="logs/" />
+    <cache-path name="updates" path="updates/" />
 </paths>

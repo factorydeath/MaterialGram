@@ -25,12 +25,16 @@ import app.yougram.feature.update.yougramOtaConfig
 import app.yougram.ota.AppUpdater
 import app.yougram.plugin.NativePluginManager
 import app.yougram.plugin.PluginApi
+import app.yougram.core.i18n.tr
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -112,17 +116,61 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
     /** Ссылка t.me / tg://, пришедшая снаружи (из браузера или другого приложения); навигация сбрасывает значение. */
     val pendingOpenUrl = MutableStateFlow<String?>(null)
 
+    /** Ошибка необязательного шага запуска (прокси, данные аккаунта): показывается с кнопкой «Повторить». */
+    private val _startupError = MutableStateFlow<String?>(null)
+    val startupError: StateFlow<String?> = _startupError.asStateFlow()
+
+    /** Повторяет шаги, которые не удались при старте, не пересоздавая контейнер. */
+    @Volatile
+    private var accountLoadPending = false
+
+    fun retryStartup() {
+        _startupError.value = null
+        appScope.launch { applyProxySafely() }
+        if (accountLoadPending) appScope.launch { loadAccountSafely() }
+    }
+
+    private suspend fun applyProxySafely() {
+        try {
+            telegram.applyProxy(settings.dataPrefs.value)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            _startupError.value = tr(
+                "Не удалось применить прокси: {0}",
+                e.message ?: e::class.simpleName.orEmpty(),
+            )
+        }
+    }
+
+    private suspend fun loadAccountSafely() {
+        try {
+            accountRepository.loadAccount()
+            accountLoadPending = false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            accountLoadPending = true
+            _startupError.value = tr(
+                "Не удалось загрузить данные аккаунта: {0}",
+                e.message ?: e::class.simpleName.orEmpty(),
+            )
+        }
+    }
+
     fun start() {
         CallLog.init(context.applicationContext)
-        // loadAll заново выгружает и загружает плагины: так они привязываются к PluginApi нового аккаунта.
-        plugins.loadAll()
+        // dlopen плагинов — тяжёлая операция: не блокируем главный поток при холодном старте.
+        // PluginApi уже создан, поэтому загруженные плагины сразу получают рабочий мост.
+        appScope.launch(Dispatchers.IO) { plugins.loadAll() }
         telegram.start()
         // Прокси из настроек (в том числе заданный на экране входа) передаём в TDLib при каждом изменении.
         appScope.launch {
             settings.dataPrefs
                 .map { listOf(it.proxyType, it.proxyServer, it.proxyPort, it.proxyUser, it.proxyPass) }
                 .distinctUntilChanged()
-                .collect { runCatching { telegram.applyProxy(settings.dataPrefs.value) } }
+                // Ошибку показываем пользователю; runCatching здесь ещё и глотал отмену корутины.
+                .collect { applyProxySafely() }
         }
         chatRepository.start()
         giftRepository.start()
@@ -133,7 +181,7 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
         // После входа записываем имя, телефон и аватарку в список аккаунтов, чтобы переключатель их показывал.
         appScope.launch {
             authRepository.step.first { it == AuthStep.Ready }
-            runCatching { accountRepository.loadAccount() }
+            loadAccountSafely()
             // Соединение поднимаем здесь, а не только из Activity: так оно работает и после перезапуска процесса системой.
             if (settings.notifications.value.backgroundConnection) ConnectionService.start(context.applicationContext)
         }

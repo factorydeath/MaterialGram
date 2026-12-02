@@ -169,6 +169,9 @@ import app.yougram.feature.settings.extras.PluginStoreChipsHeight
 import app.yougram.feature.settings.extras.PluginStoreSearch
 import app.yougram.feature.settings.extras.PluginStoreSearchHeight
 import app.yougram.feature.settings.extras.PluginStoreTopBar
+import app.yougram.feature.settings.player.MusicPlayerHost
+import app.yougram.feature.settings.player.MusicPlayerSheetState
+import app.yougram.feature.settings.player.rememberMusicMiniInset
 import app.yougram.feature.settings.SettingsSearchResults
 import app.yougram.feature.settings.about.UpdateGlassBar
 import app.yougram.feature.splash.ui.halloweenFall
@@ -202,8 +205,8 @@ enum class MainTab(val title: String, val icon: ImageVector) {
 private val TopBarContentHeight = 48.dp
 private val FolderBarHeight = 40.dp
 private val StoriesBarHeight = 68.dp
-private val BottomBarHeight = 64.dp
-private val BottomBarMargin = 8.dp
+internal val BottomBarHeight = 64.dp
+internal val BottomBarMargin = 8.dp
 
 private val SearchBlurRadius = 24.dp
 /** Радиус размытия уходящей вкладки при переключении вкладок. */
@@ -277,6 +280,7 @@ fun MainScreen(
     var barsVisible by rememberSaveable { mutableStateOf(true) }
     var settingsPage by rememberSaveable { mutableStateOf(SettingsPage.Home) }
     var archiveOpen by rememberSaveable { mutableStateOf(false) }
+    val musicPlayer = rememberSaveable(saver = MusicPlayerSheetState.Saver) { MusicPlayerSheetState() }
 
     // История переходов (вкладка + страница настроек): жест «назад» возвращает на предыдущий экран.
     val backStack = remember { mutableStateListOf<Pair<MainTab, SettingsPage>>() }
@@ -351,18 +355,23 @@ fun MainScreen(
 
     // Контент заезжает под панели, поэтому отступы берём с запасом на высоту панелей.
     // На подстраницах настроек навбара нет: отступ снизу нужен только там, где снизу своя панель.
+    // «Музыка» — исключение: навбар остаётся видимым, а над ним появляется мини-плеер.
     val bareSettingsSubpage = tab == MainTab.Settings && settingsPage !in setOf(
-        SettingsPage.Home, SettingsPage.Plugins, SettingsPage.PluginsNew, SettingsPage.PluginManager, SettingsPage.Update, SettingsPage.Assistant,
+        SettingsPage.Home, SettingsPage.Music, SettingsPage.Plugins, SettingsPage.PluginsNew,
+        SettingsPage.PluginManager, SettingsPage.Update, SettingsPage.Assistant,
     )
+    val musicPage = tab == MainTab.Settings && settingsPage == SettingsPage.Music
     // Магазин плагинов: поиск и категории живут в верхней панели, контент опускается ниже них.
     val storePage = tab == MainTab.Settings && settingsPage in PluginStorePages
     val storeBarTarget = if (storePage) {
         PluginStoreSearchHeight + (if (PluginStoreSearch.categories.size > 1) PluginStoreChipsHeight else 0.dp)
     } else 0.dp
     val storeBar by animateDpAsState(storeBarTarget, label = "storeBar")
+    // Под мини-плеер: отступ плавно растёт, когда в разделе «Музыка» появляется трек.
+    val musicMiniInset = rememberMusicMiniInset(musicPage)
     val contentPadding = PaddingValues(
         top = topInset + TopBarContentHeight + 8.dp + storeBar,
-        bottom = bottomInset + (if (bareSettingsSubpage) 16.dp else BottomBarHeight + 24.dp),
+        bottom = bottomInset + (if (bareSettingsSubpage) 16.dp else BottomBarHeight + 24.dp) + musicMiniInset,
     )
 
     // Папки — часть верхней панели (только на вкладке «Чаты»), поэтому списку чатов нужен отступ больше.
@@ -819,8 +828,9 @@ fun MainScreen(
             )
         } else {
             // Пока открыт менеджер аккаунтов, навбар уезжает вниз за край экрана.
+            // На подстраницах настроек навбара нет; «Музыка» — исключение, там он остаётся под мини-плеером.
             val navHidden = (accountSheetOpen && tab == MainTab.Settings) ||
-                    (tab == MainTab.Settings && settingsPage != SettingsPage.Home)
+                    (tab == MainTab.Settings && settingsPage != SettingsPage.Home && settingsPage != SettingsPage.Music)
             val navProgress by animateFloatAsState(
                 targetValue = if (navHidden) 0f else 1f,
                 animationSpec = spring(dampingRatio = 0.85f, stiffness = 400f),
@@ -904,6 +914,15 @@ fun MainScreen(
                 .fillMaxWidth()
                 .height(bottomInset)
                 .glass(backdrop, glass, RectangleShape),
+        )
+
+        // Плеер: мини-версия над нижней панелью раздела «Музыка» и полноэкранная версия поверх всего.
+        MusicPlayerHost(
+            state = musicPlayer,
+            sectionVisible = musicPage,
+            backdrop = backdrop,
+            glass = glass,
+            bottomOffset = bottomInset,
         )
 
         // Менеджер аккаунтов: полупрозрачная панель с размытием, выезжает снизу.

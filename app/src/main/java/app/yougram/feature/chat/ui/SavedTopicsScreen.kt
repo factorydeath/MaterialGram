@@ -98,6 +98,7 @@ fun SavedMessagesHost(
     onOpenProfile: (Long) -> Unit,
     onCall: (Long, Boolean) -> Unit,
     onOpenComments: (Long, Long) -> Unit,
+    onOpenForward: (Long, Long) -> Unit = { _, _ -> },
     showBack: Boolean,
 ) {
     var selected by rememberSaveable { mutableStateOf(NONE) }
@@ -126,16 +127,17 @@ fun SavedMessagesHost(
                 onOpenChatProfile = onOpenChatProfile,
             )
         } else {
+            // Один VM на чат: темы «Избранного» переключаются методом, а не новым экземпляром
+            // с собственными коллекторами и общим состоянием репозитория.
             val vm: ChatViewModel = viewModel(
-                key = if (topic == ALL && selectedTag.isEmpty()) "chat-$chatId-0" else "chat-$chatId-saved-$topic-$selectedTag",
+                key = "saved-chat-$chatId",
                 factory = ChatViewModel.factory(
                     repository = container.chatRepository,
                     chatId = chatId,
                     settings = container.settings,
-                    savedTopicId = topic,
-                    savedTag = selectedTag,
                 ),
             )
+            LaunchedEffect(topic, selectedTag) { vm.switchSaved(topic, selectedTag) }
             ChatScreen(
                 container = container,
                 viewModel = vm,
@@ -144,6 +146,7 @@ fun SavedMessagesHost(
                 onOpenProfile = onOpenProfile,
                 onCall = onCall,
                 onOpenComments = onOpenComments,
+                onOpenForward = onOpenForward,
                 showBack = true,
             )
         }

@@ -21,7 +21,9 @@ fun List<MessageItem>.groupAlbums(previous: Map<Long, ChatEntry> = emptyMap()): 
             ) j++
         }
         if (j - i < 2) {
-            out += ChatEntry(first.itemKey, first, emptyList(), setOf(first.id)).reuse()
+            // Платный альбом TDLib присылает одним сообщением со списком медиа.
+            val ownAlbum = first.mediaAlbum.takeIf { it.size > 1 }.orEmpty()
+            out += ChatEntry(first.itemKey, first, ownAlbum, setOf(first.id)).reuse()
         } else {
             val group = subList(i, j).asReversed()
             val primary = group.firstOrNull { it.text.isNotEmpty() } ?: group.first()

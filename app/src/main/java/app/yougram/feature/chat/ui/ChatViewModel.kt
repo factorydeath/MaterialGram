@@ -7,12 +7,16 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.yougram.core.settings.SettingsRepository
+import app.yougram.feature.chat.data.ChatDraft
 import app.yougram.feature.chat.data.ChatRepository
+import app.yougram.feature.chat.data.ChatRepository.InlineQueryButton
+import app.yougram.feature.chat.data.ChatRepository.InlineResultItem
 import app.yougram.feature.chat.data.EditRecord
 import app.yougram.feature.chat.data.FileState
 import app.yougram.feature.chat.data.GifItem
 import app.yougram.feature.chat.data.MessageItem
 import app.yougram.feature.chat.data.PinnedItem
+import app.yougram.feature.chat.data.PublicForwardItem
 import app.yougram.feature.chat.data.ReplyKeyboardItem
 import app.yougram.feature.chat.data.ReplyPreview
 import app.yougram.feature.chat.data.ReplyRef
@@ -87,6 +91,32 @@ data class ChatUiState(
     val translatingIds: Set<Long> = emptySet(),
 )
 
+/** Состояние листа «Публикации»: куда разошёлся пост канала. */
+data class PublicForwardsUiState(
+    val messageId: Long = 0L,
+    val loading: Boolean = true,
+    val total: Int = 0,
+    val items: List<PublicForwardItem> = emptyList(),
+    val nextOffset: String = "",
+    val loadingMore: Boolean = false,
+    val error: String? = null,
+)
+
+/** Состояние inline-запроса боту: карусель результатов над композером. */
+data class InlineQueryUiState(
+    val username: String = "",
+    val query: String = "",
+    val botUserId: Long? = null,
+    val loading: Boolean = true,
+    val loadingMore: Boolean = false,
+    val sending: Boolean = false,
+    val queryId: Long = 0L,
+    val items: List<InlineResultItem> = emptyList(),
+    val nextOffset: String = "",
+    val button: InlineQueryButton? = null,
+    val error: String? = null,
+)
+
 /** Состояние поиска внутри чата. */
 data class ChatSearchState(
     val query: String = "",
@@ -107,14 +137,37 @@ class ChatViewModel(
     /** Если не 0 — после загрузки истории прокрутить к этому сообщению (переход из глобального поиска). */
     val initialMessageId: Long = 0L,
     /** Тема форума, в которой открыт чат; 0 — обычный чат. */
-    val topicId: Int = 0,
+    topicId: Int = 0,
     /** Ветка комментариев к посту канала в чате обсуждения; 0 — обычный чат. */
-    val threadId: Long = 0L,
+    threadId: Long = 0L,
     /** Тема «Избранного», в которой открыт чат; 0 — все сообщения. */
-    val savedTopicId: Long = 0L,
+    savedTopicId: Long = 0L,
     /** Тег «Избранного» (эмодзи), по которому отфильтрована история; пусто — без фильтра. */
-    val savedTag: String = "",
+    savedTag: String = "",
 ) : ViewModel() {
+
+    var topicId: Int = topicId
+        private set
+    var threadId: Long = threadId
+        private set
+    var savedTopicId: Long = savedTopicId
+        private set
+    var savedTag: String = savedTag
+        private set
+
+    private var loadJob: Job? = null
+
+    /**
+     * Ключ локального черновика. Тема форума, ветка комментариев и фильтр «Избранного» —
+     * разные композеры, поэтому и черновики у них раздельные. Меняется при [switchSaved].
+     */
+    val draftKey: String get() = "draft_${chatId}_${topicId}_${threadId}_${savedTopicId}_${savedTag}"
+
+    fun loadDraft(): ChatDraft? = repository.loadDraft(draftKey)
+
+    fun saveDraft(draft: ChatDraft) = repository.saveDraft(draftKey, draft)
+
+    fun clearDraft() = repository.clearDraft(draftKey)
 
     init {
         repository.openChat(chatId)
@@ -124,11 +177,29 @@ class ChatViewModel(
         repository.setActiveSavedTag(chatId, savedTag)
     }
 
+    /**
+     * Переключает тему «Избранного» в уже открытом чате: один VM на чат, а не по VM на каждую тему.
+     * Параметры фильтра передаются сюда, а не в конструктор, поэтому старые коллекторы не дублируются.
+     */
+    fun switchSaved(topicId: Long, tag: String) {
+        if (savedTopicId == topicId && savedTag == tag) return
+        savedTopicId = topicId
+        savedTag = tag
+        repository.setActiveSavedTopic(chatId, topicId)
+        repository.setActiveSavedTag(chatId, tag)
+        olderJob?.cancel()
+        jumpJob?.cancel()
+        _replyKeyboard.value = null
+        // Полный сброс ленты: иначе сообщения прошлой темы останутся в списке.
+        _state.value = ChatUiState(quickReaction = _state.value.quickReaction)
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch { loadInitial() }
+    }
+
     override fun onCleared() {
-        if (savedTag.isNotEmpty()) repository.setActiveSavedTag(chatId, "")
-        if (savedTopicId != 0L) repository.setActiveSavedTopic(chatId, 0L)
-        if (topicId != 0) repository.setActiveTopic(chatId, 0)
-        if (threadId != 0L) repository.setActiveThread(chatId, 0L)
+        // Не сбрасываем активные фильтры: с этим чатом может быть открыт ещё один экран
+        // (например, список тем «Избранного»), и его состояние обнулялось бы. Следующий
+        // ChatViewModel всё равно выставит свои значения в init.
         repository.closeChat(chatId)
         super.onCleared()
     }
@@ -167,6 +238,155 @@ class ChatViewModel(
 
     fun consumeJump() {
         _jump.value = null
+    }
+
+    // ── Inline-боты ──
+
+    private val _inlineQuery = MutableStateFlow<InlineQueryUiState?>(null)
+    /** Текущий inline-запрос; null — карусель скрыта. */
+    val inlineQuery: StateFlow<InlineQueryUiState?> = _inlineQuery.asStateFlow()
+
+    private var inlineJob: Job? = null
+    private var inlineGeneration = 0
+    /** username → id бота; null — адрес проверен и ботом не является. */
+    private val inlineBotIds = HashMap<String, Long?>()
+
+    /**
+     * Реагирует на черновик: `@bot запрос` в начале строки запускает inline-запрос.
+     * Вызывается на каждое изменение текста, поэтому сам запрос откладывается на 300 мс.
+     */
+    fun onInlineQueryTextChanged(text: String) {
+        val parsed = parseInlineQuery(text)
+        if (parsed == null) {
+            dismissInlineQuery()
+            return
+        }
+        val username = parsed.username
+        val query = parsed.query
+        val current = _inlineQuery.value
+        if (current != null && current.username.equals(username, ignoreCase = true) && current.query == query) return
+
+        inlineJob?.cancel()
+        val generation = ++inlineGeneration
+        _inlineQuery.value = InlineQueryUiState(username = username, query = query, loading = true)
+        inlineJob = viewModelScope.launch {
+            delay(300)
+            val key = username.lowercase()
+            val botId = if (inlineBotIds.containsKey(key)) {
+                inlineBotIds[key]
+            } else {
+                runCatching { repository.resolveBot(username) }.getOrNull().also { inlineBotIds[key] = it }
+            }
+            if (generation != inlineGeneration) return@launch
+            if (botId == null) {
+                _inlineQuery.update { it?.copy(loading = false, error = tr("Бот @{0} не найден", username)) }
+                return@launch
+            }
+            _inlineQuery.update { it?.copy(botUserId = botId) }
+            try {
+                val page = repository.inlineQuery(botUserId = botId, chatId = chatId, query = query)
+                if (generation != inlineGeneration) return@launch
+                _inlineQuery.update {
+                    it?.copy(
+                        loading = false,
+                        queryId = page.queryId,
+                        items = page.items,
+                        nextOffset = page.nextOffset,
+                        button = page.button,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (generation != inlineGeneration) return@launch
+                _inlineQuery.update {
+                    it?.copy(loading = false, error = e.message ?: tr("Не удалось получить результаты"))
+                }
+            }
+        }
+    }
+
+    /** Следующая страница inline-результатов; каждая страница несёт свой queryId. */
+    fun loadMoreInline() {
+        val current = _inlineQuery.value ?: return
+        val botId = current.botUserId ?: return
+        if (current.loading || current.loadingMore || current.nextOffset.isEmpty()) return
+        val generation = inlineGeneration
+        _inlineQuery.update { it?.copy(loadingMore = true) }
+        viewModelScope.launch {
+            try {
+                val page = repository.inlineQuery(
+                    botUserId = botId,
+                    chatId = chatId,
+                    query = current.query,
+                    offset = current.nextOffset,
+                )
+                if (generation != inlineGeneration) return@launch
+                _inlineQuery.update { state ->
+                    state?.copy(
+                        loadingMore = false,
+                        items = state.items + page.items,
+                        nextOffset = page.nextOffset,
+                        button = page.button ?: state.button,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (generation != inlineGeneration) return@launch
+                _inlineQuery.update {
+                    it?.copy(loadingMore = false, error = e.message ?: tr("Не удалось загрузить ещё"))
+                }
+            }
+        }
+    }
+
+    /** Отправляет выбранный результат. true — сообщение создано, черновик можно очищать. */
+    suspend fun sendInlineResultAwait(item: InlineResultItem, replyToId: Long? = null): Boolean {
+        val current = _inlineQuery.value ?: return false
+        if (current.sending) return false
+        _inlineQuery.update { it?.copy(sending = true) }
+        markFollowLatest()
+        return try {
+            repository.sendInlineQueryResult(
+                chatId = chatId,
+                queryId = item.queryId.takeIf { it != 0L } ?: current.queryId,
+                resultId = item.id,
+                replyToId = replyToId,
+            )
+            clearDraft()
+            _inlineQuery.value = null
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _inlineQuery.update {
+                it?.copy(sending = false, error = e.message ?: tr("Не удалось отправить результат"))
+            }
+            false
+        }
+    }
+
+    /** Кнопка под результатами: запускает бота. Возвращает чат бота для перехода. */
+    suspend fun startInlineBotAwait(parameter: String): Long? {
+        val current = _inlineQuery.value ?: return null
+        val botId = current.botUserId ?: return null
+        return try {
+            repository.startInlineBot(botUserId = botId, currentChatId = chatId, parameter = parameter)
+                .also { _inlineQuery.value = null }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _inlineQuery.update { it?.copy(error = e.message ?: tr("Не удалось запустить бота")) }
+            null
+        }
+    }
+
+    fun dismissInlineQuery() {
+        if (_inlineQuery.value == null) return
+        inlineJob?.cancel()
+        inlineGeneration++
+        _inlineQuery.value = null
     }
 
     private var searchJob: Job? = null
@@ -247,7 +467,7 @@ class ChatViewModel(
                 _search.update { cur ->
                     cur.copy(
                         ids = (cur.ids + page.ids).distinct(),
-                        total = maxOf(cur.total, cur.ids.size + page.ids.size),
+                        total = maxOf(cur.total, page.total),
                         nextFrom = page.nextFromMessageId,
                     )
                 }
@@ -469,7 +689,8 @@ class ChatViewModel(
         viewModelScope.launch {
             repository.incomingFor(chatId).collect { message ->
                 _state.update { s ->
-                    if (s.messages.any { it.id == message.id }) s
+                    val key = message.itemKey
+                    if (s.messages.any { it.itemKey == key }) s
                     else s.copy(messages = listOf(message) + s.messages)
                 }
                 if (!message.isOutgoing) {
@@ -517,11 +738,11 @@ class ChatViewModel(
             repository.sendSucceeded.collect { event ->
                 if (event.chatId != chatId) return@collect
                 _state.update { s ->
-                    val prev = s.messages.firstOrNull { it.id == event.oldMessageId } ?: return@update s
+                    val prev = s.messages.firstOrNull { it.itemKey == event.oldMessageId } ?: return@update s
                     val stabilized = event.message.copy(stableKey = prev.itemKey)
-                    val replaced = s.messages.filterNot { it.id == stabilized.id }
-                        .map { if (it.id == event.oldMessageId) stabilized else it }
-                    s.copy(messages = replaced.sortedByDescending { it.id })
+                    // Pending-сообщения имеют id=0: сортировка по id унесла бы их в начало истории.
+                    val replaced = s.messages.map { if (it.itemKey == event.oldMessageId) stabilized else it }
+                    s.copy(messages = replaced.sortedByDescending { if (it.id == 0L) Long.MAX_VALUE else it.id })
                 }
             }
         }
@@ -547,6 +768,7 @@ class ChatViewModel(
                                 it.copy(
                                     text = event.text,
                                     media = event.media ?: it.media,
+                                    mediaAlbum = event.mediaAlbum.ifEmpty { it.mediaAlbum },
                                     summary = event.summary,
                                     poll = event.poll ?: it.poll,
                                     emojis = event.emojis,
@@ -654,118 +876,125 @@ class ChatViewModel(
                 _state.update { it.copy(blockedUserIds = ids) }
             }
         }
-        viewModelScope.launch {
-            try {
-                coroutineScope {
-                    val infoDef = async { repository.getChatInfo(chatId, viaThread = threadId != 0L) }
-                    val quickDef = async { repository.defaultQuickReaction() }
-                    val localDef = async { runCatching { repository.loadLocalHistory(chatId) }.getOrDefault(emptyList()) }
-                    val remoteDef = async {
-                        withTimeoutOrNull(HISTORY_TIMEOUT_MS) { runCatching { repository.loadHistory(chatId) }.getOrNull() }
-                            ?: withTimeoutOrNull(HISTORY_TIMEOUT_MS * 2) { repository.loadHistory(chatId) }
-                    }
-                    val lastReadDef = async { repository.getLastReadOutboxMessageId(chatId) }
+        loadJob = viewModelScope.launch { loadInitial() }
+    }
 
-                    val chatInfo = infoDef.await()
-                    val quick = quickDef.await()
-                    val localHistory = localDef.await()
-                    val lastRead = lastReadDef.await()
-                    val snapshot = repository.spySnapshot(chatId)
-                    deletedStore = snapshot.deleted
+    /** Перезагружает историю текущей области: тема форума, ветка комментариев или фильтр «Избранного». */
+    private suspend fun loadInitial() {
+        try {
+            coroutineScope {
+                val infoDef = async { repository.getChatInfo(chatId, viaThread = threadId != 0L) }
+                val quickDef = async { repository.defaultQuickReaction() }
+                val localDef = async { runCatching { repository.loadLocalHistory(chatId) }.getOrDefault(emptyList()) }
+                val remoteDef = async {
+                    withTimeoutOrNull(HISTORY_TIMEOUT_MS) { runCatching { repository.loadHistory(chatId) }.getOrNull() }
+                        ?: withTimeoutOrNull(HISTORY_TIMEOUT_MS * 2) { repository.loadHistory(chatId) }
+                }
+                val lastReadDef = async { repository.getLastReadOutboxMessageId(chatId) }
 
-                    fun applySnapshot(history: List<MessageItem>, finishLoading: Boolean) {
-                        val low = if (history.size < 50) 0L else history.minOf { it.id }
-                        val initialReadAt = snapshot.readAt + if (lastRead > 0L) {
-                            history.filter { it.isOutgoing && it.id <= lastRead }.associate { it.id to it.date }
-                        } else emptyMap()
-                        _state.update { s ->
-                            val merged = (history.asReversed() + s.messages + deletedFrom(low)).distinctBy { it.id }.sortedByDescending { it.id }
-                            s.copy(
-                                title = chatInfo.title,
-                                messages = merged,
-                                loading = if (finishLoading) false else s.loading,
-                                canSendMessages = chatInfo.canSendMessages,
-                                isChannel = chatInfo.isChannel,
-                                isGroup = chatInfo.isGroup,
-                                isBot = chatInfo.isBot,
-                                isSecret = chatInfo.isSecret,
-                                avatarFileId = chatInfo.avatarFileId,
-                                canJoin = chatInfo.canJoin,
-                                canDeleteForAll = chatInfo.canDeleteForAll,
-                                paidMessageStars = chatInfo.paidMessageStars,
-                                emojiStatusId = chatInfo.emojiStatusId,
-                                quickReaction = quick,
-                                deletedIds = s.deletedIds + deletedFrom(low).map { it.id },
-                                edits = snapshot.edits + s.edits,
-                                readAt = initialReadAt + s.readAt,
-                            )
-                        }
-                    }
+                val chatInfo = infoDef.await()
+                val quick = quickDef.await()
+                val localHistory = localDef.await()
+                val lastRead = lastReadDef.await()
+                val snapshot = repository.spySnapshot(chatId)
+                deletedStore = snapshot.deleted
 
-                    // Если локальный кеш TDLib уже содержит сообщения, показываем их сразу без спиннера.
-                    if (localHistory.isNotEmpty()) {
-                        applySnapshot(localHistory, finishLoading = true)
-                    } else {
-                        _state.update { s ->
-                            s.copy(
-                                title = chatInfo.title,
-                                canSendMessages = chatInfo.canSendMessages,
-                                isChannel = chatInfo.isChannel,
-                                isGroup = chatInfo.isGroup,
-                                isBot = chatInfo.isBot,
-                                isSecret = chatInfo.isSecret,
-                                avatarFileId = chatInfo.avatarFileId,
-                                canJoin = chatInfo.canJoin,
-                                canDeleteForAll = chatInfo.canDeleteForAll,
-                                paidMessageStars = chatInfo.paidMessageStars,
-                                emojiStatusId = chatInfo.emojiStatusId,
-                                quickReaction = quick,
-                            )
-                        }
-                    }
-
-                    // Статус/число участников подгружаем параллельно, не задерживая вывод ленты сообщений.
-                    launch {
-                        runCatching { repository.loadProfileDetails(chatId) }.onSuccess { details ->
-                            _state.update {
-                                it.copy(
-                                    subtitle = details.subtitle,
-                                    isOnline = details.subtitle.contains(tr("в сети")),
-                                )
-                            }
-                        }
-                    }
-
-                    val remoteHistory = remoteDef.await()
-                    if (remoteHistory == null) {
-                        if (localHistory.isEmpty()) {
-                            _state.update { it.copy(title = chatInfo.title, loading = false, error = tr("Не удалось загрузить историю")) }
-                        }
-                        return@coroutineScope
-                    }
-
-                    applySnapshot(remoteHistory, finishLoading = true)
-                    val activeFromHistory = activeReplyKeyboard(remoteHistory.asReversed())
-                    _replyKeyboard.value = activeFromHistory
-                    if (activeFromHistory == null && chatInfo.isBot) {
-                        launch {
-                            repository.activeChatReplyKeyboard(chatId)?.let { ev ->
-                                if (!ev.removed && ev.keyboard != null) _replyKeyboard.value = ev.keyboard to ev.messageId
-                            }
-                        }
-                    }
-                    repository.markRead(chatId, remoteHistory.filter { !it.isOutgoing }.map { it.id })
-                    if (initialMessageId != 0L) {
-                        // Даём списку примениться и закончить стартовую прокрутку вниз.
-                        delay(250)
-                        jumpTo(initialMessageId)
+                fun applySnapshot(history: List<MessageItem>, finishLoading: Boolean) {
+                    val low = if (history.size < 50) 0L else history.minOf { it.id }
+                    val initialReadAt = snapshot.readAt + if (lastRead > 0L) {
+                        history.filter { it.isOutgoing && it.id <= lastRead }.associate { it.id to it.date }
+                    } else emptyMap()
+                    _state.update { s ->
+                        // Живые обновления (редакции, реакции, прочтения) должны перебивать
+                        // только что подгруженную историю, а не наоборот.
+                        val merged = (s.messages + history.asReversed() + deletedFrom(low))
+                            .distinctBy { it.itemKey }
+                            .sortedByDescending { if (it.id == 0L) Long.MAX_VALUE else it.id }
+                        s.copy(
+                            title = chatInfo.title,
+                            messages = merged,
+                            loading = if (finishLoading) false else s.loading,
+                            canSendMessages = chatInfo.canSendMessages,
+                            isChannel = chatInfo.isChannel,
+                            isGroup = chatInfo.isGroup,
+                            isBot = chatInfo.isBot,
+                            isSecret = chatInfo.isSecret,
+                            avatarFileId = chatInfo.avatarFileId,
+                            canJoin = chatInfo.canJoin,
+                            canDeleteForAll = chatInfo.canDeleteForAll,
+                            paidMessageStars = chatInfo.paidMessageStars,
+                            emojiStatusId = chatInfo.emojiStatusId,
+                            quickReaction = quick,
+                            deletedIds = s.deletedIds + deletedFrom(low).map { it.id },
+                            edits = snapshot.edits + s.edits,
+                            readAt = initialReadAt + s.readAt,
+                        )
                     }
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _state.update { it.copy(loading = false, error = e.message) }
+
+                // Если локальный кеш TDLib уже содержит сообщения, показываем их сразу без спиннера.
+                if (localHistory.isNotEmpty()) {
+                    applySnapshot(localHistory, finishLoading = true)
+                } else {
+                    _state.update { s ->
+                        s.copy(
+                            title = chatInfo.title,
+                            canSendMessages = chatInfo.canSendMessages,
+                            isChannel = chatInfo.isChannel,
+                            isGroup = chatInfo.isGroup,
+                            isBot = chatInfo.isBot,
+                            isSecret = chatInfo.isSecret,
+                            avatarFileId = chatInfo.avatarFileId,
+                            canJoin = chatInfo.canJoin,
+                            canDeleteForAll = chatInfo.canDeleteForAll,
+                            paidMessageStars = chatInfo.paidMessageStars,
+                            emojiStatusId = chatInfo.emojiStatusId,
+                            quickReaction = quick,
+                        )
+                    }
+                }
+
+                // Статус/число участников подгружаем параллельно, не задерживая вывод ленты сообщений.
+                launch {
+                    runCatching { repository.loadProfileDetails(chatId) }.onSuccess { details ->
+                        _state.update {
+                            it.copy(
+                                subtitle = details.subtitle,
+                                isOnline = details.subtitle.contains(tr("в сети")),
+                            )
+                        }
+                    }
+                }
+
+                val remoteHistory = remoteDef.await()
+                if (remoteHistory == null) {
+                    if (localHistory.isEmpty()) {
+                        _state.update { it.copy(title = chatInfo.title, loading = false, error = tr("Не удалось загрузить историю")) }
+                    }
+                    return@coroutineScope
+                }
+
+                applySnapshot(remoteHistory, finishLoading = true)
+                val activeFromHistory = activeReplyKeyboard(remoteHistory.asReversed())
+                _replyKeyboard.value = activeFromHistory
+                if (activeFromHistory == null && chatInfo.isBot) {
+                    launch {
+                        repository.activeChatReplyKeyboard(chatId)?.let { ev ->
+                            if (!ev.removed && ev.keyboard != null) _replyKeyboard.value = ev.keyboard to ev.messageId
+                        }
+                    }
+                }
+                repository.markRead(chatId, remoteHistory.filter { !it.isOutgoing }.map { it.id })
+                if (initialMessageId != 0L) {
+                    // Даём списку примениться и закончить стартовую прокрутку вниз.
+                    delay(250)
+                    jumpTo(initialMessageId)
+                }
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.update { it.copy(loading = false, error = e.message) }
         }
     }
 
@@ -811,9 +1040,23 @@ class ChatViewModel(
         }
     }
 
-    fun edit(messageId: Long, text: String) {
+    /** Возвращает true только после успешной правки: при ошибке текст остаётся в композере. */
+    suspend fun editAwait(messageId: Long, text: String): Boolean {
         val trimmed = text.trim()
-        if (trimmed.isNotEmpty()) action { repository.editText(chatId, messageId, trimmed) }
+        if (trimmed.isEmpty()) return false
+        return try {
+            repository.editText(chatId, messageId, trimmed)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.update { it.copy(error = e.message ?: tr("Не удалось изменить сообщение")) }
+            false
+        }
+    }
+
+    fun edit(messageId: Long, text: String) {
+        viewModelScope.launch { editAwait(messageId, text) }
     }
 
     /** Удаление с анимацией: сперва пузырь плавно растворяется, затем сообщение уходит и список сдвигается. */
@@ -913,6 +1156,25 @@ class ChatViewModel(
             repository.reportMessage(chatId, messageId)
         }
 
+    /** Покупка платного медиа; возвращает true после успешного платежа. */
+    suspend fun buyPaidMedia(messageId: Long): Boolean {
+        return try {
+            repository.buyPaidMedia(chatId, messageId)
+            // Не ждём updateMessageContent: сразу показываем открытое медиа.
+            repository.freshMessage(chatId, messageId)?.let { fresh ->
+                _state.update { s ->
+                    s.copy(messages = s.messages.map { if (it.id == messageId) fresh else it })
+                }
+            }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.update { it.copy(error = e.message ?: tr("Не удалось купить медиа")) }
+            false
+        }
+    }
+
     suspend fun loadReadInfo(messageId: Long) =
         repository.loadMessageReadInfo(chatId, messageId, isGroup = _state.value.isGroup)
 
@@ -956,18 +1218,48 @@ class ChatViewModel(
 
     fun refreshScheduled() = action { _scheduled.value = repository.scheduledMessages(chatId) }
 
+    /** Планирует отправку и возвращает true только после успеха. */
+    suspend fun sendScheduledAwait(
+        text: String,
+        schedule: SendSchedule,
+        replyToId: Long? = null,
+        mentions: Map<String, Long> = emptyMap(),
+        customEmojis: List<app.yougram.core.ui.component.CustomEmojiSpan> = emptyList(),
+        replyQuote: String? = null,
+    ): Boolean {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return false
+        // Как в send(): сдвигаем премиум-эмодзи на обрезанные ведущие пробелы.
+        val leadTrim = text.indexOfFirst { !it.isWhitespace() }.coerceAtLeast(0)
+        val shiftedEmojis = if (leadTrim == 0) customEmojis else customEmojis.mapNotNull { e ->
+            val start = e.offset - leadTrim
+            if (start < 0 || start + e.length > trimmed.length) null else e.copy(offset = start)
+        }
+        return try {
+            repository.sendText(
+                chatId, trimmed, replyToId, mentions = mentions,
+                customEmojis = shiftedEmojis, schedule = schedule, replyQuote = replyQuote,
+            )
+            _scheduled.value = repository.scheduledMessages(chatId)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.update { it.copy(error = e.message ?: tr("Не удалось запланировать сообщение")) }
+            false
+        }
+    }
+
     fun sendScheduled(
         text: String,
         schedule: SendSchedule,
         replyToId: Long? = null,
         mentions: Map<String, Long> = emptyMap(),
+        customEmojis: List<app.yougram.core.ui.component.CustomEmojiSpan> = emptyList(),
         replyQuote: String? = null,
     ) {
-        val trimmed = text.trim()
-        if (trimmed.isEmpty()) return
-        action(tr("Сообщение запланировано")) {
-            repository.sendText(chatId, trimmed, replyToId, mentions = mentions, schedule = schedule, replyQuote = replyQuote)
-            _scheduled.value = repository.scheduledMessages(chatId)
+        viewModelScope.launch {
+            sendScheduledAwait(text, schedule, replyToId, mentions, customEmojis, replyQuote)
         }
     }
 
@@ -986,6 +1278,61 @@ class ChatViewModel(
         _scheduled.value = repository.scheduledMessages(chatId)
     }
 
+    /**
+     * Отправляет текст и возвращает true только после успеха. Вызывающий очищает композер
+     * по true: при ошибке текст, эмодзи и режим reply/edit остаются на месте.
+     */
+    suspend fun sendAwait(
+        text: String,
+        replyToId: Long? = null,
+        mentions: Map<String, Long> = emptyMap(),
+        customEmojis: List<app.yougram.core.ui.component.CustomEmojiSpan> = emptyList(),
+        replyQuote: String? = null,
+        silent: Boolean = false,
+    ): Boolean {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return false
+        val leadTrim = text.indexOfFirst { !it.isWhitespace() }.coerceAtLeast(0)
+        val shiftedEmojis = if (leadTrim == 0) customEmojis else customEmojis.mapNotNull { e ->
+            val newOffset = e.offset - leadTrim
+            if (newOffset >= 0 && newOffset + e.length <= trimmed.length) e.copy(offset = newOffset) else null
+        }
+        markFollowLatest()
+        return try {
+            repository.sendText(
+                chatId = chatId,
+                rawText = trimmed,
+                replyToId = replyToId,
+                mentions = mentions,
+                customEmojis = shiftedEmojis,
+                replyQuote = replyQuote,
+                silent = silent,
+            )
+            // Режим призрака: сообщения читаем только когда пользователь сам что-то делает в чате.
+            if (settings.ghost.value.enabled && settings.ghost.value.readOnAction) {
+                val unread = _state.value.messages.filter { !it.isOutgoing }.take(50).map { it.id }
+                repository.markRead(chatId, unread, force = true)
+            }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.update { it.copy(error = e.message ?: tr("Не удалось отправить сообщение")) }
+            false
+        }
+    }
+
+    /** Повторная отправка сообщения, которое не ушло (TDLib: resendMessages). */
+    fun resend(messageId: Long) = viewModelScope.launch {
+        try {
+            repository.resendMessages(chatId, listOf(messageId))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.update { it.copy(error = e.message ?: tr("Не удалось отправить сообщение")) }
+        }
+    }
+
     fun send(
         text: String,
         replyToId: Long? = null,
@@ -994,33 +1341,8 @@ class ChatViewModel(
         replyQuote: String? = null,
         silent: Boolean = false,
     ) {
-        val trimmed = text.trim()
-        if (trimmed.isEmpty()) return
-        val leadTrim = text.indexOfFirst { !it.isWhitespace() }.coerceAtLeast(0)
-        val shiftedEmojis = if (leadTrim == 0) customEmojis else customEmojis.mapNotNull { e ->
-            val newOffset = e.offset - leadTrim
-            if (newOffset >= 0 && newOffset + e.length <= trimmed.length) e.copy(offset = newOffset) else null
-        }
-        markFollowLatest()
         viewModelScope.launch {
-            try {
-                repository.sendText(
-                    chatId = chatId,
-                    rawText = trimmed,
-                    replyToId = replyToId,
-                    mentions = mentions,
-                    customEmojis = shiftedEmojis,
-                    replyQuote = replyQuote,
-                    silent = silent,
-                )
-                // Режим призрака: сообщения читаем только когда пользователь сам что-то делает в чате.
-                if (settings.ghost.value.enabled && settings.ghost.value.readOnAction) {
-                    val unread = _state.value.messages.filter { !it.isOutgoing }.take(50).map { it.id }
-                    repository.markRead(chatId, unread, force = true)
-                }
-            } catch (e: Exception) {
-                _state.update { it.copy(error = e.message) }
-            }
+            sendAwait(text, replyToId, mentions, customEmojis, replyQuote, silent)
         }
     }
 
@@ -1030,6 +1352,8 @@ class ChatViewModel(
         sendMedia { repository.sendPhotoAlbum(chatId, paths, caption) }
 
     fun sendDocument(path: String, caption: String = "") = sendMedia { repository.sendDocument(chatId, path, caption) }
+
+    fun sendVideo(path: String, caption: String = "") = sendMedia { repository.sendVideoFile(chatId, path, caption) }
 
     /** Несколько файлов разом: пачками по 10 (лимит Telegram на альбом), по порядку выбора. */
     fun sendDocuments(paths: List<String>) = sendMedia {
@@ -1105,6 +1429,81 @@ class ChatViewModel(
 
     suspend fun stopPoll(messageId: Long) = repository.stopPoll(chatId, messageId)
 
+    suspend fun pollVoters(messageId: Long, optionId: Int, offset: Int, limit: Int = 50) =
+        repository.pollVoters(chatId, messageId, optionId, offset, limit)
+
+    // ── Публичные репосты поста канала ──
+
+    private val _publicForwards = MutableStateFlow<PublicForwardsUiState?>(null)
+    /** Открытый лист «Публикации»; null — лист закрыт. */
+    val publicForwards: StateFlow<PublicForwardsUiState?> = _publicForwards.asStateFlow()
+
+    private var publicForwardsJob: Job? = null
+    private var publicForwardsMessageId = 0L
+
+    fun openPublicForwards(messageId: Long) {
+        publicForwardsJob?.cancel()
+        publicForwardsMessageId = messageId
+        _publicForwards.value = PublicForwardsUiState(messageId = messageId)
+        publicForwardsJob = viewModelScope.launch {
+            try {
+                if (!repository.canGetMessageStatistics(chatId, messageId)) {
+                    _publicForwards.value = null
+                    _state.update { it.copy(error = tr("У этого поста нет доступной статистики")) }
+                    return@launch
+                }
+                val page = repository.messagePublicForwards(chatId, messageId)
+                _publicForwards.value = PublicForwardsUiState(
+                    messageId = messageId,
+                    loading = false,
+                    total = page.total,
+                    items = page.items,
+                    nextOffset = page.nextOffset,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _publicForwards.value = PublicForwardsUiState(
+                    messageId = messageId,
+                    loading = false,
+                    error = e.message ?: tr("Не удалось загрузить публикации"),
+                )
+            }
+        }
+    }
+
+    fun loadMorePublicForwards() {
+        val current = _publicForwards.value ?: return
+        if (current.loading || current.loadingMore || current.nextOffset.isEmpty()) return
+        val messageId = publicForwardsMessageId
+        _publicForwards.update { it?.copy(loadingMore = true) }
+        viewModelScope.launch {
+            try {
+                val page = repository.messagePublicForwards(chatId, messageId, current.nextOffset)
+                _publicForwards.update { state ->
+                    state?.copy(
+                        loadingMore = false,
+                        total = page.total,
+                        items = state.items + page.items,
+                        nextOffset = page.nextOffset,
+                        error = null,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _publicForwards.update {
+                    it?.copy(loadingMore = false, error = e.message ?: tr("Не удалось загрузить ещё"))
+                }
+            }
+        }
+    }
+
+    fun dismissPublicForwards() {
+        publicForwardsJob?.cancel()
+        _publicForwards.value = null
+    }
+
     suspend fun pressButton(messageId: Long, data: ByteArray) = repository.pressInlineButton(chatId, messageId, data)
 
     suspend fun loadStickerSetFull(setId: Long) = repository.loadStickerSetFull(setId)
@@ -1129,6 +1528,9 @@ class ChatViewModel(
 
     /** Анимировать ли эмодзи в тексте: в энергосбережении показываем только статичные. */
     val animateEmoji: Boolean get() = !settings.powerSaving.value
+
+    /** Состояние файла для превью inline-результатов. */
+    val fileState: (Int) -> Flow<FileState> = repository::fileState
 
     /** Подписаться на канал / вступить в группу, затем обновить права и подзаголовок. */
     fun join() {

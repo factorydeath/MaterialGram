@@ -1,6 +1,7 @@
 package app.yougram.core.settings
 
 import android.content.Context
+import app.yougram.core.security.SecureValue
 import app.yougram.core.ui.OwnContactMask
 import app.yougram.feature.badge.data.YougramBanner
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -323,6 +324,37 @@ data class TypingWatchPrefs(
 class SettingsRepository(private val context: Context) {
 
     private val prefs = context.getSharedPreferences("yougram_settings", Context.MODE_PRIVATE)
+
+    init {
+        // Однократная миграция: старые открытые секреты перешифровываем в Keystore.
+        encryptExistingSecret("d_proxy_pass")
+        encryptExistingSecret("custom_tg_api_hash")
+        encryptStoredProxyPasswords()
+    }
+
+    private fun encryptExistingSecret(key: String) {
+        val raw = prefs.getString(key, null) ?: return
+        if (raw.isEmpty() || SecureValue.isEncrypted(raw)) return
+        SecureValue.encode(raw)?.let { prefs.edit().putString(key, it).apply() }
+    }
+
+    private fun encryptStoredProxyPasswords() {
+        val raw = prefs.getString("proxy_list", null) ?: return
+        val updated = runCatching {
+            val array = JSONArray(raw)
+            var changed = false
+            for (i in 0 until array.length()) {
+                val obj = array.getJSONObject(i)
+                val pass = obj.optString("pass", "")
+                if (pass.isEmpty() || SecureValue.isEncrypted(pass)) continue
+                val encrypted = SecureValue.encode(pass) ?: continue
+                obj.put("pass", encrypted)
+                changed = true
+            }
+            if (changed) array.toString() else null
+        }.getOrNull() ?: return
+        prefs.edit().putString("proxy_list", updated).apply()
+    }
 
     private val _glass = MutableStateFlow(
         GlassSettings(
@@ -727,7 +759,7 @@ class SettingsRepository(private val context: Context) {
             proxyServer = prefs.getString("d_proxy_server", "").orEmpty(),
             proxyPort = prefs.getString("d_proxy_port", "").orEmpty(),
             proxyUser = prefs.getString("d_proxy_user", "").orEmpty(),
-            proxyPass = prefs.getString("d_proxy_pass", "").orEmpty(),
+            proxyPass = SecureValue.decode(prefs.getString("d_proxy_pass", "")).orEmpty(),
             proxyType = prefs.getString("d_proxy_type", "socks5").orEmpty().ifBlank { "socks5" },
         )
     )
@@ -752,7 +784,7 @@ class SettingsRepository(private val context: Context) {
             .putString("d_proxy_server", d.proxyServer)
             .putString("d_proxy_port", d.proxyPort)
             .putString("d_proxy_user", d.proxyUser)
-            .putString("d_proxy_pass", d.proxyPass)
+            .putString("d_proxy_pass", SecureValue.encode(d.proxyPass) ?: d.proxyPass)
             .putString("d_proxy_type", d.proxyType)
             .apply()
     }
@@ -780,7 +812,7 @@ class SettingsRepository(private val context: Context) {
                         server = o.optString("server"),
                         port = o.optString("port"),
                         user = o.optString("user"),
-                        pass = o.optString("pass"),
+                        pass = SecureValue.decode(o.optString("pass")).orEmpty(),
                     )
                 }
             }.getOrDefault(emptyList())
@@ -795,7 +827,7 @@ class SettingsRepository(private val context: Context) {
             server = server,
             port = port,
             user = prefs.getString("d_proxy_user", "").orEmpty(),
-            pass = prefs.getString("d_proxy_pass", "").orEmpty(),
+            pass = SecureValue.decode(prefs.getString("d_proxy_pass", "")).orEmpty(),
         )
         prefs.edit().putString("proxy_list", proxiesToJson(listOf(migrated))).putString("proxy_active", migrated.id).apply()
         return listOf(migrated)
@@ -809,7 +841,8 @@ class SettingsRepository(private val context: Context) {
             put(
                 JSONObject()
                     .put("id", it.id).put("type", it.type).put("server", it.server)
-                    .put("port", it.port).put("user", it.user).put("pass", it.pass),
+                    .put("port", it.port).put("user", it.user)
+                    .put("pass", SecureValue.encode(it.pass) ?: it.pass),
             )
         }
     }.toString()
@@ -1140,12 +1173,14 @@ class SettingsRepository(private val context: Context) {
     }
 
     fun getCustomApiCredentials(): Pair<Int, String> =
-        prefs.getInt("custom_tg_api_id", 0) to prefs.getString("custom_tg_api_hash", "").orEmpty()
+        prefs.getInt("custom_tg_api_id", 0) to
+            SecureValue.decode(prefs.getString("custom_tg_api_hash", "")).orEmpty()
 
     fun saveCustomApiCredentials(apiId: Int, apiHash: String) {
+        val hash = apiHash.trim()
         prefs.edit()
             .putInt("custom_tg_api_id", apiId)
-            .putString("custom_tg_api_hash", apiHash.trim())
+            .putString("custom_tg_api_hash", SecureValue.encode(hash) ?: hash)
             .apply()
     }
 }

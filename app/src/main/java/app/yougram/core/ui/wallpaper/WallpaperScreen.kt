@@ -37,6 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import app.yougram.core.ui.component.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.Surface
 import app.yougram.core.i18n.Text
 import androidx.compose.runtime.Composable
@@ -264,7 +265,10 @@ private fun PhotoTab(config: WallpaperConfig, store: WallpaperStore, onPick: () 
 private fun LabeledSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
     Column(Modifier.padding(top = 4.dp)) {
         Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = onChange, valueRange = range)
+        val coerced = value.coerceIn(range.start, range.endInclusive)
+        val state = rememberSliderState(value = coerced, trackRange = range)
+        state.value = coerced
+        Slider(state = state, onValueChange = onChange)
     }
 }
 

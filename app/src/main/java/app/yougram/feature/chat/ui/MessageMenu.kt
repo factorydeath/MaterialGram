@@ -63,6 +63,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -170,6 +172,10 @@ fun MessageMenu(
     /** Перевести текст сообщения; null — пункта нет. */
     onTranslate: (() -> Unit)? = null,
     translated: Boolean = false,
+    /** Повторить отправку неудавшегося сообщения; null — пункта нет. */
+    onResend: (() -> Unit)? = null,
+    /** Публичные репосты поста канала; null — пункта нет. */
+    onPublicForwards: (() -> Unit)? = null,
     /** Выбрать сообщение (режим множественного выделения); null — пункта нет. */
     onSelect: (() -> Unit)? = null,
     /** Чат сообщения: передаётся пунктам плагинов в событии action. */
@@ -204,9 +210,11 @@ fun MessageMenu(
         if (onReplyWithQuote != null && app.yougram.plugin.PluginUi.MENU_REPLY !in hidden) {
             add(MenuAction(Icons.Filled.FormatQuote, tr("Ответить с цитатой")) { onReplyWithQuote() })
         }
+        if (onResend != null) add(MenuAction(Icons.Filled.Refresh, tr("Отправить ещё раз")) { onResend() })
         if (onCopy != null) add(MenuAction(Icons.Filled.ContentCopy, tr("Копировать")) { onCopy() })
         if (onTranslate != null) add(MenuAction(Icons.Filled.Translate, tr(if (translated) "Скрыть перевод" else "Перевести")) { onTranslate() })
         if (onCopyLink != null) add(MenuAction(Icons.Filled.Link, tr("Копировать ссылку")) { onCopyLink() })
+        if (onPublicForwards != null) add(MenuAction(Icons.Filled.Share, tr("Публикации")) { onPublicForwards() })
         if (canSave && app.yougram.plugin.PluginUi.MENU_SAVE !in hidden) add(MenuAction(Icons.Filled.Download, tr("Сохранить в галерею")) { onSave() })
         if (canSave && onExport != null && app.yougram.plugin.PluginUi.MENU_EXPORT !in hidden) add(MenuAction(Icons.Filled.FolderOpen, tr("Сохранить в файлы")) { onExport() })
         if (onSaveToSaved != null) add(MenuAction(Icons.Filled.Bookmark, tr("В Избранное")) { onSaveToSaved() })
@@ -524,7 +532,7 @@ private fun TimePill(
                 }
                 val suffix = when {
                     viewers.isNotEmpty() -> " · " + tr("просмотрели: {0}", viewers.size)
-                    !readInfo?.statusText.isNullOrBlank() -> " · ${readInfo!!.statusText}"
+                    !readInfo?.statusText.isNullOrBlank() -> " · ${readInfo.statusText}"
                     else -> ""
                 }
                 Text(

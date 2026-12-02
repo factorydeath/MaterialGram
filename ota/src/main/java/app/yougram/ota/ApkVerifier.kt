@@ -17,22 +17,24 @@ internal class ApkVerifier(context: Context, private val config: OtaConfig) {
                 config.tr("файл скачался не полностью ({0} из {1} байт)", file.length(), info.sizeBytes)
             }
         }
-        info.sha256?.let { expected ->
-            check(sha256(file).equals(expected, ignoreCase = true)) { config.tr("контрольная сумма не совпала, файл повреждён") }
-        }
+        // Fail-closed: без контрольной суммы целостность доказать нечем, установку не начинаем.
+        val expected = info.sha256?.takeIf { it.length == 64 }
+            ?: error(config.tr("в релизе нет SHA-256 для APK — обновление отклонено"))
+        check(sha256(file).equals(expected, ignoreCase = true)) { config.tr("контрольная сумма не совпала, файл повреждён") }
 
         val pm = appContext.packageManager
         val flags = PackageManager.GET_SIGNING_CERTIFICATES
         val apk = pm.getPackageArchiveInfo(file.path, flags) ?: error(config.tr("файл не похож на APK"))
         check(apk.packageName == appContext.packageName) { config.tr("чужой пакет {0}", apk.packageName) }
 
-        val installedCode = config.versionCode.toLong()
+        // Источник истины — реально установленный пакет, а не данные конфига, которые могли устареть.
+        val installed = pm.getPackageInfo(appContext.packageName, flags)
+        val installedCode = installed.longVersionCode
         check(apk.longVersionCode > installedCode) {
             config.tr("в релизе {0} лежит APK {1} (код {2}), ", info.versionName, apk.versionName, apk.longVersionCode) +
-                config.tr("а установлена {0} (код {1}). Загрузите в релиз свежую сборку", config.versionName, installedCode)
+                config.tr("а установлена {0} (код {1}). Загрузите в релиз свежую сборку", installed.versionName, installedCode)
         }
 
-        val installed = pm.getPackageInfo(appContext.packageName, flags)
         check(signers(apk).intersect(signers(installed)).isNotEmpty()) {
             config.tr("APK подписан другим ключом, Android не установит его поверх. Соберите release тем же ключом yougram.jks")
         }
@@ -45,9 +47,9 @@ internal class ApkVerifier(context: Context, private val config: OtaConfig) {
                 config.tr("архив скачался не полностью ({0} из {1} байт)", file.length(), info.packedSizeBytes)
             }
         }
-        info.packedSha256?.let { expected ->
-            check(sha256(file).equals(expected, ignoreCase = true)) { config.tr("контрольная сумма не совпала, файл повреждён") }
-        }
+        val expected = info.packedSha256?.takeIf { it.length == 64 }
+            ?: error(config.tr("в релизе нет SHA-256 для архива — обновление отклонено"))
+        check(sha256(file).equals(expected, ignoreCase = true)) { config.tr("контрольная сумма не совпала, файл повреждён") }
     }
 
     private fun signers(info: PackageInfo): Set<String> {

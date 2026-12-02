@@ -1,13 +1,19 @@
 package app.yougram.feature.account.data
 
 import android.content.Context
+import app.yougram.core.security.SecureValue
 import android.content.Intent
 import android.os.Process
 import app.yougram.feature.notifications.ConnectionService
 import java.io.File
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -32,6 +38,23 @@ data class AccountEntry(
 class AccountManager(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences("yougram_accounts", Context.MODE_PRIVATE)
+
+    init {
+        // Телефоны когда-то хранились открыто: перешифровываем при первом запуске новой версии.
+        migratePlaintextPhones()
+    }
+
+    private fun migratePlaintextPhones() {
+        val raw = prefs.getString(KEY_ACCOUNTS_JSON, null) ?: return
+        val needsMigration = runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).any { i ->
+                val phone = array.getJSONObject(i).optString("phone", "")
+                phone.isNotEmpty() && !SecureValue.isEncrypted(phone)
+            }
+        }.getOrDefault(false)
+        if (needsMigration) saveAccounts(loadAccounts())
+    }
 
     private val _accounts = MutableStateFlow(loadAccounts())
     val accounts: StateFlow<List<AccountEntry>> = _accounts.asStateFlow()
@@ -115,12 +138,18 @@ class AccountManager(context: Context) {
         username: String?,
         avatarFileId: Int?,
     ) {
+        val current = _accounts.value.firstOrNull { it.id == id } ?: return
+        val resolvedName = name.ifEmpty { "Аккаунт" }
+        // Частые локальные правки профиля не должны каждый раз писать JSON на диск.
+        if (current.userId == userId && current.name == resolvedName && current.phone == phone &&
+            current.username == username && current.avatarFileId == avatarFileId
+        ) return
         updateAccounts { list ->
             list.map { acc ->
                 if (acc.id == id) {
                     acc.copy(
                         userId = userId,
-                        name = name.ifEmpty { "Аккаунт" },
+                        name = resolvedName,
                         phone = phone,
                         username = username,
                         avatarFileId = avatarFileId,
@@ -135,6 +164,8 @@ class AccountManager(context: Context) {
         if (id == _activeAccountId.value || _accounts.value.size <= 1) return false
         updateAccounts { list -> list.filterNot { it.id == id } }
         deleteData(id)
+        // Неактивный аккаунт: его клиент не запущен, можно стирать сразу в фоне.
+        ioScope.launch { flushPendingDeletes() }
         return true
     }
 
@@ -174,10 +205,25 @@ class AccountManager(context: Context) {
         Runtime.getRuntime().exit(0)
     }
 
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val pendingDeletes = ConcurrentLinkedQueue<String>()
+
+    /**
+     * Данные удаляются только после shutdown TDLib-клиента, который держал эту папку:
+     * рекурсивное удаление базы — секунды, а стирать её под работающим клиентом нельзя.
+     */
     private fun deleteData(id: String) {
-        runCatching { File(appContext.filesDir, id).deleteRecursively() }
-        runCatching {
-            File(appContext.getExternalFilesDir(null) ?: appContext.filesDir, "${id}_files").deleteRecursively()
+        pendingDeletes.add(id)
+    }
+
+    /** Вызывается после остановки старого контейнера (на IO-потоке). */
+    fun flushPendingDeletes() {
+        while (true) {
+            val id = pendingDeletes.poll() ?: break
+            runCatching { File(appContext.filesDir, id).deleteRecursively() }
+            runCatching {
+                File(appContext.getExternalFilesDir(null) ?: appContext.filesDir, "${id}_files").deleteRecursively()
+            }
         }
     }
 
@@ -204,7 +250,7 @@ class AccountManager(context: Context) {
                     id = obj.getString("id"),
                     userId = obj.optLong("userId", 0L),
                     name = obj.optString("name", "Аккаунт"),
-                    phone = obj.optString("phone", ""),
+                    phone = SecureValue.decode(obj.optString("phone", "")).orEmpty(),
                     username = obj.optString("username", "").ifEmpty { null },
                     avatarFileId = obj.optInt("avatarFileId", 0).takeIf { it != 0 },
                 )
@@ -213,14 +259,34 @@ class AccountManager(context: Context) {
     }
 
     private fun saveAccounts(list: List<AccountEntry>) {
+        // Если Keystore временно недоступен, нельзя записывать телефон открытым текстом
+        // и нельзя затирать уже сохранённое значение: оставляем прежнюю запись до следующего сохранения.
+        val previousPhones = runCatching {
+            val raw = prefs.getString(KEY_ACCOUNTS_JSON, null) ?: return@runCatching emptyMap<String, String>()
+            val old = JSONArray(raw)
+            buildMap {
+                for (i in 0 until old.length()) {
+                    val obj = old.getJSONObject(i)
+                    put(obj.getString("id"), obj.optString("phone", ""))
+                }
+            }
+        }.getOrDefault(emptyMap())
+
         val array = JSONArray()
         list.forEach { acc ->
+            val phone = when {
+                acc.phone.isEmpty() -> ""
+                else -> SecureValue.encode(acc.phone) ?: previousPhones[acc.id].orEmpty()
+            }
+            if (acc.phone.isNotEmpty() && !SecureValue.isEncrypted(phone)) {
+                android.util.Log.w("YougramAccounts", "phone for ${acc.id} kept in previous form: Keystore unavailable")
+            }
             array.put(
                 JSONObject().apply {
                     put("id", acc.id)
                     put("userId", acc.userId)
                     put("name", acc.name)
-                    put("phone", acc.phone)
+                    put("phone", phone)
                     put("username", acc.username ?: "")
                     put("avatarFileId", acc.avatarFileId ?: 0)
                 },

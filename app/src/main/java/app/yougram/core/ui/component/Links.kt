@@ -98,10 +98,38 @@ fun isTelegramUrl(url: String): Boolean {
 fun httpsOnly(url: String): String =
     if (url.startsWith("http://", ignoreCase = true)) "https://" + url.substring(7) else url
 
+/** Схемы, которые разрешено передавать внешним приложениям. Всё остальное (intent:, file:, content: и т.п.) блокируется. */
+private val AllowedExternalSchemes = setOf("https", "tel", "mailto", "geo", "tg")
+
+/** Проверка ссылки перед startActivity: защищает от intent-redirect и произвольных схем. */
+fun isAllowedExternalUrl(url: String): Boolean {
+    val uri = runCatching { Uri.parse(url.trim()) }.getOrNull() ?: return false
+    val scheme = uri.scheme?.lowercase(java.util.Locale.ROOT) ?: return false
+    if (scheme !in AllowedExternalSchemes) return false
+    return when (scheme) {
+        "https" -> !uri.host.isNullOrBlank()
+        // У специальных схем адрес лежит в schemeSpecificPart, host обычно пуст.
+        "tel", "mailto", "geo" -> !uri.schemeSpecificPart.isNullOrBlank()
+        "tg" -> !uri.schemeSpecificPart.isNullOrBlank() || !uri.host.isNullOrBlank()
+        else -> false
+    }
+}
+
+/**
+ * Открывает ссылку во внешнем приложении. Разрешены только известные безопасные схемы:
+ * https, tel, mailto, geo и tg. Ссылки с другими схемами не запускаются.
+ */
 fun openExternally(context: Context, url: String) {
+    val clean = url.trim()
+    if (!isAllowedExternalUrl(clean)) {
+        Toast.makeText(context, tr("Ссылка заблокирована: недопустимая схема"), Toast.LENGTH_SHORT).show()
+        return
+    }
     try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(clean)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, tr("Нет приложения для открытия ссылки"), Toast.LENGTH_SHORT).show()
+    } catch (_: SecurityException) {
         Toast.makeText(context, tr("Нет приложения для открытия ссылки"), Toast.LENGTH_SHORT).show()
     }
 }

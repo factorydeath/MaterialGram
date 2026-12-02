@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.yougram.core.settings.SettingsRepository
+import kotlinx.coroutines.flow.StateFlow
 import app.yougram.feature.auth.ui.ProxyManagerDialog
 import app.yougram.feature.settings.SettingsDetailsViewModel
 import app.yougram.feature.settings.component.ChoiceDialog
@@ -77,12 +78,19 @@ private fun DangerRow(title: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun DataStorageScreen(viewModel: SettingsDetailsViewModel, settings: SettingsRepository, contentPadding: PaddingValues) {
+fun DataStorageScreen(
+    viewModel: SettingsDetailsViewModel,
+    settings: SettingsRepository,
+    proxyError: StateFlow<String?>,
+    onClearProxyError: () -> Unit,
+    contentPadding: PaddingValues,
+) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsState()
     val prefs by settings.dataPrefs.collectAsState()
     val proxies by settings.proxies.collectAsState()
     val activeProxyId by settings.activeProxyId.collectAsState()
+    val proxyErrorText by proxyError.collectAsState()
     var traffic by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
         viewModel.loadStorage()
@@ -167,6 +175,14 @@ fun DataStorageScreen(viewModel: SettingsDetailsViewModel, settings: SettingsRep
             }
             item { SettingRow("Удалить черновики", onClick = { dialog = DataDialog.Drafts }) }
         }
+        if (proxyErrorText != null) {
+            Text(
+                proxyErrorText.orEmpty(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
     }
 
     when (dialog) {
@@ -228,7 +244,11 @@ fun DataStorageScreen(viewModel: SettingsDetailsViewModel, settings: SettingsRep
             onSelect = settings::selectProxy,
             onSave = settings::saveProxy,
             onDelete = settings::deleteProxy,
-            onDismiss = { dialog = null },
+            error = proxyErrorText,
+            onDismiss = {
+                dialog = null
+                onClearProxyError()
+            },
         )
         DataDialog.Drafts -> ConfirmDialog(
             title = "Удалить черновики?",

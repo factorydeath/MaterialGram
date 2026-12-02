@@ -97,6 +97,7 @@ fun AuthScreen(
     val phoneGate = rememberCallPermissionGate(onReady = viewModel::submitPhone)
     val proxies by viewModel.proxies.collectAsState()
     val activeProxyId by viewModel.activeProxyId.collectAsState()
+    val proxyError by viewModel.proxyError.collectAsState()
     val activeProxy = proxies.firstOrNull { it.id == activeProxyId }
     var showProxy by remember { mutableStateOf(false) }
     var showApiKeys by remember { mutableStateOf(false) }
@@ -164,6 +165,15 @@ fun AuthScreen(
                         TextButton(onClick = { showProxy = true }) {
                             Text(connLabel.orEmpty(), color = MaterialTheme.colorScheme.primary)
                         }
+                    }
+                    if (proxyError != null) {
+                        Text(
+                            proxyError.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
                     }
                     AnimatedContent(
                         targetState = step,
@@ -362,6 +372,14 @@ fun AuthScreen(
                                     title = "Способ входа пока не поддерживается",
                                     text = s.description,
                                 )
+
+                                is AuthStep.StartupError -> AuthNotice(
+                                    icon = Icons.Filled.Warning,
+                                    title = "Не удалось запустить TDLib",
+                                    text = s.description,
+                                    actionLabel = "Повторить",
+                                    onAction = { viewModel.retryStartup() },
+                                )
                             }
                         }
                     }
@@ -453,7 +471,11 @@ fun AuthScreen(
                 onSelect = viewModel::selectProxy,
                 onSave = viewModel::saveProxy,
                 onDelete = viewModel::deleteProxy,
-                onDismiss = { showProxy = false },
+                error = proxyError,
+                onDismiss = {
+                    showProxy = false
+                    viewModel.clearProxyError()
+                },
             )
         }
 

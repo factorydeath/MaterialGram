@@ -105,7 +105,46 @@ cp local.properties.example local.properties
 ./gradlew :app:assembleRelease
 ```
 
+Готовый APK появится в `app/build/outputs�ция
+
+```bash
+git clone https://github.com/factorydeath/Yougram.git
+cd Yougram
+cp local.properties.example local.properties
+```
+
+Заполните в `local.properties`:
+- `sdk.dir` и при необходимости `ndk.dir`
+- `TG_API_ID` и `TG_API_HASH`
+- параметры keystore для release-подписи (опционально)
+
+### 3. Сборка APK
+
+```bash
+# Отладочная сборка
+./gradlew :app:assembleDebug
+
+# Релизная сборка с R8 и подписью
+./gradlew :app:assembleRelease
+```
+
 Готовый APK появится в `app/build/outputs/apk/release/app-release.apk`.
+
+Релизная сборка **fail-closed**: без `keystore.properties` (или переменных
+`KEYSTORE_FILE`/`KEYSTORE_PASSWORD`/`KEY_ALIAS`/`KEY_PASSWORD`) она завершится
+ошибкой, а не соберёт неподписанный APK. Формат файла и ротация ключа описаны в
+[`docs/SIGNING.md`](docs/SIGNING.md).
+
+---
+
+## Покрытие TDLib API
+
+Клиент использует **225 методов TDLib**; полный инвентарь и решения по
+остальным **776 методам** ведутся в
+[`docs/TDLIB_COVERAGE.md`](docs/TDLIB_COVERAGE.md) и
+[`docs/TDLIB_DECISIONS.md`](docs/TDLIB_DECISIONS.md). Неподдерживаемые методы
+доступны плагинам через raw-мост `tdlib.raw` (`sendCustomRequest`), поэтому
+отсутствие готового экрана не блокирует сценарии плагинов.
 
 ---
 
