@@ -569,9 +569,13 @@ data class MessageItem(
     val viewCount: Int = 0,
     /** Форматирование фрагментов (жирный, курсив, код, спойлер, цитата). */
     val styles: List<StyleSpan> = emptyList(),
+    /** Неизменный ключ элемента списка при замене временного id отправки на серверный id. */
+    val stableKey: Long = 0L,
 ) {
     /** Ключ автора: id пользователя (>0) или id чата (<0). */
     val senderKey: Long? get() = senderUserId ?: senderChatId
+
+    val itemKey: Long get() = if (stableKey != 0L) stableKey else id
 }
 
 /** Тема форума для списка тем. */
@@ -2594,17 +2598,28 @@ class ChatRepository(
                 val user = client.getUser(userId = key).getOrThrow()
                 val avatar = user.profilePhoto?.small
                 avatar?.let { prepareAvatar(it) }
+                val uname = user.usernames?.activeUsernames?.firstOrNull()
+                val display = "${user.firstName} ${user.lastName}".trim()
+                    .ifEmpty { uname?.let { "@$it" } ?: tr("Пользователь") }
                 SenderInfo(
                     key = key,
-                    name = "${user.firstName} ${user.lastName}".trim().ifEmpty { tr("Без имени") },
-                    username = user.usernames?.activeUsernames?.firstOrNull(),
+                    name = display,
+                    username = uname,
                     avatarFileId = avatar?.id,
                 )
             } else {
                 val chat = client.getChat(chatId = key).getOrThrow()
                 val avatar = chat.photo?.small
                 avatar?.let { prepareAvatar(it) }
-                SenderInfo(key = key, name = chat.title, username = null, avatarFileId = avatar?.id)
+                val uname = (chat.type as? ChatTypeSupergroup)?.let { sg ->
+                    runCatching { client.getSupergroup(supergroupId = sg.supergroupId).getOrThrow().usernames?.activeUsernames?.firstOrNull() }.getOrNull()
+                }
+                SenderInfo(
+                    key = key,
+                    name = chat.title.ifBlank { uname?.let { "@$it" } ?: tr("Канал") },
+                    username = uname,
+                    avatarFileId = avatar?.id,
+                )
             }
         }.getOrNull() ?: return null
         senderCache[key] = info
@@ -2665,7 +2680,12 @@ class ChatRepository(
                 ProfileDetails(
                     kind = if (bot) ProfileKind.BOT else ProfileKind.USER,
                     chatId = chatId,
-                    title = if (self) "${user.firstName} ${user.lastName}".trim() else chat.displayTitle(),
+                    title = if (self) {
+                        "${user.firstName} ${user.lastName}".trim()
+                            .ifEmpty { names.firstOrNull()?.let { "@$it" } ?: tr("Аккаунт") }
+                    } else {
+                        chat.displayTitle().ifBlank { names.firstOrNull()?.let { "@$it" } ?: tr("Пользователь") }
+                    },
                     subtitle = if (bot) tr("бот") else statusText(user),
                     description = YougramBadge.strip(full?.bio?.text.orEmpty()),
                     phone = phoneStr,

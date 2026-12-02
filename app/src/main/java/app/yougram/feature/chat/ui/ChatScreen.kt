@@ -526,26 +526,26 @@ fun ChatScreen(
     var bottomBarPx by remember { mutableIntStateOf(0) }
     val scrollTick by viewModel.scrollToBottom.collectAsState()
 
-    // При отправке сообщения/команды сразу докручиваем вниз, чтобы видеть и команду, и ответ бота.
+    // При отправке сообщения/команды докручиваем вниз, только если список не в самом низу.
     LaunchedEffect(scrollTick) {
-        if (scrollTick > 0L && entries.isNotEmpty()) {
+        if (scrollTick > 0L && entries.isNotEmpty() && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 6)) {
             listState.animateScrollToItem(0)
         }
     }
 
-    // Новое входящее или ответ бота: докручиваем вниз, если включена автопрокрутка и вы внизу,
-    // либо недавно отправили команду/сообщение, либо последнее сообщение наше.
-    LaunchedEffect(entries.firstOrNull()?.key, entries.firstOrNull()?.message?.id) {
+    // Новое входящее или ответ бота: докручиваем вниз без рывков на замене id отправленного сообщения.
+    LaunchedEffect(entries.firstOrNull()?.key) {
         val newest = entries.firstOrNull()?.message
-        if (entries.isNotEmpty() && ((prefs.autoScrollNew && atBottom) || viewModel.isFollowingLatest() || newest?.isOutgoing == true)) {
+        val needScroll = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 6
+        if (entries.isNotEmpty() && needScroll && ((prefs.autoScrollNew && atBottom) || viewModel.isFollowingLatest() || newest?.isOutgoing == true)) {
             listState.animateScrollToItem(0)
         }
     }
 
-    // При появлении/скрытии reply-клавиатуры или панели команд остаёмся у самого низа, если уже были внизу.
-    LaunchedEffect(bottomBarPx) {
-        if (entries.isNotEmpty() && (atBottom || viewModel.isFollowingLatest())) {
-            listState.animateScrollToItem(0)
+    // При появлении reply-клавиатуры/панели команд удерживаем низ без лишней пружинной анимации при наборе текста.
+    LaunchedEffect(replyKbOpen, botCommandsOpen, pickerOpen, attachOpen) {
+        if (entries.isNotEmpty() && (atBottom || viewModel.isFollowingLatest()) && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 4)) {
+            listState.scrollToItem(0, 0)
         }
     }
 
@@ -1967,9 +1967,9 @@ private fun MessageList(
             // animateItem: удалённое сообщение плавно гаснет, а соседние мягко сдвигаются на его место.
             Column(
                 if (lowTier) Modifier else Modifier.animateItem(
-                    fadeInSpec = motion.defaultEffectsSpec(),
-                    placementSpec = motion.defaultSpatialSpec(),
-                    fadeOutSpec = motion.fastEffectsSpec(),
+                    fadeInSpec = tween(140),
+                    placementSpec = tween(160, easing = FastOutSlowInEasing),
+                    fadeOutSpec = tween(120),
                 ),
             ) {
                 if (older == null || !sameDay(older.message.date, m.date)) DateChip(m.date)
@@ -2270,15 +2270,35 @@ private fun MessageRow(
                 ) {
                     Column(Modifier.padding(top = 6.dp, bottom = if (m.hasComments) 3.dp else 6.dp, start = 5.dp, end = 5.dp)) {
                         if (showSender && sender != null) {
-                            Text(
-                                sender.name,
-                                modifier = Modifier.padding(horizontal = 8.dp).combinedClickable(onClick = { onOpenProfile(sender.key) }),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = scheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            val senderTitle = sender.name.ifBlank { sender.username?.let { "@$it" }.orEmpty() }
+                            if (senderTitle.isNotEmpty()) {
+                                val senderColor = senderColorFor(sender.key, scheme.primary)
+                                Row(
+                                    Modifier.padding(start = 9.dp, end = 9.dp, top = 2.dp, bottom = 3.dp).combinedClickable(onClick = { onOpenProfile(sender.key) }),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        senderTitle,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = senderColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    val uname = sender.username
+                                    if (!uname.isNullOrBlank() && !senderTitle.contains("@$uname", ignoreCase = true)) {
+                                        Text(
+                                            "@$uname",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = senderColor.copy(alpha = 0.68f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         m.forward?.let { f ->
@@ -3550,4 +3570,32 @@ private fun ForwardTargetSheet(
             Spacer(Modifier.height(16.dp))
         }
     }
+}
+
+private val SenderLightPalette = listOf(
+    Color(0xFFC93D38),
+    Color(0xFFCC6819),
+    Color(0xFF7D48C8),
+    Color(0xFF2D9624),
+    Color(0xFF1F8CA5),
+    Color(0xFF2875C6),
+    Color(0xFFB73B77),
+)
+
+private val SenderDarkPalette = listOf(
+    Color(0xFFFF7A73),
+    Color(0xFFFFA959),
+    Color(0xFFB596FF),
+    Color(0xFF6FE066),
+    Color(0xFF5AD5EA),
+    Color(0xFF71B7FF),
+    Color(0xFFFF79B9),
+)
+
+@Composable
+private fun senderColorFor(key: Long, fallback: Color): Color {
+    if (key == 0L) return fallback
+    val idx = ((key xor (key ushr 32)).toInt() and 0x7FFFFFFF) % SenderLightPalette.size
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    return if (dark) SenderDarkPalette[idx] else SenderLightPalette[idx]
 }
