@@ -151,6 +151,12 @@ data class ChatPrefs(
     val wallpaper: Long = 0L,
     /** 2 или 3 строки в строке списка чатов. */
     val listLines: Int = 2,
+    /** Размер аватарок в списке чатов, dp (как в Telegram — 56 dp). */
+    val chatListAvatarSize: Int = 56,
+    /** Размер аватарок отправителей в чате, dp (как в Telegram — 40 dp). */
+    val chatAvatarSize: Int = 40,
+    /** Максимальная ширина пузыря сообщения в % от ширины экрана (как в Telegram — 82%). */
+    val bubbleMaxWidthPercent: Int = 82,
     /** true — кнопка поиска в верхней панели, false — рядом с нижней панелью вкладок. */
     val searchOnTop: Boolean = false,
     /** true — полоса историй над списком чатов скрыта. */
@@ -584,6 +590,9 @@ class SettingsRepository(private val context: Context) {
             nameColor = prefs.getInt("c_name_color", 3),
             wallpaper = prefs.getLong("c_wallpaper", 0L),
             listLines = prefs.getInt("c_list_lines", 2),
+            chatListAvatarSize = prefs.getInt("c_list_avatar_size", 56).coerceIn(44, 68),
+            chatAvatarSize = prefs.getInt("c_chat_avatar_size", 40).coerceIn(28, 52),
+            bubbleMaxWidthPercent = prefs.getInt("c_bubble_width_pct", 82).coerceIn(65, 92),
             searchOnTop = prefs.getBoolean("c_search_top", false),
             hideStories = prefs.getBoolean("c_hide_stories", false),
             autoScrollNew = prefs.getBoolean("c_auto_scroll_new", true),
@@ -637,6 +646,9 @@ class SettingsRepository(private val context: Context) {
             .putInt("c_name_color", c.nameColor)
             .putLong("c_wallpaper", c.wallpaper)
             .putInt("c_list_lines", c.listLines)
+            .putInt("c_list_avatar_size", c.chatListAvatarSize)
+            .putInt("c_chat_avatar_size", c.chatAvatarSize)
+            .putInt("c_bubble_width_pct", c.bubbleMaxWidthPercent)
             .putBoolean("c_search_top", c.searchOnTop)
             .putBoolean("c_hide_stories", c.hideStories)
             .putBoolean("c_auto_scroll_new", c.autoScrollNew)
