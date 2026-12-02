@@ -116,6 +116,23 @@ class SettingsDetailsViewModel(
         _state.update { it.copy(account = account.loadAccount()) }
     }
 
+    fun toggleUsernameActive(username: String, active: Boolean) = launchCatching {
+        account.toggleUsernameActive(username, active)
+        _state.update { it.copy(account = account.loadAccount()) }
+    }
+
+    fun moveUsernameUp(username: String) = launchCatching {
+        val cur = _state.value.account?.activeUsernames.orEmpty()
+        val idx = cur.indexOf(username)
+        if (idx > 0) {
+            val mutable = cur.toMutableList()
+            mutable.removeAt(idx)
+            mutable.add(idx - 1, username)
+            account.reorderActiveUsernames(mutable)
+            _state.update { it.copy(account = account.loadAccount()) }
+        }
+    }
+
     fun saveBio(bio: String) = launchCatching {
         // Текущий хвост (метка и баннер Yougram) читаем заново: он мог измениться после загрузки экрана.
         val tail = YougramBadge.tail(account.loadAccount().bio)

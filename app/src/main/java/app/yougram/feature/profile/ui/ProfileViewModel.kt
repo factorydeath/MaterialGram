@@ -18,6 +18,10 @@ import app.yougram.feature.chat.data.ReceivedGiftItem
 import app.yougram.feature.chat.data.StickerSetFull
 import app.yougram.feature.chat.data.UserDossier
 import app.yougram.feature.chat.data.UsernameCheck
+import app.yougram.feature.gift.data.CollectibleDetails
+import app.yougram.feature.gift.data.GiftCollectionUi
+import app.yougram.feature.gift.data.GiftRepository
+import app.yougram.feature.gift.data.ProfileGiftUi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -34,7 +38,10 @@ data class ProfileUiState(
     val shared: List<MessageItem> = emptyList(),
     /** Треки из профиля пользователя (без аудио из переписки). */
     val profileMusic: List<MediaItem> = emptyList(),
-    val gifts: List<ReceivedGiftItem> = emptyList(),
+    val gifts: List<ProfileGiftUi> = emptyList(),
+    val giftCollections: List<GiftCollectionUi> = emptyList(),
+    val selectedGiftCollectionId: Int = 0,
+    val sortGiftsByPrice: Boolean = false,
     val giftsLoading: Boolean = true,
     val availableGifts: List<GiftCatalogItem> = emptyList(),
     val catalogLoading: Boolean = false,
@@ -51,9 +58,12 @@ data class ProfileUiState(
 )
 
 class ProfileViewModel(
-    private val repository: ChatRepository,
-    private val chatId: Long,
+    val chatRepository: ChatRepository,
+    val giftRepository: GiftRepository,
+    val chatId: Long,
 ) : ViewModel() {
+
+    private val repository get() = chatRepository
 
     private val _state = MutableStateFlow(ProfileUiState())
     val state: StateFlow<ProfileUiState> = _state.asStateFlow()
@@ -131,10 +141,30 @@ class ProfileViewModel(
     fun loadGifts() {
         viewModelScope.launch {
             _state.update { it.copy(giftsLoading = true) }
-            val gifts = runCatching { repository.receivedGifts(chatId) }.getOrDefault(emptyList())
-            _state.update { it.copy(gifts = gifts, giftsLoading = false) }
+            val s = _state.value
+            val gifts = runCatching {
+                giftRepository.profileGifts(chatId, s.selectedGiftCollectionId, s.sortGiftsByPrice)
+            }.getOrDefault(emptyList())
+            val cols = runCatching { giftRepository.collections(chatId) }.getOrDefault(emptyList())
+            _state.update { it.copy(gifts = gifts, giftCollections = cols, giftsLoading = false) }
         }
     }
+
+    fun selectGiftCollection(collectionId: Int) {
+        _state.update { it.copy(selectedGiftCollectionId = collectionId) }
+        loadGifts()
+    }
+
+    fun toggleGiftSortByPrice() {
+        _state.update { it.copy(sortGiftsByPrice = !it.sortGiftsByPrice) }
+        loadGifts()
+    }
+
+    suspend fun loadCollectibleUsername(username: String): CollectibleDetails =
+        giftRepository.collectibleUsernameInfo(username)
+
+    suspend fun loadCollectiblePhone(phone: String): CollectibleDetails =
+        giftRepository.collectiblePhoneInfo(phone)
 
     fun loadAvailableGifts() {
         if (_state.value.catalogLoading) return
@@ -153,11 +183,14 @@ class ProfileViewModel(
         _state.update { it.copy(sendingGift = true) }
         try {
             repository.sendGift(chatId, giftId, text, isPrivate, payForUpgrade)
-            val gifts = runCatching { repository.receivedGifts(chatId) }.getOrNull()
-            _state.update { s ->
-                s.copy(
+            val s = _state.value
+            val gifts = runCatching {
+                giftRepository.profileGifts(chatId, s.selectedGiftCollectionId, s.sortGiftsByPrice)
+            }.getOrNull()
+            _state.update { cur ->
+                cur.copy(
                     sendingGift = false,
-                    gifts = gifts ?: s.gifts,
+                    gifts = gifts ?: cur.gifts,
                 )
             }
         } catch (e: Exception) {
@@ -323,8 +356,8 @@ class ProfileViewModel(
     }
 
     companion object {
-        fun factory(repository: ChatRepository, chatId: Long): ViewModelProvider.Factory = viewModelFactory {
-            initializer { ProfileViewModel(repository, chatId) }
+        fun factory(repository: ChatRepository, giftRepository: GiftRepository, chatId: Long): ViewModelProvider.Factory = viewModelFactory {
+            initializer { ProfileViewModel(repository, giftRepository, chatId) }
         }
     }
 }

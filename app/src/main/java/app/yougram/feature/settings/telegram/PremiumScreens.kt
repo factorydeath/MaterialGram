@@ -47,6 +47,8 @@ import app.yougram.core.ui.component.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import app.yougram.core.i18n.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +56,14 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Surface
+import app.yougram.core.ui.component.LoadingIndicator
+import app.yougram.feature.gift.data.GiftRepository
+import app.yougram.feature.gift.data.StarTransactionUi
+import app.yougram.feature.gift.ui.GiftMarketplaceSheet
+import java.text.DateFormat
+import java.util.Date
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -139,19 +149,46 @@ fun PremiumScreen(isPremium: Boolean?, contentPadding: PaddingValues) {
 }
 
 @Composable
-fun StarsScreen(contentPadding: PaddingValues, onGift: () -> Unit) {
+fun StarsScreen(
+    contentPadding: PaddingValues,
+    giftRepository: GiftRepository? = null,
+    chatRepository: ChatRepository? = null,
+    onGift: () -> Unit,
+) {
     val openLink = LocalOpenLink.current
+    val balanceState = giftRepository?.starBalance?.collectAsState()?.value
+    var filterIncoming by remember { mutableStateOf<Boolean?>(null) }
+    var transactions by remember { mutableStateOf<List<StarTransactionUi>>(emptyList()) }
+    var loadingTx by remember { mutableStateOf(false) }
+    var showMarket by remember { mutableStateOf(false) }
+    val fmt = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
+
+    LaunchedEffect(giftRepository, filterIncoming) {
+        val repo = giftRepository ?: return@LaunchedEffect
+        loadingTx = true
+        runCatching { repo.starTransactions(incomingOnly = filterIncoming) }
+            .onSuccess { page -> transactions = page.transactions }
+        loadingTx = false
+    }
+
     SettingsPageColumn(contentPadding) {
         Hero(
             Icons.Filled.Star,
-            "Звёзды Telegram",
-            "Покупайте звёзды и получайте контент и услуги в мини-приложениях Telegram.",
+            if (balanceState != null) tr("Баланс: ⭐ {0}", balanceState) else tr("Звёзды Telegram"),
+            "Покупайте звёзды, отправляйте подарки и покупайте коллекционные NFT на маркете.",
         )
-        Button(onClick = { openLink(PREMIUM_BOT) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Купить звёзды")
+        Button(onClick = { showMarket = true }, enabled = giftRepository != null && chatRepository != null, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Filled.Storefront, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Маркет подарков и NFT")
         }
-        OutlinedButton(onClick = onGift, modifier = Modifier.fillMaxWidth()) {
-            Text("Подарить звёзды друзьям")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { openLink(PREMIUM_BOT) }, modifier = Modifier.weight(1f)) {
+                Text("Купить ⭐")
+            }
+            OutlinedButton(onClick = onGift, modifier = Modifier.weight(1f)) {
+                Text("Подарить")
+            }
         }
         SettingGroup {
             item {
@@ -164,7 +201,37 @@ fun StarsScreen(contentPadding: PaddingValues, onGift: () -> Unit) {
                 )
             }
         }
-        SettingsFootnote("Баланс звёзд и история операций доступны в официальном приложении Telegram.")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = filterIncoming == null, onClick = { filterIncoming = null }, label = { Text("Все") })
+            FilterChip(selected = filterIncoming == true, onClick = { filterIncoming = true }, label = { Text("Пополнения") })
+            FilterChip(selected = filterIncoming == false, onClick = { filterIncoming = false }, label = { Text("Списания") })
+        }
+        when {
+            loadingTx -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                LoadingIndicator(Modifier.size(28.dp))
+            }
+            transactions.isEmpty() -> SettingsFootnote("История операций в Telegram Stars пока пуста.")
+            else -> SettingGroup {
+                transactions.forEach { tx ->
+                    item {
+                        val sign = if (tx.stars >= 0L) "+" else ""
+                        SettingRow(
+                            title = tx.title,
+                            subtitle = fmt.format(Date(tx.date * 1000L)) + if (tx.isRefund) tr(" · возврат") else "",
+                            value = "$sign${tx.stars} ⭐",
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showMarket && giftRepository != null && chatRepository != null) {
+        GiftMarketplaceSheet(
+            giftRepository = giftRepository,
+            chatRepository = chatRepository,
+            onDismiss = { showMarket = false },
+        )
     }
 }
 
@@ -191,13 +258,19 @@ fun BusinessScreen(contentPadding: PaddingValues) {
     }
 }
 
-/** Нижняя панель «Отправить подарок»: выбор человека; нажатие открывает чат с ним. */
+/** Нижняя панель «Отправить подарок»: маркет NFT или выбор адресата для подарка. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GiftSheet(repository: ChatRepository, onOpenChat: (Long) -> Unit, onDismiss: () -> Unit) {
+fun GiftSheet(
+    repository: ChatRepository,
+    giftRepository: GiftRepository? = null,
+    onOpenChat: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
+    var showMarket by remember { mutableStateOf(false) }
     val me by produceState<ProfileItem?>(null) { value = runCatching { repository.loadProfile() }.getOrNull() }
     val contacts by produceState<List<ContactItem>>(emptyList()) { value = runCatching { repository.loadContacts() }.getOrDefault(emptyList()) }
     val shown = contacts.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }
@@ -214,7 +287,17 @@ fun GiftSheet(repository: ChatRepository, onOpenChat: (Long) -> Unit, onDismiss:
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Text("Отправить подарок", modifier = Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.titleLarge)
+        Text("Подарки и NFT", modifier = Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.titleLarge)
+        if (giftRepository != null) {
+            Button(
+                onClick = { showMarket = true },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                Icon(Icons.Filled.Storefront, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Открыть маркет подарков и NFT")
+            }
+        }
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -235,6 +318,13 @@ fun GiftSheet(repository: ChatRepository, onOpenChat: (Long) -> Unit, onDismiss:
                 GiftPerson(c.name, c.statusText, c.avatarFileId, repository) { open(c.id) }
             }
         }
+    }
+    if (showMarket && giftRepository != null) {
+        GiftMarketplaceSheet(
+            giftRepository = giftRepository,
+            chatRepository = repository,
+            onDismiss = { showMarket = false },
+        )
     }
 }
 

@@ -83,7 +83,15 @@ import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.Videocam
+import app.yougram.feature.gift.data.CollectibleDetails
+import app.yougram.feature.gift.data.ProfileGiftUi
+import app.yougram.feature.gift.ui.CollectibleInfoDialog
+import app.yougram.feature.gift.ui.GiftDetailsFullDialog
+import app.yougram.feature.gift.ui.GiftMarketplaceSheet
+import app.yougram.feature.gift.ui.ProfileGiftGridCard
 import app.yougram.core.ui.component.LoadingIndicator
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -207,9 +215,35 @@ fun ProfileScreen(
     var showEdit by remember { mutableStateOf(false) }
     var showImportMusic by remember { mutableStateOf(false) }
     var showSendGift by remember { mutableStateOf(false) }
+    var showGiftMarket by remember { mutableStateOf(false) }
     var showEmojiStatus by remember { mutableStateOf(false) }
     var showAutoDelete by remember { mutableStateOf(false) }
-    var selectedGift by remember { mutableStateOf<ReceivedGiftItem?>(null) }
+    var selectedGift by remember { mutableStateOf<ProfileGiftUi?>(null) }
+    var collectibleDetails by remember { mutableStateOf<CollectibleDetails?>(null) }
+    var collectibleLoading by remember { mutableStateOf(false) }
+    var collectibleError by remember { mutableStateOf<String?>(null) }
+    var showCollectibleDialog by remember { mutableStateOf(false) }
+    val openCollectible: (username: String?, phone: String?) -> Unit = { uname, phone ->
+        showCollectibleDialog = true
+        collectibleLoading = true
+        collectibleError = null
+        collectibleDetails = null
+        scope.launch {
+            runCatching {
+                when {
+                    uname != null -> viewModel.loadCollectibleUsername(uname)
+                    phone != null -> viewModel.loadCollectiblePhone(phone)
+                    else -> error(tr("Нет данных"))
+                }
+            }.onSuccess {
+                collectibleDetails = it
+                collectibleLoading = false
+            }.onFailure { e ->
+                collectibleError = e.message ?: tr("Не удалось загрузить информацию о коллекционном объекте")
+                collectibleLoading = false
+            }
+        }
+    }
     var photoViewer by remember { mutableStateOf<MediaItem?>(null) }
     var videoViewer by remember { mutableStateOf<MediaItem?>(null) }
     var showAvatars by remember { mutableStateOf(false) }
@@ -393,6 +427,8 @@ fun ProfileScreen(
                                 context = context,
                                 showId = chatPrefs?.showProfileIds ?: true,
                                 onDossier = { viewModel.loadDossier(); showDossier = true },
+                                onCollectibleUsername = { uname -> openCollectible(uname, null) },
+                                onCollectiblePhone = { phone -> openCollectible(null, phone) },
                             )
                         }
                     }
@@ -495,6 +531,40 @@ fun ProfileScreen(
                                             },
                                         )
                                     }
+                                    item {
+                                        SettingRow(
+                                            title = "Маркет подарков и NFT",
+                                            subtitle = "Поиск по моделям, узорам, фонам и покупка с маркета",
+                                            icon = Icons.Filled.Storefront,
+                                            onClick = { showGiftMarket = true },
+                                        )
+                                    }
+                                }
+                            }
+                            if (state.giftCollections.isNotEmpty() || state.gifts.size > 1) {
+                                item(key = "gift-filters") {
+                                    Row(
+                                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        FilterChip(
+                                            selected = state.selectedGiftCollectionId == 0,
+                                            onClick = { viewModel.selectGiftCollection(0) },
+                                            label = { Text("Все") },
+                                        )
+                                        state.giftCollections.forEach { col ->
+                                            FilterChip(
+                                                selected = state.selectedGiftCollectionId == col.id,
+                                                onClick = { viewModel.selectGiftCollection(col.id) },
+                                                label = { Text("${col.name} (${col.giftCount})") },
+                                            )
+                                        }
+                                        FilterChip(
+                                            selected = state.sortGiftsByPrice,
+                                            onClick = { viewModel.toggleGiftSortByPrice() },
+                                            label = { Text("Сначала дорогие") },
+                                        )
+                                    }
                                 }
                             }
                             if (state.giftsLoading) {
@@ -511,9 +581,10 @@ fun ProfileScreen(
                                     val row = giftRows[rowIdx]
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         row.forEach { gift ->
-                                            GiftCard(
+                                            ProfileGiftGridCard(
                                                 gift = gift,
-                                                viewModel = viewModel,
+                                                fileState = viewModel::fileState,
+                                                download = viewModel::download,
                                                 modifier = Modifier.weight(1f),
                                                 onClick = { selectedGift = gift },
                                             )
@@ -594,10 +665,36 @@ fun ProfileScreen(
     }
 
     selectedGift?.let { gift ->
-        GiftDetailsDialog(
-            gift = gift,
-            viewModel = viewModel,
+        val pinnedIds = remember(state.gifts) { state.gifts.filter { it.isPinned }.map { it.receivedGiftId } }
+        GiftDetailsFullDialog(
+            profileGift = gift,
+            canManage = state.details?.isSelf == true || state.details?.canEdit == true,
+            pinnedIds = pinnedIds,
+            giftRepository = viewModel.giftRepository,
+            chatRepository = viewModel.chatRepository,
+            onMutated = { viewModel.loadGifts(); viewModel.reload() },
             onDismiss = { selectedGift = null },
+        )
+    }
+
+    if (showGiftMarket) {
+        GiftMarketplaceSheet(
+            giftRepository = viewModel.giftRepository,
+            chatRepository = viewModel.chatRepository,
+            defaultRecipientChatId = state.details?.chatId,
+            onDismiss = {
+                showGiftMarket = false
+                viewModel.loadGifts()
+            },
+        )
+    }
+
+    if (showCollectibleDialog) {
+        CollectibleInfoDialog(
+            details = collectibleDetails,
+            loading = collectibleLoading,
+            error = collectibleError,
+            onDismiss = { showCollectibleDialog = false },
         )
     }
 
@@ -999,32 +1096,70 @@ private fun ActionsGroup(actions: List<ProfileAction>) {
 }
 
 @Composable
-private fun InfoGroup(details: ProfileDetails, context: Context, showId: Boolean = true, onDossier: () -> Unit) {
+private fun InfoGroup(
+    details: ProfileDetails,
+    context: Context,
+    showId: Boolean = true,
+    onDossier: () -> Unit,
+    onCollectibleUsername: (String) -> Unit = {},
+    onCollectiblePhone: (String) -> Unit = {},
+) {
     val isUser = details.kind == ProfileKind.USER || details.kind == ProfileKind.BOT
     val hideOwn = details.isSelf && app.yougram.core.ui.rememberOwnContactsHidden()
     val others = if (hideOwn) "" else details.otherUsernames.joinToString(", ") { "@$it" }
     val rows = buildList {
         if (details.description.isNotEmpty()) {
-            add(InfoRowData(details.description, if (isUser) "О себе" else "Описание", null, false))
+            add(InfoRowData(details.description, if (isUser) "О себе" else "Описание", null, null))
         }
-        details.phone?.let {
-            if (hideOwn) add(InfoRowData(app.yougram.core.ui.OWN_PHONE_MASK, "Телефон", null, false))
-            else add(InfoRowData(it, "Телефон", null, true))
+        details.phone?.let { phone ->
+            if (hideOwn) {
+                add(InfoRowData(app.yougram.core.ui.OWN_PHONE_MASK, "Телефон", null, null))
+            } else {
+                val label = if (details.isAnonymousPhone) tr("Анонимный номер (+888) · нажмите для NFT-инфо") else "Телефон"
+                val click: () -> Unit = if (details.isAnonymousPhone) {
+                    { onCollectiblePhone(phone) }
+                } else {
+                    { copyText(context, phone) }
+                }
+                add(InfoRowData(phone, label, if (details.isAnonymousPhone) Icons.Filled.Diamond else null, click))
+            }
         }
         if (isUser) {
-            details.username?.let {
-                val label = tr("Имя пользователя") + if (others.isNotEmpty()) tr(" · также {0}", others) else ""
-                if (hideOwn) add(InfoRowData(app.yougram.core.ui.OWN_USERNAME_MASK, label, null, false))
-                else add(InfoRowData("@$it", label, Icons.Filled.QrCode2, true))
+            details.username?.let { u ->
+                val isColl = u in details.collectibleUsernames
+                val label = buildString {
+                    append(if (isColl) tr("Коллекционный @username") else tr("Имя пользователя"))
+                    if (others.isNotEmpty()) append(tr(" · также {0}", others))
+                }
+                if (hideOwn) add(InfoRowData(app.yougram.core.ui.OWN_USERNAME_MASK, label, null, null))
+                else add(
+                    InfoRowData(
+                        "@$u",
+                        label,
+                        if (isColl) Icons.Filled.Diamond else Icons.Filled.QrCode2,
+                        if (isColl) ({ onCollectibleUsername(u) }) else ({ copyText(context, "@$u") }),
+                    ),
+                )
             }
         } else {
-            details.link?.let {
+            details.link?.let { l ->
                 val label = tr("Ссылка-приглашение") + if (others.isNotEmpty()) tr(" · также {0}", others) else ""
-                add(InfoRowData(it, label, Icons.Filled.QrCode2, true))
+                add(InfoRowData(l, label, Icons.Filled.QrCode2) { copyText(context, l) })
+            }
+        }
+        if (!hideOwn) {
+            details.collectibleUsernames.filter { it != details.username }.forEach { coll ->
+                add(
+                    InfoRowData(
+                        "@$coll",
+                        tr("Коллекционное имя Fragment · нажмите"),
+                        Icons.Filled.Diamond,
+                    ) { onCollectibleUsername(coll) },
+                )
             }
         }
         if (showId) {
-            add(InfoRowData(details.id.toString(), "ID", null, true))
+            add(InfoRowData(details.id.toString(), "ID", null) { copyText(context, details.id.toString()) })
         }
     }
     val showDossierRow = details.kind == ProfileKind.USER
@@ -1035,7 +1170,7 @@ private fun InfoGroup(details: ProfileDetails, context: Context, showId: Boolean
                 SettingRow(
                     title = row.value,
                     subtitle = row.label,
-                    onClick = if (row.copyable) ({ copyText(context, row.value) }) else null,
+                    onClick = row.onClick,
                     trailing = row.trailing?.let { icon ->
                         { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
                     },
@@ -1048,7 +1183,7 @@ private fun InfoGroup(details: ProfileDetails, context: Context, showId: Boolean
     }
 }
 
-private class InfoRowData(val value: String, val label: String, val trailing: ImageVector?, val copyable: Boolean)
+private class InfoRowData(val value: String, val label: String, val trailing: ImageVector?, val onClick: (() -> Unit)? = null)
 
 /** Удалённые сообщения из архива шпиона. */
 @Composable

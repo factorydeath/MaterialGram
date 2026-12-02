@@ -211,6 +211,7 @@ fun YougramNavHost(container: AppContainer) {
     var joinPrompt by remember { mutableStateOf<TgLinkResult.JoinInvite?>(null) }
     // Мини-приложение (Telegram Web App), открытое поверх любого экрана.
     var miniApp by remember { mutableStateOf<MiniAppRequest?>(null) }
+    var openedNftGift by remember { mutableStateOf<app.yougram.feature.gift.data.UpgradedGiftDetails?>(null) }
     val openMiniApp: (MiniAppRequest) -> Unit = remember { { r -> miniApp = r } }
     val linkHandler = remember(container) { TgLinkHandler(container.telegram.client) }
 
@@ -245,6 +246,11 @@ fun YougramNavHost(container: AppContainer) {
                         }
                         is TgLinkResult.OpenStory -> navController.navigate("stories/${r.chatId}/${r.storyId}")
                         is TgLinkResult.OpenInstantView -> navController.navigate("iv/${Uri.encode(r.url)}")
+                        is TgLinkResult.OpenUpgradedGift -> {
+                            runCatching { container.giftRepository.upgradedGift(r.slug) }
+                                .onSuccess { openedNftGift = it }
+                                .onFailure { Toast.makeText(context, tr("Не удалось загрузить NFT-подарок"), Toast.LENGTH_SHORT).show() }
+                        }
                         is TgLinkResult.JoinInvite -> joinPrompt = r
                         is TgLinkResult.MiniApp -> miniApp = MiniAppRequest(
                             chatId = r.chatId,
@@ -543,7 +549,7 @@ fun YougramNavHost(container: AppContainer) {
                     val chatId = entry.arguments!!.getLong("chatId")
                     val vm: ProfileViewModel = viewModel(
                         key = "profile-$chatId",
-                        factory = ProfileViewModel.factory(container.chatRepository, chatId),
+                        factory = ProfileViewModel.factory(container.chatRepository, container.giftRepository, chatId),
                     )
                     ProfileScreen(
                         viewModel = vm,
@@ -589,6 +595,15 @@ fun YougramNavHost(container: AppContainer) {
                 openLink = openLink,
                 onClose = { miniApp = null },
             )
+            openedNftGift?.let { nft ->
+                app.yougram.feature.gift.ui.GiftDetailsFullDialog(
+                    standaloneUpgraded = nft,
+                    canManage = false,
+                    giftRepository = container.giftRepository,
+                    chatRepository = container.chatRepository,
+                    onDismiss = { openedNftGift = null },
+                )
+            }
         }
     }
 }
@@ -645,7 +660,7 @@ private fun DetailPane(
         is DetailRoute.Profile -> {
             val vm: ProfileViewModel = viewModel(
                 key = "profile-${route.chatId}",
-                factory = ProfileViewModel.factory(container.chatRepository, route.chatId),
+                factory = ProfileViewModel.factory(container.chatRepository, container.giftRepository, route.chatId),
             )
             // На широкой панели профиль не растягиваем: колонка до 640dp по центру.
             Box(

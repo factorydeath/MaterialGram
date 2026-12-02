@@ -87,6 +87,7 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
     val stories = StoriesRepository(telegram, appScope)
     val groupAdmin = GroupAdminRepository(telegram)
     val chatRepository = ChatRepository(telegram, appScope, settings, spy, context.applicationContext, plugins)
+    val giftRepository = app.yougram.feature.gift.data.GiftRepository(telegram, appScope, chatRepository)
     val wallpaperSync = app.yougram.feature.chat.data.WallpaperSync(telegram, appScope, settings, context.applicationContext)
     val autoReply = app.yougram.feature.extras.AutoReplyManager(context.applicationContext, appScope, chatRepository)
 
@@ -124,6 +125,7 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
                 .collect { runCatching { telegram.applyProxy(settings.dataPrefs.value) } }
         }
         chatRepository.start()
+        giftRepository.start()
         autoReply.start()
         wallpaperSync.start()
         notificationCenter.start()

@@ -156,7 +156,7 @@ data class ChatPrefs(
     /** true — полоса историй над списком чатов скрыта. */
     val hideStories: Boolean = false,
     /** true — новое входящее сообщение прокручивает чат вниз, если вы у самого низа. */
-    val autoScrollNew: Boolean = false,
+    val autoScrollNew: Boolean = true,
     val swipeAction: SwipeAction = SwipeAction.Delete,
     val nightAuto: Boolean = false,
     val inAppBrowser: Boolean = true,
@@ -586,7 +586,7 @@ class SettingsRepository(private val context: Context) {
             listLines = prefs.getInt("c_list_lines", 2),
             searchOnTop = prefs.getBoolean("c_search_top", false),
             hideStories = prefs.getBoolean("c_hide_stories", false),
-            autoScrollNew = prefs.getBoolean("c_auto_scroll_new", false),
+            autoScrollNew = prefs.getBoolean("c_auto_scroll_new", true),
             swipeAction = SwipeAction.entries.getOrElse(prefs.getInt("c_swipe", 0)) { SwipeAction.Delete }
                 .let { if (it == SwipeAction.ChangeFolder) SwipeAction.Delete else it },
             nightAuto = prefs.getBoolean("c_night_auto", false),

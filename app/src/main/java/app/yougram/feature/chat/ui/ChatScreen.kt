@@ -523,9 +523,28 @@ fun ChatScreen(
         }.collect { nearTop -> if (nearTop && entries.isNotEmpty()) viewModel.loadOlder() }
     }
 
-    // Новое входящее: докручиваем вниз, если включена автопрокрутка и вы внизу, либо отправили сами.
-    LaunchedEffect(entries.firstOrNull()?.key) {
-        if ((prefs.autoScrollNew && atBottom) || entries.firstOrNull()?.message?.isOutgoing == true) {
+    var bottomBarPx by remember { mutableIntStateOf(0) }
+    val scrollTick by viewModel.scrollToBottom.collectAsState()
+
+    // При отправке сообщения/команды сразу докручиваем вниз, чтобы видеть и команду, и ответ бота.
+    LaunchedEffect(scrollTick) {
+        if (scrollTick > 0L && entries.isNotEmpty()) {
+            listState.animateScrollToItem(0)
+        }
+    }
+
+    // Новое входящее или ответ бота: докручиваем вниз, если включена автопрокрутка и вы внизу,
+    // либо недавно отправили команду/сообщение, либо последнее сообщение наше.
+    LaunchedEffect(entries.firstOrNull()?.key, entries.firstOrNull()?.message?.id) {
+        val newest = entries.firstOrNull()?.message
+        if (entries.isNotEmpty() && ((prefs.autoScrollNew && atBottom) || viewModel.isFollowingLatest() || newest?.isOutgoing == true)) {
+            listState.animateScrollToItem(0)
+        }
+    }
+
+    // При появлении/скрытии reply-клавиатуры или панели команд остаёмся у самого низа, если уже были внизу.
+    LaunchedEffect(bottomBarPx) {
+        if (entries.isNotEmpty() && (atBottom || viewModel.isFollowingLatest())) {
             listState.animateScrollToItem(0)
         }
     }
@@ -604,7 +623,6 @@ fun ChatScreen(
         }
     }
     var topBarPx by remember { mutableIntStateOf(0) }
-    var bottomBarPx by remember { mutableIntStateOf(0) }
     // Высота выдвижных панелей (эмодзи / вложения): список едет вместе с ними через translationY, без перекомпоновки.
     var panelPx by remember { mutableIntStateOf(0) }
 
@@ -2093,19 +2111,22 @@ private fun MessageRow(
         }
     }
 
-    // «Хвост» — малое скругление у нижнего угла со стороны автора; внутри серии — малое с обеих сторон.
+    // «Хвост» — малое скругление у нижнего угла со стороны автора; при кнопках или комментариях оба нижних угла малые для плотной стыковки.
+    val attachedBottom = m.hasComments || m.buttons.isNotEmpty()
     val shape: Shape = if (mine) {
         RoundedCornerShape(
-            topStart = big, bottomStart = big,
+            topStart = big,
+            bottomStart = if (attachedBottom) small else big,
             topEnd = if (tailTop) small else big,
             bottomEnd = small,
-        ).let { if (m.hasComments) RoundedCornerShape(topStart = big, topEnd = if (tailTop) small else big, bottomStart = small, bottomEnd = small) else it }
+        )
     } else {
         RoundedCornerShape(
-            topEnd = big, bottomEnd = big,
+            topEnd = big,
+            bottomEnd = if (attachedBottom) small else big,
             topStart = if (tailTop) small else big,
             bottomStart = small,
-        ).let { if (m.hasComments) RoundedCornerShape(topEnd = big, topStart = if (tailTop) small else big, bottomEnd = small, bottomStart = small) else it }
+        )
     }
 
     // Растворение при удалении: пузырь чуть уменьшается к стороне автора, гаснет и уезжает за край.
@@ -2456,7 +2477,6 @@ private fun MessageRow(
                         }
                     },
                     onOpenUser = { uid -> viewModel.openSender(uid, onOpenProfile) },
-                    modifier = Modifier.padding(top = 2.dp),
                 )
             }
             if (m.hasComments) {

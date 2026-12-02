@@ -52,8 +52,8 @@ fun activeReplyKeyboard(messages: List<MessageItem>): Pair<ReplyKeyboardItem, Lo
     return null
 }
 
-private val ReplyKeyOuter = 14.dp
-private val ReplyKeyInner = 5.dp
+private val ReplyKeyOuter = 12.dp
+private val ReplyKeyInner = 4.dp
 
 /** Панель кнопок бота под полем ввода: ряды равной ширины, спокойный тональный стиль M3. */
 @Composable
@@ -67,11 +67,11 @@ fun ReplyKeyboardPanel(
             .fillMaxWidth()
             .heightIn(max = 260.dp)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         keyboard.rows.forEachIndexed { rowIndex, row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 row.forEachIndexed { colIndex, key ->
                     ReplyKeyCell(
                         key = key,
@@ -112,7 +112,7 @@ private fun ReplyKeyCell(
     )
     val scheme = MaterialTheme.colorScheme
     Surface(
-        modifier = modifier.heightIn(min = 44.dp),
+        modifier = modifier.heightIn(min = 42.dp),
         shape = shape,
         color = scheme.surfaceContainerHighest,
         contentColor = scheme.onSurface,
