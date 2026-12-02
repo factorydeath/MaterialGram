@@ -1,5 +1,6 @@
 package app.yougram.feature.chat.ui
 
+import androidx.activity.compose.BackHandler
 import app.yougram.core.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -103,10 +104,24 @@ fun ChatOrTopics(
         value = if (checkSaved) container.chatRepository.isSavedMessages(chatId) else false
     }
     when {
-        forum == null || saved == null -> Box(
-            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-            contentAlignment = Alignment.Center,
-        ) { LoadingIndicator(contained = true) }
+        forum == null || saved == null -> {
+            BackHandler(enabled = showBack, onBack = onBack)
+            Box(
+                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+            ) {
+                LoadingIndicator(Modifier.align(Alignment.Center), contained = true)
+                if (showBack) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 4.dp, start = 4.dp),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Назад"))
+                    }
+                }
+            }
+        }
 
         forum == true -> ForumTopicsScreen(
             repository = container.chatRepository,
@@ -292,21 +307,23 @@ private fun TopicRow(topic: ForumTopicItem, onClick: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    topic.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (topic.isClosed) {
-                    Icon(
-                        Icons.Filled.Lock, contentDescription = tr("Тема закрыта"),
-                        modifier = Modifier.padding(start = 6.dp).size(14.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        topic.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
+                    if (topic.isClosed) {
+                        Icon(
+                            Icons.Filled.Lock, contentDescription = tr("Тема закрыта"),
+                            modifier = Modifier.padding(start = 6.dp).size(14.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
                 Text(
                     formatTopicTime(topic.lastDate),
                     style = MaterialTheme.typography.labelSmall,

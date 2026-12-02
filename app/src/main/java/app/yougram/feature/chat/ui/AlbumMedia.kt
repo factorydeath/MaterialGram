@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -50,7 +51,7 @@ fun AlbumMedia(items: List<MediaItem>, viewModel: ChatViewModel, onOpenPhoto: (M
         from += n
     }
     Column(
-        modifier = Modifier.width(260.dp).clip(RoundedCornerShape(16.dp)),
+        modifier = Modifier.widthIn(max = 260.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         chunks.forEach { chunk ->

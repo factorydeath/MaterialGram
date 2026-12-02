@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -64,7 +65,7 @@ fun LocationMessage(
     val active = item.isLive && item.liveUntil > now
     val muted = LocalContentColor.current.copy(alpha = 0.7f)
 
-    Column(modifier.width(260.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier.widthIn(max = 260.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         MapPreview(
             latitude = item.latitude,
             longitude = item.longitude,
@@ -75,10 +76,10 @@ fun LocationMessage(
                 .clickable { openMap(context, item) },
         )
         if (item.title.isNotBlank()) {
-            Text(item.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, modifier = Modifier.padding(horizontal = 6.dp))
+            Text(item.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp))
         }
         if (item.address.isNotBlank()) {
-            Text(item.address, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 2, modifier = Modifier.padding(horizontal = 6.dp))
+            Text(item.address, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp))
         }
         if (item.isLive) {
             Text(

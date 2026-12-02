@@ -23,22 +23,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.yougram.core.i18n.Text
+import app.yougram.core.ui.DeviceTier
+import app.yougram.core.ui.rememberDeviceTier
+import app.yougram.feature.chat.data.StickerItem
 import kotlinx.coroutines.delay
 
 /** Вкладки нижней панели чата. */
@@ -77,20 +78,31 @@ private val EmojiCategories: List<Pair<String, List<String>>> = listOf(
     "⚽" to ("⚽ 🏀 🏈 ⚾ 🎾 🏐 🏉 🎱 🏓 🏸 🥊 🥋 🎯 ⛳ 🎣 🎮 🎲 🧩 🎭 🎨 🎬 🎤 🎧 🎸 🎹 🥁 🎺 🎻 📷 📱 💻 ⌚ 💡 🔋 🔑 🔒 💰 💎 🚗 🚕 🚌 🚓 🚑 🚒 ✈️ 🚀 🚁 🚲 🏍 ⛵ 🏠 🏝 🗽 🗼 🌍").split(" "),
 )
 
-/** Сетка эмодзи с категориями; выбранный эмодзи уходит в [onPick] (вставляется в поле ввода). */
+/** Сетка эмодзи с категориями и наборами премиум-эмодзи; выбранный эмодзи уходит в [onPick] или [onPickCustom]. */
 @Composable
-fun EmojiTab(onPick: (String) -> Unit, modifier: Modifier = Modifier) {
+fun EmojiTab(
+    onPick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: ChatViewModel? = null,
+    onPickCustom: ((StickerItem) -> Unit)? = null,
+) {
     var category by remember { mutableIntStateOf(0) }
     var previous by remember { mutableIntStateOf(0) }
-    val items = EmojiCategories[category].second
+    val customSets by (viewModel?.customEmojiSets ?: kotlinx.coroutines.flow.MutableStateFlow(emptyList())).collectAsState()
+    LaunchedEffect(viewModel) { viewModel?.loadCustomEmojiSets() }
+    val stdCount = EmojiCategories.size
+    val totalCount = stdCount + customSets.size
+    val safeCat = category.coerceIn(0, (totalCount - 1).coerceAtLeast(0))
+    val isCustom = safeCat >= stdCount
     // Вся сетка выезжает из-за края экрана одним целым: справа при открытии и при переходе вперёд, слева при переходе назад.
-    val slide = remember(category) { Animatable(1f) }
-    val dir = if (category >= previous) 1f else -1f
-    LaunchedEffect(category) {
+    val slide = remember(safeCat) { Animatable(1f) }
+    val dir = if (safeCat >= previous) 1f else -1f
+    LaunchedEffect(safeCat) {
         slide.snapTo(1f)
         slide.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = 260f))
     }
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val tier = rememberDeviceTier()
     Column(modifier.fillMaxWidth()) {
         LazyRow(
             Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -100,12 +112,31 @@ fun EmojiTab(onPick: (String) -> Unit, modifier: Modifier = Modifier) {
         ) {
             itemsIndexed(EmojiCategories) { index, (icon, _) ->
                 Surface(
-                    onClick = { previous = category; category = index },
+                    onClick = { previous = safeCat; category = index },
                     shape = CircleShape,
-                    color = pickerChipColor(index == category),
+                    color = pickerChipColor(index == safeCat),
                 ) {
                     Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                         Text(icon, fontSize = 20.sp)
+                    }
+                }
+            }
+            itemsIndexed(customSets, key = { _, s -> "ce_${s.id}" }) { idx, set ->
+                val tabIndex = stdCount + idx
+                val cover = set.stickers.firstOrNull()
+                Surface(
+                    onClick = { previous = safeCat; category = tabIndex },
+                    shape = CircleShape,
+                    color = pickerChipColor(tabIndex == safeCat),
+                ) {
+                    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                        if (cover != null && cover.customEmojiId != 0L && viewModel != null) {
+                            Box(Modifier.size(26.dp)) {
+                                CustomEmojiView(cover.customEmojiId, viewModel, false, false, 20.sp)
+                            }
+                        } else {
+                            Text(set.title.take(1), fontSize = 18.sp)
+                        }
                     }
                 }
             }
@@ -117,12 +148,40 @@ fun EmojiTab(onPick: (String) -> Unit, modifier: Modifier = Modifier) {
             },
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
         ) {
-            gridItemsIndexed(items, key = { _, e -> "$category$e" }) { _, emoji ->
-                Box(
-                    Modifier.size(44.dp).clip(CircleShape).clickable { onPick(emoji) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(emoji, fontSize = 26.sp)
+            if (!isCustom) {
+                val items = EmojiCategories[safeCat].second
+                gridItemsIndexed(items, key = { _, e -> "$safeCat$e" }) { _, emoji ->
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape).clickable { onPick(emoji) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(emoji, fontSize = 26.sp)
+                    }
+                }
+            } else if (viewModel != null) {
+                val stickers = customSets[safeCat - stdCount].stickers
+                gridItemsIndexed(stickers, key = { idx, s -> "ce_${s.customEmojiId}_${s.fileId}_$idx" }) { _, st ->
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape).clickable {
+                            if (st.customEmojiId != 0L && onPickCustom != null) onPickCustom(st)
+                            else if (st.emoji.isNotEmpty()) onPick(st.emoji)
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (st.customEmojiId != 0L) {
+                            Box(Modifier.size(30.dp)) {
+                                CustomEmojiView(
+                                    id = st.customEmojiId,
+                                    viewModel = viewModel,
+                                    animated = viewModel.animateEmoji && tier != DeviceTier.Low,
+                                    allowVideo = tier == DeviceTier.High,
+                                    fallbackSize = 24.sp,
+                                )
+                            }
+                        } else {
+                            Text(st.emoji, fontSize = 26.sp)
+                        }
+                    }
                 }
             }
         }

@@ -314,9 +314,9 @@ fun ChatSettingsScreen(
             item {
                 SettingRow(
                     "Стикеры и эмодзи",
-                    subtitle = "Настройки стикеров, эмодзи и реакций",
+                    subtitle = "Наборы, архив, популярные и быстрая реакция",
                     icon = Icons.Filled.EmojiEmotions,
-                    onClick = { Toast.makeText(context, tr("Скоро"), Toast.LENGTH_SHORT).show() },
+                    onClick = { onNavigate(SettingsPage.Stickers) },
                 )
             }
         }

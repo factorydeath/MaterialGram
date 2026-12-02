@@ -114,11 +114,11 @@ fun CallsScreen(
             }
         }
         when {
-            state.loading -> LoadingIndicator(Modifier.align(Alignment.Center), contained = true)
+            state.loading -> LoadingIndicator(Modifier.align(Alignment.Center).padding(contentPadding), contained = true)
             calls.isEmpty() -> EmptyCalls(
                 text = state.error ?: if (state.calls.isEmpty()) "Звонков нет" else "Ничего не найдено",
                 isError = state.error != null,
-                modifier = Modifier.align(Alignment.Center),
+                modifier = Modifier.align(Alignment.Center).padding(contentPadding),
             )
         }
     }
@@ -210,7 +210,13 @@ private fun CallRow(call: CallItem, viewModel: CallsViewModel, onClick: () -> Un
                     )
                 }
                 Spacer(Modifier.width(6.dp))
-                Text(details, style = MaterialTheme.typography.bodyMedium, color = color, maxLines = 1)
+                Text(
+                    details,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = color,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         if (call.isVideo) {
@@ -221,6 +227,7 @@ private fun CallRow(call: CallItem, viewModel: CallsViewModel, onClick: () -> Un
             DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(call.date * 1000L)),
             style = MaterialTheme.typography.labelSmall,
             color = scheme.onSurfaceVariant,
+            maxLines = 1,
         )
     }
 }

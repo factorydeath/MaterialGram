@@ -22,6 +22,17 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.AnimatedVisibility
@@ -53,6 +64,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -63,6 +75,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -73,7 +86,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.ClickableText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Reply
@@ -82,19 +94,30 @@ import androidx.compose.material.icons.filled.AddReaction
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SmartButton
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Surface
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -104,15 +127,20 @@ import androidx.graphics.shapes.Morph
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
@@ -169,10 +197,16 @@ import app.yougram.core.i18n.Text
 import app.yougram.core.i18n.tr
 import app.yougram.core.ui.Haptics
 import app.yougram.core.ui.component.ChatWallpaper
+import app.yougram.core.ui.component.CustomEmojiSpan
 import app.yougram.core.ui.component.FileAvatar
 import app.yougram.core.ui.component.LoadingIndicator
+import app.yougram.core.ui.component.LocalOpenLink
+import app.yougram.core.ui.component.LocalOpenUsername
+import app.yougram.core.ui.component.TextButton
 import app.yougram.core.ui.component.openExternally
 import app.yougram.core.ui.component.rememberLinkified
+import app.yougram.feature.chat.data.AvailableReactionsInfo
+import app.yougram.feature.chat.data.ReplyKeyboardItem
 import app.yougram.core.ui.glass.LocalGlass
 import app.yougram.core.ui.glass.backdropSource
 import app.yougram.core.ui.glass.glass
@@ -183,6 +217,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.foundation.lazy.LazyRow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.onSizeChanged
 import app.yougram.core.i18n.Localization
@@ -207,7 +242,7 @@ private val QuickReactions = listOf("👍", "❤️", "🔥", "😂", "😮", "�
 private enum class ComposerButtonKind { Voice, Round, Send, Confirm }
 
 /** Общая высота элементов строки ввода: скрепка, поле и кнопка справа ровно в одну линию. */
-private val ComposerHeight = 56.dp
+private val ComposerHeight = 48.dp
 
 private sealed interface ComposerMode {
     data object Idle : ComposerMode
@@ -267,10 +302,14 @@ fun ChatScreen(
     }
 
     var mode by remember { mutableStateOf<ComposerMode>(ComposerMode.Idle) }
-    var draft by remember { mutableStateOf("") }
+    var draftValue by remember { mutableStateOf(TextFieldValue("")) }
+    var pendingEmojis by remember { mutableStateOf<List<CustomEmojiSpan>>(emptyList()) }
+    fun setDraftText(text: String) {
+        draftValue = TextFieldValue(text, TextRange(text.length))
+    }
     // Подсказки хэштегов: начало «#тег» в конце черновика (после пробела или в начале строки).
     var hashtagTick by remember { mutableStateOf(0) }
-    val hashPrefix = remember(draft) { trailingHashtagPrefix(draft) }
+    val hashPrefix = remember(draftValue.text) { trailingHashtagPrefix(draftValue.text) }
     val hashtagSuggestions by produceState(emptyList<String>(), hashPrefix, hashtagTick) {
         value = if (hashPrefix == null) emptyList() else {
             delay(120)
@@ -282,14 +321,43 @@ fun ChatScreen(
     val hashtagScope = rememberCoroutineScope()
     var menuFor by remember { mutableStateOf<ChatEntry?>(null) }
     var noteFor by remember { mutableStateOf<MessageItem?>(null) }
+    var forwardForIds by remember { mutableStateOf<List<Long>?>(null) }
+    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var pinnedSheetOpen by remember { mutableStateOf(false) }
+    var confirmDeleteBatch by remember { mutableStateOf<List<MessageItem>?>(null) }
+    var searchOpen by remember { mutableStateOf(false) }
+    val searchState by viewModel.search.collectAsState()
+    var searchQuery by remember { mutableStateOf("") }
     var menuAnchor by remember { mutableStateOf<MessageAnchor?>(null) }
     LaunchedEffect(menuFor) { if (menuFor == null) menuAnchor = null }
+    var confirmDeleteMsg by remember { mutableStateOf<MessageItem?>(null) }
+    var confirmClearHistory by remember { mutableStateOf(false) }
     var attachOpen by remember { mutableStateOf(false) }
-    // Панель эмодзи / стикеров / GIF.
+    // Панель эмодзи / стикеров / GIF и клавиатура бота.
     var pickerOpen by remember { mutableStateOf(false) }
     var pickerTab by remember { mutableStateOf(PickerTab.Emoji) }
     var stickerQuery by remember { mutableStateOf("") }
-    BackHandler(enabled = pickerOpen || attachOpen) { pickerOpen = false; attachOpen = false }
+    val replyKb = remember(state.messages) { activeReplyKeyboard(state.messages) }
+    var replyKbOpen by remember { mutableStateOf(false) }
+    var botCommandsOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(replyKb?.second) {
+        if (replyKb != null) replyKbOpen = true else replyKbOpen = false
+    }
+    BackHandler(enabled = selectedIds.isNotEmpty() || searchOpen || pickerOpen || attachOpen || replyKbOpen || botCommandsOpen) {
+        if (selectedIds.isNotEmpty()) {
+            selectedIds = emptySet()
+            return@BackHandler
+        }
+        if (searchOpen) {
+            searchOpen = false
+            searchQuery = ""
+            viewModel.clearSearch()
+        }
+        pickerOpen = false
+        attachOpen = false
+        replyKbOpen = false
+        botCommandsOpen = false
+    }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var pollOpen by remember { mutableStateOf(false) }
@@ -436,9 +504,11 @@ fun ChatScreen(
         }.collect { nearTop -> if (nearTop && entries.isNotEmpty()) viewModel.loadOlder() }
     }
 
-    // Новое входящее: докручиваем вниз, только если пользователь уже внизу.
+    // Новое входящее: докручиваем вниз, если включена автопрокрутка и вы внизу, либо отправили сами.
     LaunchedEffect(entries.firstOrNull()?.key) {
-        if (atBottom || entries.firstOrNull()?.message?.isOutgoing == true) listState.animateScrollToItem(0)
+        if ((prefs.autoScrollNew && atBottom) || entries.firstOrNull()?.message?.isOutgoing == true) {
+            listState.animateScrollToItem(0)
+        }
     }
 
     // Файлы: можно выбрать сразу несколько — уходят вместе (альбомами документов по 10).
@@ -544,36 +614,74 @@ fun ChatScreen(
                                 shape = RoundedCornerShape(24.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             ) {
-                                Text(
-                                    "Здесь пока нет сообщений",
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                Column(
+                                    Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Text(
+                                        if (state.isBot) "Нажмите «Начать», чтобы запустить бота" else "Здесь пока нет сообщений",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    if (state.isBot && state.canSendMessages) {
+                                        FilledTonalButton(onClick = { viewModel.send("/start") }) {
+                                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Начать")
+                                        }
+                                    }
+                                }
                             }
                         }
 
-                    else -> MessageList(
-                        topPad = with(density) { topBarPx.toDp() },
-                        bottomPad = with(density) { (bottomBarPx - panelPx).coerceAtLeast(0).toDp() },
-                        bottomShift = { panelPx.toFloat() },
-                        entries = entries,
-                        listState = listState,
-                        state = state,
-                        textSize = prefs.textSize,
-                        bubbleRadius = prefs.bubbleRadius,
-                        viewModel = viewModel,
-                        senders = senders,
-                        replies = replies,
-                        onOpenMedia = { items, index -> viewer = items to index },
-                        // Автор-пользователь: сначала создаём личный чат, иначе кнопка «Чат» в профиле даёт «Chat not found».
-                        onOpenProfile = { key -> viewModel.openSender(key, onOpenProfile) },
-                        onOpenComments = onOpenComments,
-                        onLongPress = { e, a -> menuAnchor = a; menuFor = e },
-                        onReact = { id, emoji -> viewModel.react(id, emoji); haptics(Haptics.Kind.Click) },
-                        onReplyTap = { viewModel.jumpTo(it) },
-                        onSwipeReply = { mode = ComposerMode.Reply(it); haptics(Haptics.Kind.Tick) },
-                    )
+                    else -> {
+                        val allPhotos = remember(entries) {
+                            entries.asReversed().flatMap { e ->
+                                if (e.albumMedia.size > 1) e.albumMedia else listOfNotNull(e.message.media)
+                            }.filter { it.kind == MediaKind.PHOTO && !it.locked }
+                        }
+                        MessageList(
+                            topPad = with(density) { topBarPx.toDp() },
+                            bottomPad = with(density) { bottomBarPx.toDp() },
+                            entries = entries,
+                            listState = listState,
+                            state = state,
+                            prefs = prefs,
+                            viewModel = viewModel,
+                            senders = senders,
+                            replies = replies,
+                            selectedIds = selectedIds,
+                            onToggleSelect = { id ->
+                                selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+                                haptics(Haptics.Kind.Click)
+                            },
+                            onOpenMedia = { items, index ->
+                                if (items.size > 1) {
+                                    viewer = items to index
+                                } else {
+                                    val clicked = items.getOrNull(index)
+                                    val idx = if (clicked != null) allPhotos.indexOfFirst { it.fileId == clicked.fileId } else -1
+                                    viewer = if (idx >= 0 && allPhotos.isNotEmpty()) allPhotos to idx else items to index
+                                }
+                            },
+                            // Автор-пользователь: сначала создаём личный чат, иначе кнопка «Чат» в профиле даёт «Chat not found».
+                            onOpenProfile = { key -> viewModel.openSender(key, onOpenProfile) },
+                            onOpenComments = onOpenComments,
+                            onLongPress = { e, a ->
+                                if (selectedIds.isNotEmpty()) {
+                                    selectedIds = if (e.message.id in selectedIds) selectedIds - e.message.id else selectedIds + e.message.id
+                                } else {
+                                    menuAnchor = a
+                                    menuFor = e
+                                }
+                            },
+                            onReact = { id, emoji -> viewModel.react(id, emoji); haptics(Haptics.Kind.Click) },
+                            onReplyTap = { viewModel.jumpTo(it) },
+                            onSwipeReply = { mode = ComposerMode.Reply(it); haptics(Haptics.Kind.Tick) },
+                        )
+                    }
                 }
             }
 
@@ -581,38 +689,87 @@ fun ChatScreen(
 
         val chatBarTint = app.yougram.core.ui.glass.barTint()
 
-        // Верхняя стеклянная панель (шапка + закреп): скруглена снизу.
+        // Верхняя стеклянная панель (шапка + закреп + поиск): скруглена снизу.
         Column(
             Modifier.align(Alignment.TopCenter).fillMaxWidth()
                 .glassTopBar(backdrop, glass, tint = chatBarTint)
                 .onSizeChanged { topBarPx = it.height },
         ) {
-            ChatTopBar(
-                title = titleOverride ?: state.title,
-                subtitle = subtitleOverride ?: state.typing ?: state.subtitle,
-                typing = subtitleOverride == null && state.typing != null,
-                online = state.isOnline,
-                avatarFileId = state.avatarFileId,
-                fileState = { viewModel.fileState(it) },
-                showBack = showBack,
-                onBack = onBack,
-                onTitleClick = if (threadMode) ({}) else onOpenChatProfile,
-                canCall = isDirect,
-                onCall = { video -> onCall(viewModel.chatId, video) },
-                overflowOpen = overflowOpen,
-                onOverflow = { overflowOpen = it },
-                onSearch = { /* поиск живёт в ChatViewModel.search(); панель поиска подключается отдельно */ },
-                onScheduled = if (state.isSecret) null else ({
-                    viewModel.refreshScheduled()
-                    scheduledSheetOpen = true
-                }),
-            )
+            if (selectedIds.isNotEmpty()) {
+                val selectedMsgs = remember(selectedIds, state.messages) {
+                    state.messages.filter { it.id in selectedIds }
+                }
+                SelectionTopBar(
+                    count = selectedIds.size,
+                    canCopy = selectedMsgs.any { it.text.isNotBlank() },
+                    onClear = { selectedIds = emptySet() },
+                    onCopy = {
+                        val combined = selectedMsgs.sortedBy { it.date }.mapNotNull { it.text.takeIf { t -> t.isNotBlank() } }.joinToString("\n\n")
+                        if (combined.isNotEmpty()) {
+                            copyToClipboard(context, combined)
+                            Toast.makeText(context, tr("Скопировано"), Toast.LENGTH_SHORT).show()
+                        }
+                        selectedIds = emptySet()
+                    },
+                    onForward = {
+                        forwardForIds = selectedIds.toList()
+                        selectedIds = emptySet()
+                    },
+                    onDelete = {
+                        confirmDeleteBatch = selectedMsgs
+                    },
+                )
+            } else if (searchOpen) {
+                ChatSearchBar(
+                    query = searchQuery,
+                    onQueryChange = {
+                        searchQuery = it
+                        viewModel.search(it)
+                    },
+                    state = searchState,
+                    onPrev = viewModel::searchOlder,
+                    onNext = viewModel::searchNewer,
+                    onClose = {
+                        searchOpen = false
+                        searchQuery = ""
+                        viewModel.clearSearch()
+                    },
+                )
+            } else {
+                ChatTopBar(
+                    title = titleOverride ?: state.title,
+                    emojiStatusId = state.emojiStatusId,
+                    viewModel = viewModel,
+                    subtitle = subtitleOverride ?: state.typing ?: state.subtitle,
+                    typing = subtitleOverride == null && state.typing != null,
+                    online = state.isOnline,
+                    avatarFileId = state.avatarFileId,
+                    fileState = { viewModel.fileState(it) },
+                    showBack = showBack,
+                    onBack = onBack,
+                    onTitleClick = if (threadMode) ({}) else onOpenChatProfile,
+                    canCall = isDirect,
+                    onCall = { video -> onCall(viewModel.chatId, video) },
+                    overflowOpen = overflowOpen,
+                    onOverflow = { overflowOpen = it },
+                    onSearch = { searchOpen = true },
+                    onScheduled = if (state.isSecret) null else ({
+                        viewModel.refreshScheduled()
+                        scheduledSheetOpen = true
+                    }),
+                    onClearHistory = if (threadMode) null else ({ confirmClearHistory = true }),
+                )
+            }
 
-            if (state.pinned.isNotEmpty()) {
+            if (state.pinned.isNotEmpty() && !searchOpen && selectedIds.isEmpty()) {
+                val topPin = state.pinned.first()
                 PinnedBar(
-                    text = state.pinned.first().text,
+                    text = topPin.text,
+                    emojis = topPin.emojis,
+                    viewModel = viewModel,
                     count = state.pinned.size,
-                    onClick = { viewModel.jumpTo(state.pinned.first().id) },
+                    onClick = { viewModel.jumpTo(topPin.id) },
+                    onOpenList = { pinnedSheetOpen = true },
                 )
             }
 
@@ -647,14 +804,66 @@ fun ChatScreen(
                         )
                     }
 
+                    val commandMatches = remember(draftValue.text, state.botCommands, botCommandsOpen) {
+                        when {
+                            state.botCommands.isEmpty() -> emptyList()
+                            botCommandsOpen -> state.botCommands
+                            draftValue.text.startsWith("/") && !draftValue.text.contains(' ') -> {
+                                val p = draftValue.text.removePrefix("/")
+                                state.botCommands.filter { it.first.startsWith(p, ignoreCase = true) }
+                            }
+                            else -> emptyList()
+                        }
+                    }
+                    AnimatedVisibility(visible = commandMatches.isNotEmpty(), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                        androidx.compose.foundation.lazy.LazyColumn(
+                            Modifier.fillMaxWidth().heightIn(max = 180.dp).padding(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            items(commandMatches, key = { it.first }) { (cmd, desc) ->
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .combinedClickable(onClick = {
+                                            viewModel.send("/$cmd")
+                                            setDraftText("")
+                                            pendingEmojis = emptyList()
+                                            botCommandsOpen = false
+                                        })
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("/$cmd", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                    if (desc.isNotBlank()) {
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            desc,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    val openMiniApp = app.yougram.feature.miniapp.ui.LocalOpenMiniApp.current
                     Composer(
                         mode = mode,
-                        draft = draft,
-                        onDraft = { draft = it },
+                        draft = draftValue,
+                        onDraft = { next ->
+                            if (next.text.length < draftValue.text.length) {
+                                pendingEmojis = pendingEmojis.filter { it.offset + it.length <= next.text.length }
+                            }
+                            draftValue = next
+                        },
+                        enterToSend = prefs.enterToSend,
                         hashtags = hashtagSuggestions,
                         onPickHashtag = { tag ->
-                            val i = draft.lastIndexOf('#')
-                            if (i >= 0) draft = draft.substring(0, i) + "#" + tag + " "
+                            val i = draftValue.text.lastIndexOf('#')
+                            if (i >= 0) setDraftText(draftValue.text.substring(0, i) + "#" + tag + " ")
                         },
                         onForgetHashtag = { tag ->
                             hashtagScope.launch {
@@ -663,12 +872,48 @@ fun ChatScreen(
                             }
                         },
                         onCancelMode = {
-                            if (mode is ComposerMode.Edit) draft = ""
+                            if (mode is ComposerMode.Edit) setDraftText("")
                             mode = ComposerMode.Idle
                         },
                         paidStars = state.paidMessageStars,
                         pickerOpen = pickerOpen,
                         attachOpen = attachOpen,
+                        hasReplyKeyboard = replyKb != null,
+                        replyKeyboardOpen = replyKbOpen,
+                        onToggleReplyKeyboard = {
+                            if (replyKbOpen) {
+                                replyKbOpen = false
+                            } else {
+                                focusManager.clearFocus()
+                                keyboard?.hide()
+                                pickerOpen = false
+                                attachOpen = false
+                                botCommandsOpen = false
+                                replyKbOpen = true
+                            }
+                        },
+                        hasBotCommands = state.botCommands.isNotEmpty(),
+                        botCommandsOpen = botCommandsOpen,
+                        onToggleBotCommands = {
+                            botCommandsOpen = !botCommandsOpen
+                            if (botCommandsOpen) {
+                                pickerOpen = false
+                                attachOpen = false
+                                replyKbOpen = false
+                            }
+                        },
+                        botMenu = state.botMenu,
+                        onOpenBotMenu = { menu ->
+                            openMiniApp(
+                                app.yougram.feature.miniapp.ui.MiniAppRequest(
+                                    chatId = viewModel.chatId,
+                                    botUserId = menu.botUserId,
+                                    botName = menu.botName,
+                                    url = menu.url,
+                                    buttonText = menu.text,
+                                ),
+                            )
+                        },
                         voiceRecording = voiceDragging,
                         onVoicePress = startVoiceTap,
                         onVoiceDrag = onVoiceDrag,
@@ -684,10 +929,12 @@ fun ChatScreen(
                                 focusManager.clearFocus()
                                 keyboard?.hide()
                                 attachOpen = false
+                                replyKbOpen = false
+                                botCommandsOpen = false
                                 pickerOpen = true
                             }
                         },
-                        onFieldFocus = { pickerOpen = false; attachOpen = false },
+                        onFieldFocus = { pickerOpen = false; attachOpen = false; replyKbOpen = false },
                         onAttach = {
                             if (attachOpen) {
                                 attachOpen = false
@@ -695,25 +942,65 @@ fun ChatScreen(
                                 focusManager.clearFocus()
                                 keyboard?.hide()
                                 pickerOpen = false
+                                replyKbOpen = false
+                                botCommandsOpen = false
                                 attachOpen = true
                             }
                         },
                         onSend = {
-                            val text = draft.trim()
+                            val raw = draftValue.text
+                            val text = raw.trim()
                             if (text.isEmpty()) return@Composer
                             when (val m = mode) {
                                 is ComposerMode.Edit -> viewModel.edit(m.message.id, text)
-                                is ComposerMode.Reply -> viewModel.send(text, replyToId = m.message.id)
-                                ComposerMode.Idle -> viewModel.send(text)
+                                is ComposerMode.Reply -> viewModel.send(raw, replyToId = m.message.id, customEmojis = pendingEmojis)
+                                ComposerMode.Idle -> viewModel.send(raw, customEmojis = pendingEmojis)
                             }
                             haptics(Haptics.Kind.Confirm)
-                            draft = ""
+                            setDraftText("")
+                            pendingEmojis = emptyList()
+                            botCommandsOpen = false
                             mode = ComposerMode.Idle
                         },
                         onSendOptions = { if (!state.isSecret) scheduleOpen = true },
                     )
 
                     Column(Modifier.onSizeChanged { panelPx = it.height }) {
+                        // Reply-клавиатура бота под полем ввода.
+                        AnimatedVisibility(
+                            visible = replyKbOpen && replyKb != null && !pickerOpen && !attachOpen,
+                            enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                            exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                        ) {
+                            replyKb?.let { (kb, msgId) ->
+                                Column {
+                                    ReplyKeyboardPanel(
+                                        keyboard = kb,
+                                        onKey = { key ->
+                                            if (key.webAppUrl != null) {
+                                                openMiniApp(
+                                                    app.yougram.feature.miniapp.ui.MiniAppRequest(
+                                                        chatId = viewModel.chatId,
+                                                        botUserId = viewModel.chatId,
+                                                        url = key.webAppUrl,
+                                                        buttonText = key.text,
+                                                    ),
+                                                )
+                                            } else if (key.sendable) {
+                                                viewModel.send(key.text)
+                                            } else {
+                                                Toast.makeText(context, tr("Эта спец-кнопка пока не поддерживается"), Toast.LENGTH_SHORT).show()
+                                            }
+                                            if (kb.oneTime) {
+                                                replyKbOpen = false
+                                                viewModel.dismissReplyKeyboard(msgId)
+                                            }
+                                        },
+                                    )
+                                    Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
+                                }
+                            }
+                        }
                         // Панель эмодзи / стикеров / GIF — часть той же стеклянной панели: общий фон, без отдельных углов и «ручки».
                         AnimatedVisibility(
                             visible = pickerOpen,
@@ -742,7 +1029,19 @@ fun ChatScreen(
                                     label = "pickerTab",
                                 ) { tab ->
                                     when (tab) {
-                                        PickerTab.Emoji -> EmojiTab(onPick = { draft += it }, modifier = Modifier.fillMaxSize())
+                                        PickerTab.Emoji -> EmojiTab(
+                                            onPick = { setDraftText(draftValue.text + it) },
+                                            modifier = Modifier.fillMaxSize(),
+                                            viewModel = viewModel,
+                                            onPickCustom = { st ->
+                                                val fallback = st.emoji.ifEmpty { "⭐" }
+                                                val offset = draftValue.text.length
+                                                setDraftText(draftValue.text + fallback)
+                                                if (st.customEmojiId != 0L) {
+                                                    pendingEmojis = pendingEmojis + CustomEmojiSpan(offset, fallback.length, st.customEmojiId)
+                                                }
+                                            },
+                                        )
                                         PickerTab.Stickers -> StickerTab(
                                             viewModel = viewModel,
                                             query = stickerQuery,
@@ -807,7 +1106,8 @@ fun ChatScreen(
             ErrorSnack(
                 text = err,
                 onDismiss = viewModel::dismissError,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = with(density) { bottomBarPx.toDp() } + 12.dp),
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = with(density) { bottomBarPx.toDp() } + if (!atBottom) 64.dp else 12.dp),
             )
         }
     }
@@ -856,13 +1156,13 @@ fun ChatScreen(
             onDismiss = { scheduleOpen = false },
             onConfirm = { schedule ->
                 scheduleOpen = false
-                val text = draft.trim()
+                val text = draftValue.text.trim()
                 if (text.isNotEmpty()) {
                     when (val m = mode) {
                         is ComposerMode.Reply -> viewModel.sendScheduled(text, schedule, replyToId = m.message.id)
                         else -> viewModel.sendScheduled(text, schedule)
                     }
-                    draft = ""
+                    setDraftText("")
                     mode = ComposerMode.Idle
                 }
             },
@@ -896,35 +1196,80 @@ fun ChatScreen(
     }
 
     viewer?.let { (items, index) ->
-        PhotoViewer(items = items, startIndex = index, viewModel = viewModel, onDismiss = { viewer = null })
+        PhotoViewer(
+            items = items,
+            startIndex = index,
+            viewModel = viewModel,
+            onDismiss = { viewer = null },
+            tapEdgesToFlip = prefs.mediaTapFlip,
+        )
     }
 
     if (stickerSet != 0L) StickerSetSheet(setId = stickerSet, viewModel = viewModel, onDismiss = { stickerSet = 0L })
 
+    val menuMsgId = menuFor?.message?.id ?: 0L
+    val menuReactions by produceState(AvailableReactionsInfo(QuickReactions, false), menuMsgId) {
+        value = if (menuMsgId == 0L) AvailableReactionsInfo(QuickReactions, false)
+        else viewModel.availableReactionsInfo(menuMsgId)
+    }
+
     menuFor?.let { entry ->
         val m = entry.message
         val pinned = state.pinned.any { it.id == m.id }
+        val isTranslated = m.id in state.translations
         MessageMenu(
             message = m,
             isRead = (state.readAt[m.id] ?: 0) > 0,
             canEdit = m.isOutgoing && m.media == null && m.poll == null && m.location == null && !m.isService,
-            canSave = m.media != null,
+            canSave = m.media != null && !m.media.locked,
             canShadowBan = false,
             canWatchTyping = false,
             watchingTyping = false,
-            reactions = QuickReactions,
+            reactions = menuReactions.emojis.ifEmpty { QuickReactions },
             onDismiss = { menuFor = null },
-            onReact = { viewModel.react(m.id, it); menuFor = null },
+            onReact = { viewModel.react(m.id, it) },
             onReply = { mode = ComposerMode.Reply(m); menuFor = null },
-            onSave = { menuFor = null },
-            onForward = { menuFor = null },
+            onSave = {
+                val media = m.media
+                menuFor = null
+                if (media != null) {
+                    scope.launch {
+                        val existing = viewModel.fileState(media.fileId).first().path
+                        val path = if (existing != null) existing else {
+                            Toast.makeText(context, tr("Скачиваем файл…"), Toast.LENGTH_SHORT).show()
+                            viewModel.download(media.fileId, 32)
+                            kotlinx.coroutines.withTimeoutOrNull(30_000L) {
+                                viewModel.fileState(media.fileId).first { it.path != null }.path
+                            }
+                        }
+                        if (path == null) {
+                            Toast.makeText(context, tr("Не удалось скачать файл"), Toast.LENGTH_SHORT).show()
+                        } else {
+                            val ok = saveToGallery(context, path, media.name, media.mimeType, media.kind)
+                            Toast.makeText(
+                                context,
+                                if (ok) tr("Сохранено") else tr("Не удалось сохранить"),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                }
+            },
+            onForward = { forwardForIds = listOf(m.id); menuFor = null },
             isPinned = pinned,
             onPin = { if (pinned) viewModel.unpin(m.id) else viewModel.pin(m.id); menuFor = null },
-            onEdit = { mode = ComposerMode.Edit(m); draft = m.text; menuFor = null },
-            onDelete = { viewModel.delete(m.id); menuFor = null },
+            onEdit = { mode = ComposerMode.Edit(m); setDraftText(m.text); pendingEmojis = m.emojis; menuFor = null },
+            onDelete = { confirmDeleteMsg = m; menuFor = null },
             onShadowBan = { menuFor = null },
             onToggleTypingWatch = { menuFor = null },
             onCopy = if (m.text.isNotEmpty()) ({ copyToClipboard(context, m.text); menuFor = null }) else null,
+            onTranslate = if (!state.isSecret && m.text.isNotBlank()) ({
+                if (isTranslated) viewModel.hideTranslation(m.id)
+                else viewModel.translate(m, Locale.getDefault().language)
+                menuFor = null
+            }) else null,
+            translated = isTranslated,
+            onSelect = { selectedIds = selectedIds + m.id; menuFor = null },
             onCopyLink = {
                 menuFor = null
                 scope.launch {
@@ -937,6 +1282,152 @@ fun ChatScreen(
             hasNote = app.yougram.feature.extras.MessageNotesStore.get(context).get(viewModel.chatId, m.id) != null,
             chatId = viewModel.chatId,
             anchor = menuAnchor,
+            viewModel = viewModel,
+            allowCustomEmoji = menuReactions.allowCustomEmoji,
+        )
+    }
+
+    forwardForIds?.let { ids ->
+        val allChats by viewModel.chats.collectAsState()
+        ForwardTargetSheet(
+            count = ids.size,
+            chats = allChats,
+            onForward = { targetChatId, removeSender ->
+                viewModel.forwardBatch(ids, targetChatId, removeSender = removeSender)
+                forwardForIds = null
+            },
+            onDismiss = { forwardForIds = null },
+        )
+    }
+
+    confirmDeleteBatch?.let { batch ->
+        val showRevokeChoice = isDirect || state.canDeleteForAll || batch.all { it.isOutgoing }
+        var revoke by remember(batch) { mutableStateOf(showRevokeChoice) }
+        AlertDialog(
+            onDismissRequest = { confirmDeleteBatch = null },
+            icon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+            title = { Text(tr("Удалить сообщения (%d)?", batch.size)) },
+            text = {
+                if (showRevokeChoice) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .combinedClickable(onClick = { revoke = !revoke })
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = revoke, onCheckedChange = { revoke = it })
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (state.isGroup || state.isChannel) tr("Удалить у всех") else tr("Также удалить у собеседника"),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                } else {
+                    Text("Сообщения будут удалены только у вас.")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val ids = batch.map { it.id }
+                    confirmDeleteBatch = null
+                    selectedIds = emptySet()
+                    viewModel.deleteBatch(ids, revoke = showRevokeChoice && revoke)
+                }) { Text("Удалить") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteBatch = null }) { Text("Отмена") } },
+        )
+    }
+
+    if (pinnedSheetOpen && state.pinned.isNotEmpty()) {
+        PinnedMessagesSheet(
+            items = state.pinned,
+            viewModel = viewModel,
+            onJump = { id ->
+                pinnedSheetOpen = false
+                viewModel.jumpTo(id)
+            },
+            onUnpin = { id -> viewModel.unpin(id) },
+            onUnpinAll = {
+                pinnedSheetOpen = false
+                viewModel.unpinAll()
+            },
+            onDismiss = { pinnedSheetOpen = false },
+        )
+    }
+
+    confirmDeleteMsg?.let { m ->
+        val showRevokeChoice = isDirect || state.canDeleteForAll || m.isOutgoing
+        var revoke by remember(m.id) { mutableStateOf(showRevokeChoice) }
+        AlertDialog(
+            onDismissRequest = { confirmDeleteMsg = null },
+            icon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+            title = { Text("Удалить сообщение?") },
+            text = {
+                if (showRevokeChoice) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .combinedClickable(onClick = { revoke = !revoke })
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = revoke, onCheckedChange = { revoke = it })
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (state.isGroup || state.isChannel) "Удалить у всех" else "Также удалить у собеседника",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                } else {
+                    Text("Сообщение будет удалено только у вас.")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteMsg = null
+                    viewModel.delete(m.id, revoke = showRevokeChoice && revoke)
+                }) { Text("Удалить") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteMsg = null }) { Text("Отмена") } },
+        )
+    }
+
+    if (confirmClearHistory) {
+        var revoke by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { confirmClearHistory = false },
+            icon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null) },
+            title = { Text("Очистить историю?") },
+            text = {
+                Column {
+                    Text("Все сообщения в этом чате будут удалены.")
+                    if (isDirect && state.canDeleteForAll) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .combinedClickable(onClick = { revoke = !revoke })
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = revoke, onCheckedChange = { revoke = it })
+                            Spacer(Modifier.width(6.dp))
+                            Text("Также удалить у собеседника", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearHistory = false
+                    viewModel.clearHistory(revoke = isDirect && state.canDeleteForAll && revoke)
+                }) { Text("Очистить") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClearHistory = false }) { Text("Отмена") } },
         )
     }
 
@@ -976,10 +1467,52 @@ private fun ScrollDownFab(visible: Boolean, onClick: () -> Unit, modifier: Modif
 
 // ───────────────────────── Top bar ─────────────────────────
 
-@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectionTopBar(
+    count: Int,
+    canCopy: Boolean,
+    onClear: () -> Unit,
+    onCopy: () -> Unit,
+    onForward: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .heightIn(min = 50.dp)
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onClear, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Filled.Close, contentDescription = tr("Снять выделение"))
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(
+            count.toString(),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+        )
+        if (canCopy) {
+            IconButton(onClick = onCopy, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Filled.ContentCopy, contentDescription = tr("Копировать"))
+            }
+        }
+        IconButton(onClick = onForward, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = tr("Переслать"))
+        }
+        IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Filled.Delete, contentDescription = tr("Удалить"))
+        }
+    }
+}
+
 @Composable
 private fun ChatTopBar(
     title: String,
+    emojiStatusId: Long = 0L,
+    viewModel: ChatViewModel,
     subtitle: String,
     typing: Boolean,
     online: Boolean,
@@ -994,101 +1527,209 @@ private fun ChatTopBar(
     onOverflow: (Boolean) -> Unit,
     onSearch: () -> Unit,
     onScheduled: (() -> Unit)? = null,
+    onClearHistory: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
-    TopAppBar(
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
-        navigationIcon = {
-            if (showBack) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Назад"))
-                }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars)
+            .heightIn(min = 50.dp)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (showBack) {
+            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Назад"))
             }
-        },
-        title = {
-            Row(
-                Modifier.clip(RoundedCornerShape(16.dp)).combinedClickable(onClick = onTitleClick)
-                    .padding(vertical = 4.dp, horizontal = if (showBack) 0.dp else 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FileAvatar(title = title, fileId = avatarFileId, fileState = fileState, size = 40.dp)
-                Spacer(Modifier.size(12.dp))
-                Column {
+        }
+        Row(
+            Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(14.dp))
+                .combinedClickable(onClick = onTitleClick)
+                .padding(vertical = 3.dp, horizontal = if (showBack) 2.dp else 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FileAvatar(title = title, fileId = avatarFileId, fileState = fileState, size = 34.dp)
+            Spacer(Modifier.size(10.dp))
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (subtitle.isNotEmpty()) {
-                        Text(
-                            subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (typing || online) scheme.primary else scheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    if (emojiStatusId != 0L) {
+                        Spacer(Modifier.width(4.dp))
+                        Box(Modifier.size(16.dp)) {
+                            CustomEmojiView(
+                                id = emojiStatusId,
+                                viewModel = viewModel,
+                                animated = viewModel.animateEmoji,
+                                allowVideo = false,
+                                fallbackSize = 13.sp,
+                            )
+                        }
                     }
                 }
-            }
-        },
-        actions = {
-            if (canCall) {
-                IconButton(onClick = { onCall(false) }) { Icon(Icons.Filled.Call, tr("Позвонить")) }
-                IconButton(onClick = { onCall(true) }) { Icon(Icons.Filled.Videocam, tr("Видеозвонок")) }
-            }
-            Box {
-                IconButton(onClick = { onOverflow(true) }) { Icon(Icons.Filled.MoreVert, tr("Ещё")) }
-                DropdownMenu(
-                    expanded = overflowOpen,
-                    onDismissRequest = { onOverflow(false) },
-                    shape = RoundedCornerShape(20.dp),
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Поиск") },
-                        leadingIcon = { Icon(Icons.Filled.Search, null) },
-                        onClick = { onOverflow(false); onSearch() },
-                    )
-                    if (onScheduled != null) {
-                        DropdownMenuItem(
-                            text = { Text("Запланированные") },
-                            leadingIcon = { Icon(Icons.Filled.Schedule, null) },
-                            onClick = { onOverflow(false); onScheduled() },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text("Профиль") },
-                        onClick = { onOverflow(false); onTitleClick() },
+                if (subtitle.isNotEmpty()) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (typing || online) scheme.primary else scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-        },
-    )
+        }
+        if (canCall) {
+            IconButton(onClick = { onCall(false) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Call, tr("Позвонить")) }
+            IconButton(onClick = { onCall(true) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Videocam, tr("Видеозвонок")) }
+        }
+        Box {
+            IconButton(onClick = { onOverflow(true) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.MoreVert, tr("Ещё")) }
+            DropdownMenu(
+                expanded = overflowOpen,
+                onDismissRequest = { onOverflow(false) },
+                shape = RoundedCornerShape(20.dp),
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Поиск") },
+                    leadingIcon = { Icon(Icons.Filled.Search, null) },
+                    onClick = { onOverflow(false); onSearch() },
+                )
+                if (onScheduled != null) {
+                    DropdownMenuItem(
+                        text = { Text("Запланированные") },
+                        leadingIcon = { Icon(Icons.Filled.Schedule, null) },
+                        onClick = { onOverflow(false); onScheduled() },
+                    )
+                }
+                if (onClearHistory != null) {
+                    DropdownMenuItem(
+                        text = { Text("Очистить историю") },
+                        leadingIcon = { Icon(Icons.Filled.DeleteSweep, null) },
+                        onClick = { onOverflow(false); onClearHistory() },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("Профиль") },
+                    onClick = { onOverflow(false); onTitleClick() },
+                )
+            }
+        }
+    }
 }
 
 @Composable
-private fun PinnedBar(text: String, count: Int, onClick: () -> Unit) {
+private fun ChatSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    state: ChatSearchState,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onClose: () -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Закрыть поиск"))
+        }
+        Surface(
+            modifier = Modifier.weight(1f).heightIn(min = 40.dp),
+            shape = CircleShape,
+            color = scheme.surfaceContainerHighest.copy(alpha = 0.7f),
+        ) {
+            Box(
+                Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        "Поиск по чату…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = scheme.onSurface),
+                    cursorBrush = SolidColor(scheme.primary),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        if (state.ids.isNotEmpty()) {
+            Spacer(Modifier.width(4.dp))
+            Text(
+                "${state.index + 1}/${state.ids.size}",
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant,
+            )
+            IconButton(onClick = onPrev, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = tr("Раньше"))
+            }
+            IconButton(onClick = onNext, enabled = state.index > 0, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = tr("Позже"))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PinnedBar(
+    text: String,
+    emojis: List<CustomEmojiSpan> = emptyList(),
+    viewModel: ChatViewModel,
+    count: Int,
+    onClick: () -> Unit,
+    onOpenList: () -> Unit = {},
+) {
+    val scheme = MaterialTheme.colorScheme
+    val annotated = remember(text, emojis) { annotatedWithCustomEmojis(text, emojis) }
+    val inline = rememberEmojiInlineContent(emojis, viewModel, 13.sp, viewModel.animateEmoji)
     Surface(color = Color.Transparent, modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick)) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(width = 3.dp, height = 28.dp).clip(CircleShape).background(scheme.primary))
+        Row(
+            Modifier.height(IntrinsicSize.Min).padding(start = 16.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.width(3.dp).fillMaxHeight().clip(CircleShape).background(scheme.primary))
             Spacer(Modifier.size(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     if (count > 1) tr("Закреплённое сообщение (%d)", count) else "Закреплённое сообщение",
                     style = MaterialTheme.typography.labelMedium,
                     color = scheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
+                BasicText(
+                    text = annotated,
+                    style = MaterialTheme.typography.bodySmall.copy(color = scheme.onSurfaceVariant),
+                    inlineContent = inline,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Icon(Icons.Filled.PushPin, null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            IconButton(onClick = onOpenList, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Filled.PushPin, contentDescription = tr("Все закреплённые"), tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            }
         }
     }
 }
@@ -1100,15 +1741,15 @@ private fun PinnedBar(text: String, count: Int, onClick: () -> Unit) {
 private fun MessageList(
     topPad: androidx.compose.ui.unit.Dp,
     bottomPad: androidx.compose.ui.unit.Dp,
-    bottomShift: () -> Float,
     entries: List<ChatEntry>,
     listState: LazyListState,
     state: ChatUiState,
-    textSize: Int,
-    bubbleRadius: Int,
+    prefs: app.yougram.core.settings.ChatPrefs,
     viewModel: ChatViewModel,
     senders: Map<Long, app.yougram.feature.chat.data.SenderInfo>,
     replies: Map<Long, app.yougram.feature.chat.data.ReplyPreview>,
+    selectedIds: Set<Long>,
+    onToggleSelect: (Long) -> Unit,
     onOpenMedia: (List<MediaItem>, Int) -> Unit,
     onOpenProfile: (Long) -> Unit,
     onOpenComments: (Long, Long) -> Unit,
@@ -1119,10 +1760,13 @@ private fun MessageList(
 ) {
     val motion = MaterialTheme.motionScheme
     val lowTier = rememberDeviceTier() == DeviceTier.Low
+    val listHaptics = rememberHaptics()
+    val stateSnapshot by viewModel.state.collectAsState()
+    val selectionActive = selectedIds.isNotEmpty()
     LazyColumn(
         state = listState,
         reverseLayout = true,
-        modifier = Modifier.fillMaxSize().graphicsLayer { translationY = -bottomShift() },
+        modifier = Modifier.fillMaxSize(),
         // contentPadding физический и при reverseLayout не меняется местами: top — у верхней панели, bottom — у нижней.
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
             start = 8.dp, end = 8.dp,
@@ -1185,9 +1829,18 @@ private fun MessageList(
                         read = (state.readAt[m.id] ?: 0) > 0,
                         deleted = m.id in state.deletedIds,
                         vanishing = m.id in state.vanishingIds,
-                        textSize = textSize,
-                        radius = bubbleRadius,
+                        selected = m.id in selectedIds,
+                        selectionActive = selectionActive,
+                        onToggleSelect = { onToggleSelect(m.id) },
+                        textSize = prefs.textSize,
+                        radius = prefs.bubbleRadius,
+                        bubbleOpacity = prefs.bubbleOpacity,
+                        ownBubbleColor = prefs.ownBubbleColor,
+                        otherBubbleColor = prefs.otherBubbleColor,
                         replyPreview = m.reply?.let { replies[it.messageId] },
+                        translation = stateSnapshot.translations[m.id],
+                        translating = m.id in stateSnapshot.translatingIds,
+                        onHideTranslation = { viewModel.hideTranslation(m.id) },
                         viewModel = viewModel,
                         onOpenMedia = onOpenMedia,
                         onOpenProfile = onOpenProfile,
@@ -1195,7 +1848,10 @@ private fun MessageList(
                         onLongPress = { a -> onLongPress(entry, a) },
                         onReact = { emoji -> onReact(m.id, emoji) },
                         onReplyTap = { m.reply?.messageId?.let(onReplyTap) },
-                        onDoubleTap = { onSwipeReply(m) },
+                        onDoubleTap = {
+                            viewModel.quickReact(m.id)
+                            listHaptics(Haptics.Kind.Click)
+                        },
                         onSwipeReply = { onSwipeReply(m) },
                     )
                 }
@@ -1217,9 +1873,18 @@ private fun MessageRow(
     read: Boolean,
     deleted: Boolean,
     vanishing: Boolean,
+    selected: Boolean,
+    selectionActive: Boolean,
+    onToggleSelect: () -> Unit,
     textSize: Int,
     radius: Int,
+    bubbleOpacity: Int,
+    ownBubbleColor: Long,
+    otherBubbleColor: Long,
     replyPreview: app.yougram.feature.chat.data.ReplyPreview?,
+    translation: String? = null,
+    translating: Boolean = false,
+    onHideTranslation: () -> Unit = {},
     viewModel: ChatViewModel,
     onOpenMedia: (List<MediaItem>, Int) -> Unit,
     onOpenProfile: (Long) -> Unit,
@@ -1233,8 +1898,13 @@ private fun MessageRow(
     val m = entry.message
     val scheme = MaterialTheme.colorScheme
     val mine = m.isOutgoing
-    val container = if (mine) scheme.primaryContainer else scheme.surfaceContainerHigh
-    val content = if (mine) scheme.onPrimaryContainer else scheme.onSurface
+    val customHex = if (mine) ownBubbleColor else otherBubbleColor
+    val alphaFactor = (bubbleOpacity / 100f).coerceIn(0.3f, 1f)
+    val baseContainer = if (customHex != 0L) Color(customHex.toInt()) else if (mine) scheme.primaryContainer else scheme.surfaceContainerHigh
+    val container = baseContainer.copy(alpha = alphaFactor)
+    val content = if (customHex != 0L) {
+        if (baseContainer.luminance() > 0.52f) Color(0xFF1A1C1E) else Color.White
+    } else if (mine) scheme.onPrimaryContainer else scheme.onSurface
     val muted = content.copy(alpha = 0.68f)
 
     val big = radius.dp
@@ -1315,6 +1985,8 @@ private fun MessageRow(
     Row(
         Modifier
             .fillMaxWidth()
+            .let { if (selected) it.background(scheme.primary.copy(alpha = 0.14f), RoundedCornerShape(12.dp)) else it }
+            .let { if (selectionActive) it.combinedClickable(onClick = onToggleSelect) else it }
             .graphicsLayer {
                 if (vanish > 0f) {
                     alpha = 1f - vanish
@@ -1329,22 +2001,30 @@ private fun MessageRow(
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
         verticalAlignment = Alignment.Bottom,
     ) {
+        if (selectionActive && !mine) {
+            Icon(
+                Icons.Filled.CheckCircle,
+                contentDescription = null,
+                tint = if (selected) scheme.primary else scheme.onSurfaceVariant.copy(alpha = 0.35f),
+                modifier = Modifier.padding(end = 6.dp, bottom = 6.dp).size(20.dp),
+            )
+        }
         if (!mine && showAvatar && sender != null) {
             FileAvatar(
                 title = sender.name,
                 fileId = sender.avatarFileId,
                 fileState = { viewModel.fileState(it) },
-                size = 32.dp,
+                size = 28.dp,
                 modifier = Modifier.clip(CircleShape).combinedClickable(onClick = { onOpenProfile(sender.key) }),
             )
             Spacer(Modifier.size(6.dp))
         } else if (!mine && viewModel.state.value.isGroup) {
-            Spacer(Modifier.size(38.dp))
+            Spacer(Modifier.size(34.dp))
         }
 
         Column(
             Modifier
-                .widthIn(max = 320.dp)
+                .widthIn(max = 288.dp)
                 .width(IntrinsicSize.Max)
                 .onGloballyPositioned { coordsRef[0] = it }
                 .drawWithContent {
@@ -1384,7 +2064,10 @@ private fun MessageRow(
                         .offset { IntOffset((swipeOffset * swipeDir).roundToInt(), 0) }
                         .clip(shape)
                         .longPressFirst(m.id, fireLongPress)
-                        .combinedClickable(onClick = {}, onDoubleClick = onDoubleTap)
+                        .combinedClickable(
+                            onClick = { if (selectionActive) onToggleSelect() },
+                            onDoubleClick = { if (!selectionActive) onDoubleTap() },
+                        )
                         .pointerInput(m.id, swipeDir) {
                             detectHorizontalDragGestures(
                                 onDragEnd = {
@@ -1402,12 +2085,13 @@ private fun MessageRow(
                             }
                         },
                 ) {
-                    Column(Modifier.padding(top = 6.dp, bottom = if (m.hasComments) 2.dp else 6.dp, start = 4.dp, end = 4.dp)) {
+                    Column(Modifier.padding(top = 5.dp, bottom = if (m.hasComments) 2.dp else 5.dp, start = 4.dp, end = 4.dp)) {
                         if (showSender && sender != null) {
                             Text(
                                 sender.name,
                                 modifier = Modifier.padding(horizontal = 8.dp).combinedClickable(onClick = { onOpenProfile(sender.key) }),
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
                                 color = scheme.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -1427,6 +2111,8 @@ private fun MessageRow(
                             ReplyQuote(
                                 author = replyPreview?.author.orEmpty(),
                                 text = replyPreview?.text ?: "…",
+                                emojis = replyPreview?.emojis.orEmpty(),
+                                viewModel = viewModel,
                                 onClick = onReplyTap,
                                 tint = if (mine) scheme.primary else scheme.secondary,
                                 background = content.copy(alpha = 0.08f),
@@ -1469,55 +2155,110 @@ private fun MessageRow(
                             )
                         }
 
-                        // Текст + время в одну строку, если помещается
-                        val context = LocalContext.current
+                        // Текст с поддержкой премиум-эмодзи, форматирования, спойлеров, ссылок, упоминаний, хэштегов и /команд ботов.
+                        val openLink = LocalOpenLink.current
+                        val openUsername = LocalOpenUsername.current
+                        var spoilerRevealed by remember(m.id) { mutableStateOf(false) }
                         val annotated = rememberLinkified(
                             text = m.text,
                             linkColor = scheme.primary,
-                            onOpen = { openExternally(context, it) },
+                            onOpen = openLink,
+                            onMention = openUsername,
+                            onCommand = { cmd -> viewModel.send(cmd) },
                             emojis = m.emojis,
                             links = m.links,
+                            styles = m.styles,
+                            spoilerRevealed = spoilerRevealed,
+                            onToggleSpoiler = { spoilerRevealed = !spoilerRevealed },
+                        )
+                        val emojiInline = rememberEmojiInlineContent(
+                            emojis = m.emojis,
+                            viewModel = viewModel,
+                            size = textSize.sp,
+                            animated = viewModel.animateEmoji,
                         )
                         if (m.text.isNotEmpty()) {
                             Column(Modifier.padding(horizontal = 8.dp)) {
-                                ClickableText(
+                                BasicText(
                                     text = annotated,
-                                    style = MaterialTheme.typography.bodyLarge.copy(color = content, fontSize = textSize.sp),
-                                    onClick = { offset ->
-                                        annotated.getStringAnnotations(start = offset, end = offset).firstOrNull()
-                                            ?.let { openExternally(context, it.item) }
-                                    },
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        color = content,
+                                        fontSize = textSize.sp,
+                                        lineHeight = (textSize * 1.32f).sp,
+                                    ),
+                                    inlineContent = emojiInline,
                                 )
                             }
                         }
-
-                        if (m.buttons.isNotEmpty()) {
-                            InlineKeyboard(
-                                message = m,
-                                viewModel = viewModel,
-                                mine = mine,
-                                modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp),
-                            )
+                        if (translating || translation != null) {
+                            Column(
+                                Modifier
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(content.copy(alpha = 0.08f))
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        if (translating) "Переводим…" else "Перевод",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = scheme.primary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (translation != null) {
+                                        Text(
+                                            "Скрыть",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = muted,
+                                            modifier = Modifier.combinedClickable(onClick = onHideTranslation),
+                                        )
+                                    }
+                                }
+                                if (translation != null) {
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        translation,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            color = content,
+                                            fontSize = (textSize - 1).coerceAtLeast(12).sp,
+                                        ),
+                                    )
+                                }
+                            }
                         }
 
-                        // Реакции слева и время справа — в одной строке, без пустоты рядом со временем.
+                        // Реакции слева и время/просмотры/галочки справа.
                         Row(
                             Modifier.fillMaxWidth().padding(end = 8.dp),
                             verticalAlignment = Alignment.Bottom,
                         ) {
                             if (m.reactions.isNotEmpty()) {
                                 Box(Modifier.weight(1f)) {
-                                    ReactionsRow(m, onReact, contentColor = content, chosenColor = scheme.primary)
+                                    ReactionsRow(m, viewModel, onReact, contentColor = content, chosenColor = scheme.primary)
                                 }
                             } else {
                                 Spacer(Modifier.weight(1f))
                             }
                             Row(
-                                Modifier.padding(start = 6.dp, bottom = if (m.reactions.isNotEmpty()) 6.dp else 0.dp, top = 2.dp),
+                                Modifier.padding(start = 6.dp, bottom = if (m.reactions.isNotEmpty()) 4.dp else 0.dp, top = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                if (edited) Text(tr("изм."), style = MaterialTheme.typography.labelSmall, color = muted)
-                                if (edited) Spacer(Modifier.size(4.dp))
+                                if (m.viewCount > 0) {
+                                    Icon(
+                                        Icons.Filled.Visibility,
+                                        contentDescription = null,
+                                        tint = muted,
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                    Spacer(Modifier.size(3.dp))
+                                    Text(formatViews(m.viewCount), style = MaterialTheme.typography.labelSmall, color = muted)
+                                    Spacer(Modifier.size(6.dp))
+                                }
+                                if (edited) {
+                                    Text(tr("изм."), style = MaterialTheme.typography.labelSmall, color = muted)
+                                    Spacer(Modifier.size(4.dp))
+                                }
                                 Text(timeOf(m.date), style = MaterialTheme.typography.labelSmall, color = muted)
                                 if (mine) {
                                     Spacer(Modifier.size(4.dp))
@@ -1532,6 +2273,14 @@ private fun MessageRow(
                         }
                     }
                 }
+            }
+            if (m.buttons.isNotEmpty()) {
+                InlineKeyboard(
+                    message = m,
+                    viewModel = viewModel,
+                    mine = mine,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
             }
             if (m.hasComments) {
                 // Кнопка комментариев — продолжение сообщения: тот же цвет, соединённая группа (малые внутренние углы, крупные внешние).
@@ -1557,6 +2306,8 @@ private fun MessageRow(
                                 "${m.commentCount} " + Localization.pluralForm(m.commentCount, tr("комментарий"), tr("комментария"), tr("комментариев"))
                             } else tr("Оставить комментарий"),
                             style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(start = 8.dp).weight(1f),
                         )
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = muted, modifier = Modifier.size(20.dp))
@@ -1568,28 +2319,53 @@ private fun MessageRow(
 }
 
 @Composable
-private fun ReplyQuote(author: String, text: String, onClick: () -> Unit, tint: Color, background: Color) {
+private fun ReplyQuote(
+    author: String,
+    text: String,
+    emojis: List<CustomEmojiSpan> = emptyList(),
+    viewModel: ChatViewModel,
+    onClick: () -> Unit,
+    tint: Color,
+    background: Color,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val annotated = remember(text, emojis) { annotatedWithCustomEmojis(text, emojis) }
+    val inline = rememberEmojiInlineContent(emojis, viewModel, 13.sp, viewModel.animateEmoji)
     Row(
         Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+            .height(IntrinsicSize.Min)
             .clip(RoundedCornerShape(12.dp))
             .background(background)
             .combinedClickable(onClick = onClick)
             .padding(end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(width = 3.dp, height = 36.dp).background(tint))
+        Box(Modifier.width(3.dp).fillMaxHeight().background(tint))
         Spacer(Modifier.size(8.dp))
         Column(Modifier.padding(vertical = 4.dp)) {
             if (author.isNotEmpty()) {
                 Text(author, style = MaterialTheme.typography.labelMedium, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(text, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            BasicText(
+                text = annotated,
+                style = MaterialTheme.typography.bodySmall.copy(color = scheme.onSurface),
+                inlineContent = inline,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
 
 @Composable
-private fun ReactionsRow(m: MessageItem, onReact: (String) -> Unit, contentColor: Color, chosenColor: Color) {
+private fun ReactionsRow(
+    m: MessageItem,
+    viewModel: ChatViewModel,
+    onReact: (String) -> Unit,
+    contentColor: Color,
+    chosenColor: Color,
+) {
+    val tier = rememberDeviceTier()
     androidx.compose.foundation.layout.FlowRow(
         Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1603,8 +2379,19 @@ private fun ReactionsRow(m: MessageItem, onReact: (String) -> Unit, contentColor
                     .padding(horizontal = 8.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (r.customEmojiId == 0L) BasicText(r.emoji, style = MaterialTheme.typography.labelLarge)
-                else Icon(Icons.Filled.AddReaction, null, modifier = Modifier.size(14.dp))
+                if (r.customEmojiId == 0L) {
+                    BasicText(r.emoji, style = MaterialTheme.typography.labelLarge)
+                } else {
+                    Box(Modifier.size(18.dp)) {
+                        CustomEmojiView(
+                            id = r.customEmojiId,
+                            viewModel = viewModel,
+                            animated = viewModel.animateEmoji && tier != DeviceTier.Low,
+                            allowVideo = tier == DeviceTier.High,
+                            fallbackSize = 14.sp,
+                        )
+                    }
+                }
                 Spacer(Modifier.size(4.dp))
                 Text(
                     r.count.toString(),
@@ -1615,6 +2402,12 @@ private fun ReactionsRow(m: MessageItem, onReact: (String) -> Unit, contentColor
             }
         }
     }
+}
+
+private fun formatViews(count: Int): String = when {
+    count >= 1_000_000 -> "%.1fM".format(count / 1_000_000f).replace(".0M", "M")
+    count >= 1_000 -> "%.1fK".format(count / 1_000f).replace(".0K", "K")
+    else -> count.toString()
 }
 
 @Composable
@@ -1660,8 +2453,9 @@ private fun trailingHashtagPrefix(draft: String): String? {
 @Composable
 private fun Composer(
     mode: ComposerMode,
-    draft: String,
-    onDraft: (String) -> Unit,
+    draft: TextFieldValue,
+    onDraft: (TextFieldValue) -> Unit,
+    enterToSend: Boolean = false,
     hashtags: List<String> = emptyList(),
     onPickHashtag: (String) -> Unit = {},
     onForgetHashtag: (String) -> Unit = {},
@@ -1669,6 +2463,14 @@ private fun Composer(
     paidStars: Long,
     pickerOpen: Boolean,
     attachOpen: Boolean = false,
+    hasReplyKeyboard: Boolean = false,
+    replyKeyboardOpen: Boolean = false,
+    onToggleReplyKeyboard: () -> Unit = {},
+    hasBotCommands: Boolean = false,
+    botCommandsOpen: Boolean = false,
+    onToggleBotCommands: () -> Unit = {},
+    botMenu: app.yougram.feature.chat.data.BotMenu? = null,
+    onOpenBotMenu: (app.yougram.feature.chat.data.BotMenu) -> Unit = {},
     voiceRecording: Boolean = false,
     onVoicePress: () -> Unit = {},
     onVoiceDrag: (Float, Float) -> Unit = { _, _ -> },
@@ -1685,17 +2487,16 @@ private fun Composer(
 ) {
     val haptics = rememberHaptics()
     val scheme = MaterialTheme.colorScheme
-    val hasText = draft.isNotBlank()
+    val hasText = draft.text.isNotBlank()
     var videoMode by remember { mutableStateOf(false) }
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     Surface(
         color = Color.Transparent,
         modifier = Modifier.fillMaxWidth()
-            // Жестовая навигация (tappableElement = 0) не добавляет отступ: расстояние от кнопок до низа панели равно боковому.
             .let {
-                if (imeVisible || pickerOpen || attachOpen) it
-                else it.padding(bottom = WindowInsets.tappableElement.asPaddingValues().calculateBottomPadding())
+                if (imeVisible || pickerOpen || attachOpen || replyKeyboardOpen) it
+                else it.padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
             },
     ) {
         Column {
@@ -1750,10 +2551,73 @@ private fun Composer(
                 }
             }
 
+            AnimatedVisibility(
+                visible = hasText,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val formats = listOf(
+                        "B" to "**",
+                        "I" to "__",
+                        "S" to "~~",
+                        "</>" to "`",
+                        "Спойлер" to "||",
+                        "Цитата" to "> ",
+                    )
+                    formats.forEach { (label, marker) ->
+                        Surface(
+                            onClick = {
+                                if (marker == "> ") {
+                                    val t = draft.text
+                                    val cursor = draft.selection.min.coerceIn(0, t.length)
+                                    val lineStart = t.lastIndexOf('\n', (cursor - 1).coerceAtLeast(0)).let { if (it < 0) 0 else it + 1 }
+                                    val updated = if (t.startsWith("> ", lineStart)) t else t.substring(0, lineStart) + "> " + t.substring(lineStart)
+                                    val shift = if (updated.length > t.length) 2 else 0
+                                    onDraft(TextFieldValue(updated, TextRange((cursor + shift).coerceIn(0, updated.length))))
+                                } else {
+                                    onDraft(wrapSelectionWithMarker(draft, marker))
+                                }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color.Black.copy(alpha = 0.35f),
+                            contentColor = Color.White,
+                        ) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
             Row(
-                Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 26.dp),
+                Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
+                if (botMenu != null) {
+                    FilledIconButton(
+                        onClick = { onOpenBotMenu(botMenu) },
+                        modifier = Modifier.size(ComposerHeight),
+                        shape = CircleShape,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = scheme.primaryContainer,
+                            contentColor = scheme.onPrimaryContainer,
+                        ),
+                    ) {
+                        Icon(Icons.Filled.SmartButton, botMenu.text)
+                    }
+                    Spacer(Modifier.size(6.dp))
+                }
                 FilledIconButton(
                     onClick = onAttach,
                     modifier = Modifier.size(ComposerHeight),
@@ -1766,7 +2630,7 @@ private fun Composer(
                     Icon(Icons.Filled.AttachFile, tr("Прикрепить"))
                 }
 
-                Spacer(Modifier.size(8.dp))
+                Spacer(Modifier.size(6.dp))
 
                 TextField(
                     value = draft,
@@ -1775,8 +2639,10 @@ private fun Composer(
                     placeholder = {
                         Text(if (paidStars > 0) tr("Сообщение · %d ★", paidStars) else "Сообщение")
                     },
-                    shape = RoundedCornerShape(28.dp),
+                    shape = RoundedCornerShape(24.dp),
                     maxLines = 6,
+                    keyboardOptions = if (enterToSend) KeyboardOptions(imeAction = ImeAction.Send) else KeyboardOptions.Default,
+                    keyboardActions = if (enterToSend) KeyboardActions(onSend = { if (hasText) onSend() }) else KeyboardActions.Default,
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = Color.Black.copy(alpha = 0.5f),
                         unfocusedContainerColor = Color.Black.copy(alpha = 0.5f),
@@ -1786,10 +2652,36 @@ private fun Composer(
                         unfocusedPlaceholderColor = Color.White.copy(alpha = 0.6f),
                         focusedLeadingIconColor = Color.White.copy(alpha = 0.7f),
                         unfocusedLeadingIconColor = Color.White.copy(alpha = 0.7f),
+                        focusedTrailingIconColor = Color.White.copy(alpha = 0.75f),
+                        unfocusedTrailingIconColor = Color.White.copy(alpha = 0.75f),
                         focusedIndicatorColor = Color.Transparent,
                         unfocusedIndicatorColor = Color.Transparent,
                         disabledIndicatorColor = Color.Transparent,
                     ),
+                    trailingIcon = if (hasReplyKeyboard || hasBotCommands) ({
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (hasBotCommands) {
+                                IconButton(onClick = onToggleBotCommands, modifier = Modifier.size(36.dp)) {
+                                    Icon(
+                                        Icons.Filled.Terminal,
+                                        tr("Команды"),
+                                        tint = if (botCommandsOpen) scheme.primary else Color.White.copy(alpha = 0.75f),
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                            if (hasReplyKeyboard) {
+                                IconButton(onClick = onToggleReplyKeyboard, modifier = Modifier.size(36.dp)) {
+                                    Icon(
+                                        if (replyKeyboardOpen) Icons.Filled.Keyboard else Icons.Filled.SmartButton,
+                                        tr("Клавиатура бота"),
+                                        tint = if (replyKeyboardOpen) scheme.primary else Color.White.copy(alpha = 0.75f),
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }) else null,
                     leadingIcon = {
                         // Иконка смещена правее без изменения раскладки: текст остаётся на месте.
                         IconButton(onClick = onTogglePicker, modifier = Modifier.offset(x = 3.dp)) {
@@ -1882,27 +2774,33 @@ private fun Composer(
                     Modifier.pointerInput(isRound) {
                         awaitEachGesture {
                             // requireUnconsumed = false: внутренний clickable IconButton успевает поглотить нажатие.
-                            awaitFirstDown(requireUnconsumed = false)
+                            val down = awaitFirstDown(requireUnconsumed = false)
                             val pressStart = System.currentTimeMillis()
                             var recording = false
                             var totalX = 0f
                             var totalY = 0f
                             while (true) {
-                                val event = awaitPointerEvent()
-                                if (event.changes.none { it.pressed }) break
+                                val rem = (280L - (System.currentTimeMillis() - pressStart)).coerceAtLeast(1L)
+                                val event = if (!recording) withTimeoutOrNull(rem) { awaitPointerEvent() } else awaitPointerEvent()
+                                if (event == null) {
+                                    recording = true
+                                    if (isRound) pressR() else pressV()
+                                    haptics(Haptics.Kind.Tick)
+                                    continue
+                                }
+                                val active = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                                if (active == null || !active.pressed) break
                                 if (!recording && System.currentTimeMillis() - pressStart >= 280) {
                                     recording = true
                                     if (isRound) pressR() else pressV()
                                     haptics(Haptics.Kind.Tick)
                                 }
                                 if (recording) {
-                                    event.changes.firstOrNull()?.let {
-                                        val delta = it.positionChange()
-                                        totalX += delta.x
-                                        totalY += delta.y
-                                        // Пороги заданы для смещения от точки нажатия, поэтому передаём накопленное.
-                                        if (isRound) dragR(totalX, totalY) else dragV(totalX, totalY)
-                                    }
+                                    val delta = active.positionChange()
+                                    totalX += delta.x
+                                    totalY += delta.y
+                                    // Пороги заданы для смещения от точки нажатия, поэтому передаём накопленное.
+                                    if (isRound) dragR(totalX, totalY) else dragV(totalX, totalY)
                                 }
                             }
                             if (recording) {
@@ -2166,5 +3064,152 @@ private class MorphShape(private val morph: Morph, private val progress: Float) 
         }
         path.close()
         return androidx.compose.ui.graphics.Outline.Generic(path)
+    }
+}
+
+private fun wrapSelectionWithMarker(value: TextFieldValue, marker: String): TextFieldValue {
+    val t = value.text
+    val start = value.selection.min.coerceIn(0, t.length)
+    val end = value.selection.max.coerceIn(start, t.length)
+    return if (start < end) {
+        val next = t.substring(0, start) + marker + t.substring(start, end) + marker + t.substring(end)
+        TextFieldValue(next, TextRange(start + marker.length, end + marker.length))
+    } else {
+        val next = t.substring(0, start) + marker + marker + t.substring(start)
+        TextFieldValue(next, TextRange(start + marker.length))
+    }
+}
+
+/** Список всех закреплённых сообщений чата с переходом и откреплением. */
+@Composable
+private fun PinnedMessagesSheet(
+    items: List<app.yougram.feature.chat.data.PinnedItem>,
+    viewModel: ChatViewModel,
+    onJump: (Long) -> Unit,
+    onUnpin: (Long) -> Unit,
+    onUnpinAll: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    tr("Закреплённые (%d)", items.size),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                if (items.size > 1) {
+                    TextButton(onClick = onUnpinAll) {
+                        Text(tr("Открепить все"))
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                items(items, key = { it.id }) { pin ->
+                    val annotated = remember(pin.text, pin.emojis) { annotatedWithCustomEmojis(pin.text, pin.emojis) }
+                    val inline = rememberEmojiInlineContent(pin.emojis, viewModel, 14.sp, viewModel.animateEmoji)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .combinedClickable(onClick = { onJump(pin.id) })
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BasicText(
+                            text = annotated,
+                            style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                            inlineContent = inline,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = { onUnpin(pin.id) }, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Filled.Close, contentDescription = tr("Открепить"), modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
+        }
+    }
+}
+
+/** Панель выбора чата для пересылки сообщения (с поиском и опцией «Без автора»). */
+@Composable
+private fun ForwardTargetSheet(
+    count: Int = 1,
+    chats: List<app.yougram.feature.chat.data.ChatItem>,
+    onForward: (chatId: Long, removeSender: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    var hideSender by remember { mutableStateOf(false) }
+    val filtered = remember(chats, query) {
+        val q = query.trim()
+        chats.filter { q.isEmpty() || it.title.contains(q, ignoreCase = true) }
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            Text(
+                if (count > 1) tr("Переслать сообщения (%d)", count) else tr("Переслать сообщение"),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Поиск чата…") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .combinedClickable(onClick = { hideSender = !hideSender })
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Скрыть имя отправителя", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Switch(checked = hideSender, onCheckedChange = { hideSender = it })
+            }
+            Spacer(Modifier.height(6.dp))
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                items(filtered, key = { it.id }) { item ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .combinedClickable(onClick = { onForward(item.id, hideSender) })
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        app.yougram.core.ui.component.Avatar(
+                            title = item.title,
+                            path = item.avatarPath,
+                            size = 40.dp,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            item.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
     }
 }

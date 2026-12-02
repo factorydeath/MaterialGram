@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -92,14 +93,19 @@ fun CustomIconSection() {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // Лаунчер показывает центральные 72 из 108dp холста — предпросмотр увеличен так же.
-                Image(
-                    preview,
-                    contentDescription = null,
-                    modifier = Modifier
+                Box(
+                    Modifier
                         .size(96.dp)
-                        .clip(RoundedCornerShape(28.dp))
-                        .graphicsLayer { scaleX = 1.5f; scaleY = 1.5f },
-                )
+                        .clip(RoundedCornerShape(28.dp)),
+                ) {
+                    Image(
+                        preview,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { scaleX = 1.5f; scaleY = 1.5f },
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     FilledTonalButton(onClick = {
                         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))

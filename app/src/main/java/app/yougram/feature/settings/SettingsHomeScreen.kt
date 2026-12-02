@@ -491,7 +491,7 @@ private fun ProfileHeader(
                     ) {
                         androidx.compose.material3.Button(
                             onClick = onOpenAccountManager,
-                            modifier = Modifier.weight(1f, fill = false).height(44.dp),
+                            modifier = Modifier.weight(1f, fill = false).heightIn(min = 44.dp),
                             shapes = androidx.compose.material3.ButtonDefaults.shapes(
                                 shape = RoundedCornerShape(
                                     topStart = groupOuter, bottomStart = groupOuter,
