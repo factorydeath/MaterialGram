@@ -43,10 +43,18 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import app.yougram.core.ui.component.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import app.yougram.core.i18n.Text
 import app.yougram.core.ui.component.TextButton
+import app.yougram.core.ui.component.openExternally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -91,6 +99,7 @@ fun AuthScreen(
     val activeProxyId by viewModel.activeProxyId.collectAsState()
     val activeProxy = proxies.firstOrNull { it.id == activeProxyId }
     var showProxy by remember { mutableStateOf(false) }
+    var showApiKeys by remember { mutableStateOf(false) }
     var showFeatures by remember { mutableStateOf(false) }
     val backdrop = rememberBackdropState()
     val glassSettings = LocalGlass.current
@@ -171,12 +180,12 @@ fun AuthScreen(
                                     contentAlignment = Alignment.Center,
                                 ) { LoadingIndicator(contained = true) }
 
-                                AuthStep.MissingCredentials -> AuthNotice(
-                                    icon = Icons.Filled.Warning,
-                                    title = "Не заданы ключи API",
-                                    text = tr("1. Получите TG_API_ID и TG_API_HASH на my.telegram.org (API development tools).\n") +
-                                            tr("2. Впишите их в local.properties в корне проекта.\n") +
-                                            tr("3. Пересоберите и запустите приложение."),
+                                AuthStep.MissingCredentials -> ApiCredentialsSetupCard(
+                                    initialId = viewModel.savedApiCredentials().first.takeIf { it > 0 }?.toString().orEmpty(),
+                                    initialHash = viewModel.savedApiCredentials().second,
+                                    busy = ui.busy,
+                                    onSave = { id, hash -> viewModel.saveApiCredentials(id, hash) },
+                                    onProxy = { showProxy = true },
                                 )
 
                                 AuthStep.EnterPhone -> {
@@ -197,7 +206,7 @@ fun AuthScreen(
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                                 FilledTonalButton(
                                                     onClick = { showProxy = true },
-                                                    modifier = Modifier.weight(1f).height(52.dp),
+                                                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                                                     shape = RoundedCornerShape(inner, inner, inner, outer),
                                                 ) {
                                                     androidx.compose.material3.Icon(
@@ -206,12 +215,16 @@ fun AuthScreen(
                                                         modifier = Modifier.size(18.dp),
                                                     )
                                                     Spacer(Modifier.width(8.dp))
-                                                    Text(if (activeProxy == null) "Прокси" else "Прокси •")
+                                                    Text(
+                                                        if (activeProxy == null) "Прокси" else "Прокси •",
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
                                                 }
                                                 FilledTonalButton(
                                                     onClick = viewModel::startQr,
                                                     enabled = !ui.busy,
-                                                    modifier = Modifier.weight(1f).height(52.dp),
+                                                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                                                     shape = RoundedCornerShape(inner, inner, outer, inner),
                                                 ) {
                                                     androidx.compose.material3.Icon(
@@ -220,7 +233,11 @@ fun AuthScreen(
                                                         modifier = Modifier.size(18.dp),
                                                     )
                                                     Spacer(Modifier.width(8.dp))
-                                                    Text("QR-код")
+                                                    Text(
+                                                        "QR-код",
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
                                                 }
                                             }
                                         }),
@@ -374,12 +391,20 @@ fun AuthScreen(
                     Spacer(Modifier.width(8.dp))
                     Text("Что умеет Yougram")
                 }
-                if (!(step == AuthStep.EnterPhone && !editPhone)) {
-                    Spacer(Modifier.height(4.dp))
-                    TextButton(onClick = { showProxy = true }) {
-                        Text(
-                            if (activeProxy == null) "Прокси" else tr("Прокси: {0}", activeProxy.title),
-                        )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!(step == AuthStep.EnterPhone && !editPhone)) {
+                        TextButton(onClick = { showProxy = true }) {
+                            Text(
+                                if (activeProxy == null) "Прокси" else tr("Прокси: {0}", activeProxy.title),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (step !is AuthStep.MissingCredentials) {
+                        TextButton(onClick = { showApiKeys = true }) {
+                            Text("Ключи API", maxLines = 1)
+                        }
                     }
                 }
             }
@@ -430,6 +455,117 @@ fun AuthScreen(
                 onDelete = viewModel::deleteProxy,
                 onDismiss = { showProxy = false },
             )
+        }
+
+        if (showApiKeys) {
+            val (curId, curHash) = remember { viewModel.savedApiCredentials() }
+            var idText by remember { mutableStateOf(curId.takeIf { it > 0 }?.toString().orEmpty()) }
+            var hashText by remember { mutableStateOf(curHash) }
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showApiKeys = false },
+                title = { Text("Ключи API Telegram") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "Укажите свои TG_API_ID и TG_API_HASH с my.telegram.org (API development tools).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedTextField(
+                            value = idText,
+                            onValueChange = { idText = it.filter(Char::isDigit).take(12) },
+                            label = { Text("TG_API_ID") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = hashText,
+                            onValueChange = { hashText = it.trim().take(64) },
+                            label = { Text("TG_API_HASH") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = idText.isNotBlank() && hashText.length >= 16,
+                        onClick = {
+                            showApiKeys = false
+                            viewModel.saveApiCredentials(idText, hashText)
+                        },
+                    ) { Text("Сохранить") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showApiKeys = false }) { Text("Отмена") }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ApiCredentialsSetupCard(
+    initialId: String,
+    initialHash: String,
+    busy: Boolean,
+    onSave: (String, String) -> Unit,
+    onProxy: () -> Unit,
+) {
+    val context = LocalContext.current
+    var apiId by remember(initialId) { mutableStateOf(initialId) }
+    var apiHash by remember(initialHash) { mutableStateOf(initialHash) }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(
+            Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.Icon(Icons.Filled.VpnKey, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text("Ключи API Telegram", style = MaterialTheme.typography.titleMedium)
+            }
+            Text(
+                "Для подключения к серверам Telegram введите свои API ID и API Hash из раздела API development tools на my.telegram.org.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = apiId,
+                onValueChange = { apiId = it.filter(Char::isDigit).take(12) },
+                label = { Text("API ID (число)") },
+                singleLine = true,
+                enabled = !busy,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = apiHash,
+                onValueChange = { apiHash = it.trim().take(64) },
+                label = { Text("API Hash") },
+                singleLine = true,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(
+                onClick = { onSave(apiId, apiHash) },
+                enabled = !busy && apiId.isNotBlank() && apiHash.length >= 16,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Text("Сохранить и подключиться", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { openExternally(context, "https://my.telegram.org") }) {
+                    Text("my.telegram.org", maxLines = 1)
+                }
+                TextButton(onClick = onProxy) {
+                    Text("Прокси", maxLines = 1)
+                }
+            }
         }
     }
 }

@@ -72,6 +72,7 @@ import dev.g000sha256.tdl.dto.InputMessagePhoto
 import dev.g000sha256.tdl.dto.InputMessageReplyToMessage
 import dev.g000sha256.tdl.dto.InputMessageSticker
 import dev.g000sha256.tdl.dto.InputMessageText
+import dev.g000sha256.tdl.dto.InputTextQuote
 import dev.g000sha256.tdl.dto.InputMessageVideoNote
 import dev.g000sha256.tdl.dto.InputMessageVoiceNote
 import dev.g000sha256.tdl.dto.InputPhoto
@@ -398,7 +399,7 @@ data class FileState(
 )
 
 /** Ссылка на сообщение, на которое отвечают. */
-data class ReplyRef(val chatId: Long, val messageId: Long)
+data class ReplyRef(val chatId: Long, val messageId: Long, val quote: String? = null)
 
 /**
  * Откуда переслано сообщение. [key] — id пользователя (>0) или чата/канала (<0), как у [SenderInfo.key];
@@ -2140,18 +2141,40 @@ class ChatRepository(
         styles: List<StyleSpan> = emptyList(),
         /** Отложенная отправка; null — отправить сразу. */
         schedule: SendSchedule? = null,
+        /** Цитата фрагмента исходного сообщения. */
+        replyQuote: String? = null,
+        /** Отправка без звука (без уведомления собеседнику). */
+        silent: Boolean = false,
     ) {
         // Плагинные отправки идут мимо хука, иначе плагин зациклится на собственных сообщениях.
         val text = if (fromPlugin) rawText else plugins?.beforeSend(chatId, rawText, replyToId) ?: return
         val formatted = if (text == rawText) {
             buildFormattedText(text, mentions, customEmojis, styles)
         } else FormattedText(text = text, entities = emptyArray())
+        val quoteObj = replyQuote?.trim()?.takeIf { it.isNotEmpty() }?.let { q ->
+            InputTextQuote(text = FormattedText(text = q, entities = emptyArray()), position = 0)
+        }
+        val sendOptions = schedule?.toSendOptions() ?: if (silent) {
+            MessageSendOptions(
+                suggestedPostInfo = null,
+                disableNotification = true,
+                fromBackground = false,
+                protectContent = false,
+                allowPaidBroadcast = false,
+                paidMessageStarCount = 0L,
+                updateOrderOfInstalledStickerSets = false,
+                schedulingState = null,
+                effectId = 0L,
+                sendingId = 0,
+                onlyPreview = false,
+            )
+        } else null
         client.sendMessage(
             chatId = chatId,
             topicId = topicParam(chatId),
-            replyTo = replyToId?.let { InputMessageReplyToMessage(messageId = it, quote = null, checklistTaskId = 0, pollOptionId = "") }
+            replyTo = replyToId?.let { InputMessageReplyToMessage(messageId = it, quote = quoteObj, checklistTaskId = 0, pollOptionId = "") }
                 ?: threadReply(chatId),
-            options = schedule?.toSendOptions(),
+            options = sendOptions,
             replyMarkup = null,
             inputMessageContent = InputMessageText(
                 text = formatted,
@@ -3874,7 +3897,7 @@ class ChatRepository(
             topicId = (topicId as? MessageTopicForum)?.forumTopicId ?: 0,
             reply = (replyTo as? MessageReplyToMessage)
                 ?.takeIf { it.messageId != 0L }
-                ?.let { ReplyRef(it.chatId, it.messageId) },
+                ?.let { ReplyRef(it.chatId, it.messageId, it.quote?.text?.text?.takeIf { q -> q.isNotBlank() }) },
             reactions = interactionInfo.toReactions(),
             commentCount = if (isChannelPost) interactionInfo?.replyInfo?.replyCount ?: 0 else 0,
             hasComments = isChannelPost && interactionInfo?.replyInfo != null,
@@ -4575,6 +4598,31 @@ class ChatRepository(
             EmojiStatus(type = EmojiStatusTypeCustomEmoji(customEmojiId = it), expirationDate = 0)
         }
         client.setEmojiStatus(emojiStatus = status).getOrThrow()
+    }
+
+    /** Пересылает сообщения в «Избранное» (личный чат с самим собой). */
+    suspend fun forwardToSaved(fromChatId: Long, messageIds: List<Long>) {
+        val me = client.getMe().getOrThrow().id
+        val savedChatId = openPrivateChat(me)
+        forwardMessages(toChatId = savedChatId, fromChatId = fromChatId, messageIds = messageIds)
+    }
+
+    /** Отправляет жалобу на сообщение в Telegram. */
+    suspend fun reportMessage(chatId: Long, messageId: Long) {
+        client.reportChat(
+            chatId = chatId,
+            optionId = byteArrayOf(),
+            messageIds = longArrayOf(realId(messageId)),
+            text = "Spam or inappropriate content",
+        ).getOrThrow()
+    }
+
+    /** Блокирует или разблокирует пользователя. */
+    suspend fun setUserBlocked(userId: Long, blocked: Boolean) {
+        client.setMessageSenderBlockList(
+            senderId = MessageSenderUser(userId = userId),
+            blockList = if (blocked) BlockListMain() else null,
+        ).getOrThrow()
     }
 
     private fun MessageContent.toMedia(): MediaItem? = when (this) {

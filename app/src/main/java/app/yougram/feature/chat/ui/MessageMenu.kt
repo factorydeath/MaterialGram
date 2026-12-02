@@ -61,6 +61,7 @@ import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Visibility
@@ -103,11 +104,12 @@ import java.time.format.DateTimeFormatter
 val DefaultReactions = listOf("❤️", "👍", "👎", "🔥", "🥰", "👏", "😁")
 private val DateFmt = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 private val TimeFmt = DateTimeFormatter.ofPattern("HH:mm")
+private val TimeSecFmt = DateTimeFormatter.ofPattern("HH:mm:ss")
 
 private val GroupOuter = 24.dp
 private val GroupInner = 6.dp
 
-private fun stamp(date: Int): String {
+private fun stamp(date: Int, showSeconds: Boolean = false): String {
     val at = Instant.ofEpochSecond(date.toLong()).atZone(ZoneId.systemDefault())
     val today = LocalDate.now(at.zone)
     val day = when (at.toLocalDate()) {
@@ -115,7 +117,7 @@ private fun stamp(date: Int): String {
         today.minusDays(1) -> "вчера"
         else -> at.format(DateFmt)
     }
-    return "$day, ${at.format(TimeFmt)}"
+    return "$day, ${at.format(if (showSeconds) TimeSecFmt else TimeFmt)}"
 }
 
 private class MenuAction(
@@ -142,9 +144,13 @@ fun MessageMenu(
     onDismiss: () -> Unit,
     onReact: (String) -> Unit,
     onReply: () -> Unit,
+    /** Ответить с выделенной цитатой; null — пункта нет. */
+    onReplyWithQuote: (() -> Unit)? = null,
     onSave: () -> Unit,
     /** Сохранить через системный проводник; null — пункта нет. */
     onExport: (() -> Unit)? = null,
+    /** Сохранить сообщение в Избранное; null — пункта нет. */
+    onSaveToSaved: (() -> Unit)? = null,
     onForward: () -> Unit,
     isPinned: Boolean = false,
     onPin: () -> Unit,
@@ -168,6 +174,8 @@ fun MessageMenu(
     onSelect: (() -> Unit)? = null,
     /** Чат сообщения: передаётся пунктам плагинов в событии action. */
     chatId: Long = 0L,
+    /** Показывать секунды во времени сообщения. */
+    showTimeSeconds: Boolean = false,
     /** Снимок и позиция сообщения: если задан, сообщение остаётся чётким, а всё остальное размывается. */
     anchor: MessageAnchor? = null,
     /** ViewModel чата для показа премиум-эмодзи в реакциях; null — только обычные эмодзи. */
@@ -193,11 +201,15 @@ fun MessageMenu(
     val hidden = app.yougram.plugin.rememberPluginHiddenSet()
     val actions = buildList {
         if (app.yougram.plugin.PluginUi.MENU_REPLY !in hidden) add(MenuAction(Icons.AutoMirrored.Filled.Reply, tr("Ответить")) { onReply() })
+        if (onReplyWithQuote != null && app.yougram.plugin.PluginUi.MENU_REPLY !in hidden) {
+            add(MenuAction(Icons.Filled.FormatQuote, tr("Ответить с цитатой")) { onReplyWithQuote() })
+        }
         if (onCopy != null) add(MenuAction(Icons.Filled.ContentCopy, tr("Копировать")) { onCopy() })
         if (onTranslate != null) add(MenuAction(Icons.Filled.Translate, tr(if (translated) "Скрыть перевод" else "Перевести")) { onTranslate() })
         if (onCopyLink != null) add(MenuAction(Icons.Filled.Link, tr("Копировать ссылку")) { onCopyLink() })
         if (canSave && app.yougram.plugin.PluginUi.MENU_SAVE !in hidden) add(MenuAction(Icons.Filled.Download, tr("Сохранить в галерею")) { onSave() })
         if (canSave && onExport != null && app.yougram.plugin.PluginUi.MENU_EXPORT !in hidden) add(MenuAction(Icons.Filled.FolderOpen, tr("Сохранить в файлы")) { onExport() })
+        if (onSaveToSaved != null) add(MenuAction(Icons.Filled.Bookmark, tr("В Избранное")) { onSaveToSaved() })
         if (onNote != null) add(MenuAction(Icons.Filled.Bookmark, tr(if (hasNote) "Заметка (есть)" else "Добавить заметку")) { onNote() })
         if (onSelect != null) add(MenuAction(Icons.Filled.CheckCircle, tr("Выбрать")) { onSelect() })
         if (app.yougram.plugin.PluginUi.MENU_FORWARD !in hidden) add(MenuAction(Icons.AutoMirrored.Filled.Send, tr("Переслать")) { onForward() })
@@ -314,7 +326,7 @@ fun MessageMenu(
                                 translationY = fromShift * (1f - prog.value)
                             },
                     )
-                    TimePill(message, isRead, readInfo, viewModel, popIn)
+                    TimePill(message, isRead, readInfo, viewModel, showTimeSeconds, popIn)
                 }
             } else {
                 Column(
@@ -339,7 +351,7 @@ fun MessageMenu(
                         customSets = customSets,
                         modifier = popIn,
                     )
-                    TimePill(message, isRead, readInfo, viewModel, popIn)
+                    TimePill(message, isRead, readInfo, viewModel, showTimeSeconds, popIn)
                     ActionsList(actions, onDismiss, popIn)
                 }
             }
@@ -488,6 +500,7 @@ private fun TimePill(
     isRead: Boolean,
     readInfo: app.yougram.feature.chat.data.MessageReadInfo?,
     viewModel: ChatViewModel?,
+    showTimeSeconds: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     var viewersExpanded by remember { mutableStateOf(false) }
@@ -515,7 +528,7 @@ private fun TimePill(
                     else -> ""
                 }
                 Text(
-                    stamp(message.date) + suffix,
+                    stamp(message.date, showTimeSeconds) + suffix,
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -547,7 +560,7 @@ private fun TimePill(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                stamp(v.viewedAt).substringAfter(", "),
+                                stamp(v.viewedAt, showTimeSeconds).substringAfter(", "),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -610,7 +623,7 @@ private fun MenuItem(action: MenuAction, shape: RoundedCornerShape, onClick: () 
         ) {
             Icon(action.icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(16.dp))
-            Text(action.label, style = MaterialTheme.typography.bodyLarge)
+            Text(action.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         }
     }
 }

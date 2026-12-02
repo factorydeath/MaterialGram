@@ -552,6 +552,7 @@ fun YougramNavHost(container: AppContainer) {
                         onCall = { userId, video -> container.callManager.startCall(userId, video) },
                         onOpenAdmin = { id -> navController.navigate("groupadmin/$id") },
                         onOpenChatId = { id -> navController.navigate("chat/$id") },
+                        settings = container.settings,
                     )
                 }
                 composable(
@@ -655,6 +656,7 @@ private fun DetailPane(
                         onCall = { userId, video -> container.callManager.startCall(userId, video) },
                         onOpenAdmin = { id -> navController.navigate("groupadmin/$id") },
                         onOpenChatId = { id -> setStack(stack + DetailRoute.Chat(id)) },
+                        settings = container.settings,
                     )
                 }
             }

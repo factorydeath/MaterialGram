@@ -429,6 +429,43 @@ fun ChatSettingsScreen(
                 )
             }
             item {
+                SwitchRow(
+                    "Секунды во времени сообщений",
+                    prefs.showTimeSeconds,
+                    { v -> update { it.copy(showTimeSeconds = v) } },
+                    subtitle = "Отображать время сообщений в формате ЧЧ:ММ:СС",
+                )
+            }
+            item {
+                SwitchRow(
+                    "Показывать ID в профиле",
+                    prefs.showProfileIds,
+                    { v -> update { it.copy(showProfileIds = v) } },
+                )
+            }
+            item {
+                SwitchRow(
+                    "Подтверждать звонки",
+                    prefs.confirmCalls,
+                    { v -> update { it.copy(confirmCalls = v) } },
+                    subtitle = "Спрашивать подтверждение перед началом аудио- или видеозвонка",
+                )
+            }
+            item {
+                SwitchRow(
+                    "Реакция двойным нажатием",
+                    prefs.doubleTapReact,
+                    { v -> update { it.copy(doubleTapReact = v) } },
+                )
+            }
+            item {
+                SwitchRow(
+                    "Скрывать клавиатуру при прокрутке",
+                    prefs.hideKeyboardOnScroll,
+                    { v -> update { it.copy(hideKeyboardOnScroll = v) } },
+                )
+            }
+            item {
                 SettingRow(
                     "Мера расстояния",
                     value = prefs.distanceUnit.label,
@@ -436,7 +473,7 @@ fun ChatSettingsScreen(
                 )
             }
         }
-        SettingsFootnote("Применяются: размер текста, углы, прозрачность и размытие сообщений, обои, отправка по Enter и строки в списке чатов. Остальное пока только сохраняется.")
+        SettingsFootnote("Применяются: оформление пузырей, секунды времени, подтверждение звонков, двойной тап, скрытие клавиатуры, свайпы и настройки списка чатов.")
         }
     }
 

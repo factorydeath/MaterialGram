@@ -23,6 +23,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -103,11 +104,13 @@ import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEmotions
+import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Schedule
@@ -246,7 +249,7 @@ private val ComposerHeight = 48.dp
 
 private sealed interface ComposerMode {
     data object Idle : ComposerMode
-    data class Reply(val message: MessageItem) : ComposerMode
+    data class Reply(val message: MessageItem, val quote: String? = null) : ComposerMode
     data class Edit(val message: MessageItem) : ComposerMode
 }
 
@@ -360,8 +363,19 @@ fun ChatScreen(
     }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(listState, prefs.hideKeyboardOnScroll) {
+        if (!prefs.hideKeyboardOnScroll) return@LaunchedEffect
+        listState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) {
+                focusManager.clearFocus()
+                keyboard?.hide()
+            }
+        }
+    }
     var pollOpen by remember { mutableStateOf(false) }
     var scheduleOpen by remember { mutableStateOf(false) }
+    var confirmCallVideo by remember { mutableStateOf<Boolean?>(null) }
+    var quoteTarget by remember { mutableStateOf<MessageItem?>(null) }
     var scheduledSheetOpen by remember { mutableStateOf(false) }
     val scheduled by viewModel.scheduled.collectAsState()
     var locationOpen by remember { mutableStateOf(false) }
@@ -749,7 +763,10 @@ fun ChatScreen(
                     onBack = onBack,
                     onTitleClick = if (threadMode) ({}) else onOpenChatProfile,
                     canCall = isDirect,
-                    onCall = { video -> onCall(viewModel.chatId, video) },
+                    onCall = { video ->
+                        if (prefs.confirmCalls) confirmCallVideo = video
+                        else onCall(viewModel.chatId, video)
+                    },
                     overflowOpen = overflowOpen,
                     onOverflow = { overflowOpen = it },
                     onSearch = { searchOpen = true },
@@ -953,7 +970,12 @@ fun ChatScreen(
                             if (text.isEmpty()) return@Composer
                             when (val m = mode) {
                                 is ComposerMode.Edit -> viewModel.edit(m.message.id, text)
-                                is ComposerMode.Reply -> viewModel.send(raw, replyToId = m.message.id, customEmojis = pendingEmojis)
+                                is ComposerMode.Reply -> viewModel.send(
+                                    raw,
+                                    replyToId = m.message.id,
+                                    customEmojis = pendingEmojis,
+                                    replyQuote = m.quote,
+                                )
                                 ComposerMode.Idle -> viewModel.send(raw, customEmojis = pendingEmojis)
                             }
                             haptics(Haptics.Kind.Confirm)
@@ -962,6 +984,28 @@ fun ChatScreen(
                             botCommandsOpen = false
                             mode = ComposerMode.Idle
                         },
+                        onSendSilent = {
+                            val raw = draftValue.text
+                            val text = raw.trim()
+                            if (text.isEmpty()) return@Composer
+                            when (val m = mode) {
+                                is ComposerMode.Edit -> viewModel.edit(m.message.id, text)
+                                is ComposerMode.Reply -> viewModel.send(
+                                    raw,
+                                    replyToId = m.message.id,
+                                    customEmojis = pendingEmojis,
+                                    replyQuote = m.quote,
+                                    silent = true,
+                                )
+                                ComposerMode.Idle -> viewModel.send(raw, customEmojis = pendingEmojis, silent = true)
+                            }
+                            haptics(Haptics.Kind.Confirm)
+                            setDraftText("")
+                            pendingEmojis = emptyList()
+                            botCommandsOpen = false
+                            mode = ComposerMode.Idle
+                        },
+                        canSchedule = !state.isSecret,
                         onSendOptions = { if (!state.isSecret) scheduleOpen = true },
                     )
 
@@ -1159,7 +1203,7 @@ fun ChatScreen(
                 val text = draftValue.text.trim()
                 if (text.isNotEmpty()) {
                     when (val m = mode) {
-                        is ComposerMode.Reply -> viewModel.sendScheduled(text, schedule, replyToId = m.message.id)
+                        is ComposerMode.Reply -> viewModel.sendScheduled(text, schedule, replyToId = m.message.id, replyQuote = m.quote)
                         else -> viewModel.sendScheduled(text, schedule)
                     }
                     setDraftText("")
@@ -1229,6 +1273,7 @@ fun ChatScreen(
             onDismiss = { menuFor = null },
             onReact = { viewModel.react(m.id, it) },
             onReply = { mode = ComposerMode.Reply(m); menuFor = null },
+            onReplyWithQuote = if (m.text.isNotBlank()) ({ quoteTarget = m; menuFor = null }) else null,
             onSave = {
                 val media = m.media
                 menuFor = null
@@ -1256,6 +1301,7 @@ fun ChatScreen(
                 }
             },
             onForward = { forwardForIds = listOf(m.id); menuFor = null },
+            onSaveToSaved = { viewModel.forwardToSaved(listOf(m.id)); menuFor = null },
             isPinned = pinned,
             onPin = { if (pinned) viewModel.unpin(m.id) else viewModel.pin(m.id); menuFor = null },
             onEdit = { mode = ComposerMode.Edit(m); setDraftText(m.text); pendingEmojis = m.emojis; menuFor = null },
@@ -1280,7 +1326,9 @@ fun ChatScreen(
             },
             onNote = { noteFor = m; menuFor = null },
             hasNote = app.yougram.feature.extras.MessageNotesStore.get(context).get(viewModel.chatId, m.id) != null,
+            onReport = if (!m.isOutgoing && !m.isService) ({ viewModel.reportMessage(m.id); menuFor = null }) else null,
             chatId = viewModel.chatId,
+            showTimeSeconds = prefs.showTimeSeconds,
             anchor = menuAnchor,
             viewModel = viewModel,
             allowCustomEmoji = menuReactions.allowCustomEmoji,
@@ -1440,6 +1488,63 @@ fun ChatScreen(
             onSave = { notes.set(viewModel.chatId, m.id, it, m.summary.ifBlank { m.text }); noteFor = null },
             onDelete = if (existing != null) ({ notes.remove(viewModel.chatId, m.id); noteFor = null }) else null,
             onDismiss = { noteFor = null },
+        )
+    }
+
+    confirmCallVideo?.let { video ->
+        AlertDialog(
+            onDismissRequest = { confirmCallVideo = null },
+            icon = { Icon(if (video) Icons.Filled.Videocam else Icons.Filled.Call, contentDescription = null) },
+            title = { Text(if (video) "Начать видеозвонок?" else "Позвонить?") },
+            text = { Text(tr("Вы собираетесь позвонить собеседнику «%s».", state.title)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmCallVideo = null
+                    onCall(viewModel.chatId, video)
+                }) { Text(if (video) "Видеозвонок" else "Позвонить") }
+            },
+            dismissButton = { TextButton(onClick = { confirmCallVideo = null }) { Text("Отмена") } },
+        )
+    }
+
+    quoteTarget?.let { targetMsg ->
+        var quoteValue by remember(targetMsg.id) {
+            mutableStateOf(TextFieldValue(targetMsg.text, TextRange(0, targetMsg.text.length)))
+        }
+        AlertDialog(
+            onDismissRequest = { quoteTarget = null },
+            icon = { Icon(Icons.Filled.FormatQuote, contentDescription = null) },
+            title = { Text("Ответить с цитатой") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Выделите нужный фрагмент или оставьте текст целиком:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = quoteValue,
+                        onValueChange = { quoteValue = it },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp, max = 180.dp),
+                        maxLines = 6,
+                    )
+                }
+            },
+            confirmButton = {
+                val chosen = remember(quoteValue) {
+                    val s = quoteValue.selection
+                    if (s.length > 0) quoteValue.text.substring(s.min, s.max).trim()
+                    else quoteValue.text.trim()
+                }
+                TextButton(
+                    enabled = chosen.isNotEmpty(),
+                    onClick = {
+                        mode = ComposerMode.Reply(targetMsg, chosen)
+                        quoteTarget = null
+                    },
+                ) { Text("Цитировать") }
+            },
+            dismissButton = { TextButton(onClick = { quoteTarget = null }) { Text("Отмена") } },
         )
     }
 }
@@ -1702,7 +1807,8 @@ private fun PinnedBar(
     onOpenList: () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
-    val annotated = remember(text, emojis) { annotatedWithCustomEmojis(text, emojis) }
+    val cleanText = remember(text) { text.replace('\r', ' ').replace('\n', ' ') }
+    val annotated = remember(cleanText, emojis) { annotatedWithCustomEmojis(cleanText, emojis) }
     val inline = rememberEmojiInlineContent(emojis, viewModel, 13.sp, viewModel.animateEmoji)
     Surface(color = Color.Transparent, modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick)) {
         Row(
@@ -1837,6 +1943,7 @@ private fun MessageList(
                         bubbleOpacity = prefs.bubbleOpacity,
                         ownBubbleColor = prefs.ownBubbleColor,
                         otherBubbleColor = prefs.otherBubbleColor,
+                        showTimeSeconds = prefs.showTimeSeconds,
                         replyPreview = m.reply?.let { replies[it.messageId] },
                         translation = stateSnapshot.translations[m.id],
                         translating = m.id in stateSnapshot.translatingIds,
@@ -1848,10 +1955,10 @@ private fun MessageList(
                         onLongPress = { a -> onLongPress(entry, a) },
                         onReact = { emoji -> onReact(m.id, emoji) },
                         onReplyTap = { m.reply?.messageId?.let(onReplyTap) },
-                        onDoubleTap = {
+                        onDoubleTap = if (prefs.doubleTapReact) ({
                             viewModel.quickReact(m.id)
                             listHaptics(Haptics.Kind.Click)
-                        },
+                        }) else null,
                         onSwipeReply = { onSwipeReply(m) },
                     )
                 }
@@ -1881,6 +1988,7 @@ private fun MessageRow(
     bubbleOpacity: Int,
     ownBubbleColor: Long,
     otherBubbleColor: Long,
+    showTimeSeconds: Boolean = false,
     replyPreview: app.yougram.feature.chat.data.ReplyPreview?,
     translation: String? = null,
     translating: Boolean = false,
@@ -1892,7 +2000,7 @@ private fun MessageRow(
     onLongPress: (MessageAnchor) -> Unit,
     onReact: (String) -> Unit,
     onReplyTap: () -> Unit,
-    onDoubleTap: () -> Unit,
+    onDoubleTap: (() -> Unit)?,
     onSwipeReply: () -> Unit,
 ) {
     val m = entry.message
@@ -2066,7 +2174,7 @@ private fun MessageRow(
                         .longPressFirst(m.id, fireLongPress)
                         .combinedClickable(
                             onClick = { if (selectionActive) onToggleSelect() },
-                            onDoubleClick = { if (!selectionActive) onDoubleTap() },
+                            onDoubleClick = if (!selectionActive && onDoubleTap != null) ({ onDoubleTap() }) else null,
                         )
                         .pointerInput(m.id, swipeDir) {
                             detectHorizontalDragGestures(
@@ -2110,8 +2218,8 @@ private fun MessageRow(
                         if (m.reply != null) {
                             ReplyQuote(
                                 author = replyPreview?.author.orEmpty(),
-                                text = replyPreview?.text ?: "…",
-                                emojis = replyPreview?.emojis.orEmpty(),
+                                text = m.reply.quote ?: replyPreview?.text ?: "…",
+                                emojis = if (m.reply.quote != null) emptyList() else replyPreview?.emojis.orEmpty(),
                                 viewModel = viewModel,
                                 onClick = onReplyTap,
                                 tint = if (mine) scheme.primary else scheme.secondary,
@@ -2259,7 +2367,7 @@ private fun MessageRow(
                                     Text(tr("изм."), style = MaterialTheme.typography.labelSmall, color = muted)
                                     Spacer(Modifier.size(4.dp))
                                 }
-                                Text(timeOf(m.date), style = MaterialTheme.typography.labelSmall, color = muted)
+                                Text(timeOf(m.date, showTimeSeconds), style = MaterialTheme.typography.labelSmall, color = muted)
                                 if (mine) {
                                     Spacer(Modifier.size(4.dp))
                                     Icon(
@@ -2329,7 +2437,8 @@ private fun ReplyQuote(
     background: Color,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val annotated = remember(text, emojis) { annotatedWithCustomEmojis(text, emojis) }
+    val cleanText = remember(text) { text.replace('\r', ' ').replace('\n', ' ') }
+    val annotated = remember(cleanText, emojis) { annotatedWithCustomEmojis(cleanText, emojis) }
     val inline = rememberEmojiInlineContent(emojis, viewModel, 13.sp, viewModel.animateEmoji)
     Row(
         Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
@@ -2483,6 +2592,8 @@ private fun Composer(
     onFieldFocus: () -> Unit,
     onAttach: () -> Unit,
     onSend: () -> Unit,
+    onSendSilent: () -> Unit = {},
+    canSchedule: Boolean = true,
     onSendOptions: () -> Unit = {},
 ) {
     val haptics = rememberHaptics()
@@ -2533,8 +2644,12 @@ private fun Composer(
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
                 val (icon, label, preview) = when (mode) {
-                    is ComposerMode.Reply -> Triple(Icons.AutoMirrored.Filled.Reply, "Ответ", mode.message.summary)
-                    is ComposerMode.Edit -> Triple(Icons.Filled.Edit, "Редактирование", mode.message.text)
+                    is ComposerMode.Reply -> Triple(
+                        Icons.AutoMirrored.Filled.Reply,
+                        if (!mode.quote.isNullOrBlank()) tr("Цитата") else tr("Ответ"),
+                        mode.quote?.takeIf { it.isNotBlank() } ?: mode.message.summary,
+                    )
+                    is ComposerMode.Edit -> Triple(Icons.Filled.Edit, tr("Редактирование"), mode.message.text)
                     ComposerMode.Idle -> Triple(Icons.AutoMirrored.Filled.Reply, "", "")
                 }
                 Row(
@@ -2812,7 +2927,8 @@ private fun Composer(
 
                 // Долгое нажатие на «Отправить» — отложенная отправка. Жест ловится в Initial-проходе и гасится,
                 // чтобы внутренний onClick кнопки не отправил сообщение сразу после отпускания.
-                val optionsPress by rememberUpdatedState(onSendOptions)
+                var sendMenuOpen by remember { mutableStateOf(false) }
+                val optionsPress by rememberUpdatedState { sendMenuOpen = true }
                 val sendOptionsGesture = if (kind == ComposerButtonKind.Send) {
                     Modifier.pointerInput(Unit) {
                         awaitEachGesture {
@@ -2838,48 +2954,73 @@ private fun Composer(
                     }
                 } else Modifier
 
-                FilledIconButton(
-                    onClick = {
-                        when (kind) {
-                            // Голосовое и кружок живут в holdGesture: тап = смена режима, удержание = запись.
-                            ComposerButtonKind.Round, ComposerButtonKind.Voice -> {}
-                            else -> {
-                                if (hasText) onSend() else videoMode = !videoMode
+                Box {
+                    FilledIconButton(
+                        onClick = {
+                            when (kind) {
+                                // Голосовое и кружок живут в holdGesture: тап = смена режима, удержание = запись.
+                                ComposerButtonKind.Round, ComposerButtonKind.Voice -> {}
+                                else -> {
+                                    if (hasText) onSend() else videoMode = !videoMode
+                                }
                             }
-                        }
-                    },
-                    modifier = Modifier.size(ComposerHeight).graphicsLayer { rotationZ = spin.value }.then(holdGesture).then(sendOptionsGesture),
-                    shape = buttonShape,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = container,
-                        contentColor = onContainer,
-                    ),
-                ) {
-                    // Fade-through: старая иконка быстро гаснет, новая появляется чуть позже, без сдвига.
-                    AnimatedContent(
-                        targetState = kind,
-                        transitionSpec = {
-                            (fadeIn(tween(140, delayMillis = 100)) + scaleIn(tween(140, delayMillis = 100), initialScale = 0.78f))
-                                .togetherWith(fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.78f))
-                                .using(SizeTransform(clip = false))
                         },
-                        label = "composerIcon",
-                    ) { k ->
-                        Icon(
-                            when (k) {
-                                ComposerButtonKind.Confirm -> Icons.Filled.Check
-                                ComposerButtonKind.Send -> Icons.AutoMirrored.Filled.Send
-                                ComposerButtonKind.Round -> Icons.Filled.Videocam
-                                ComposerButtonKind.Voice -> Icons.Filled.Mic
+                        modifier = Modifier.size(ComposerHeight).graphicsLayer { rotationZ = spin.value }.then(holdGesture).then(sendOptionsGesture),
+                        shape = buttonShape,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = container,
+                            contentColor = onContainer,
+                        ),
+                    ) {
+                        // Fade-through: старая иконка быстро гаснет, новая появляется чуть позже, без сдвига.
+                        AnimatedContent(
+                            targetState = kind,
+                            transitionSpec = {
+                                (fadeIn(tween(140, delayMillis = 100)) + scaleIn(tween(140, delayMillis = 100), initialScale = 0.78f))
+                                    .togetherWith(fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.78f))
+                                    .using(SizeTransform(clip = false))
                             },
-                            contentDescription = tr(
+                            label = "composerIcon",
+                        ) { k ->
+                            Icon(
                                 when (k) {
-                                    ComposerButtonKind.Confirm, ComposerButtonKind.Send -> "Отправить"
-                                    ComposerButtonKind.Round -> "Видеосообщение"
-                                    ComposerButtonKind.Voice -> "Голосовое сообщение"
+                                    ComposerButtonKind.Confirm -> Icons.Filled.Check
+                                    ComposerButtonKind.Send -> Icons.AutoMirrored.Filled.Send
+                                    ComposerButtonKind.Round -> Icons.Filled.Videocam
+                                    ComposerButtonKind.Voice -> Icons.Filled.Mic
                                 },
-                            ),
+                                contentDescription = tr(
+                                    when (k) {
+                                        ComposerButtonKind.Confirm, ComposerButtonKind.Send -> "Отправить"
+                                        ComposerButtonKind.Round -> "Видеосообщение"
+                                        ComposerButtonKind.Voice -> "Голосовое сообщение"
+                                    },
+                                ),
+                            )
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = sendMenuOpen,
+                        onDismissRequest = { sendMenuOpen = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Отправить без звука") },
+                            leadingIcon = { Icon(Icons.Filled.NotificationsOff, contentDescription = null) },
+                            onClick = {
+                                sendMenuOpen = false
+                                onSendSilent()
+                            },
                         )
+                        if (canSchedule) {
+                            DropdownMenuItem(
+                                text = { Text("Отложить отправку") },
+                                leadingIcon = { Icon(Icons.Filled.Schedule, contentDescription = null) },
+                                onClick = {
+                                    sendMenuOpen = false
+                                    onSendOptions()
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -3015,8 +3156,8 @@ private fun sameDay(a: Int, b: Int): Boolean {
     return ca.get(Calendar.YEAR) == cb.get(Calendar.YEAR) && ca.get(Calendar.DAY_OF_YEAR) == cb.get(Calendar.DAY_OF_YEAR)
 }
 
-private fun timeOf(date: Int): String =
-    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(date * 1000L))
+private fun timeOf(date: Int, showSeconds: Boolean = false): String =
+    SimpleDateFormat(if (showSeconds) "HH:mm:ss" else "HH:mm", Locale.getDefault()).format(Date(date * 1000L))
 
 private fun dayLabel(date: Int): String {
     val now = Calendar.getInstance()

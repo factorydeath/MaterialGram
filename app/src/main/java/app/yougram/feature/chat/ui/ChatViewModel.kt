@@ -783,6 +783,16 @@ class ChatViewModel(
             repository.forwardMessages(toChatId, chatId, messageIds, removeSender = removeSender)
         }
 
+    fun forwardToSaved(messageIds: List<Long>) =
+        action(tr("Сохранено в Избранное")) {
+            repository.forwardToSaved(chatId, messageIds)
+        }
+
+    fun reportMessage(messageId: Long) =
+        action(tr("Жалоба отправлена")) {
+            repository.reportMessage(chatId, messageId)
+        }
+
     suspend fun loadReadInfo(messageId: Long) =
         repository.loadMessageReadInfo(chatId, messageId, isGroup = _state.value.isGroup)
 
@@ -826,11 +836,17 @@ class ChatViewModel(
 
     fun refreshScheduled() = action { _scheduled.value = repository.scheduledMessages(chatId) }
 
-    fun sendScheduled(text: String, schedule: SendSchedule, replyToId: Long? = null, mentions: Map<String, Long> = emptyMap()) {
+    fun sendScheduled(
+        text: String,
+        schedule: SendSchedule,
+        replyToId: Long? = null,
+        mentions: Map<String, Long> = emptyMap(),
+        replyQuote: String? = null,
+    ) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
         action(tr("Сообщение запланировано")) {
-            repository.sendText(chatId, trimmed, replyToId, mentions = mentions, schedule = schedule)
+            repository.sendText(chatId, trimmed, replyToId, mentions = mentions, schedule = schedule, replyQuote = replyQuote)
             _scheduled.value = repository.scheduledMessages(chatId)
         }
     }
@@ -855,6 +871,8 @@ class ChatViewModel(
         replyToId: Long? = null,
         mentions: Map<String, Long> = emptyMap(),
         customEmojis: List<app.yougram.core.ui.component.CustomEmojiSpan> = emptyList(),
+        replyQuote: String? = null,
+        silent: Boolean = false,
     ) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
@@ -865,7 +883,15 @@ class ChatViewModel(
         }
         viewModelScope.launch {
             try {
-                repository.sendText(chatId, trimmed, replyToId, mentions = mentions, customEmojis = shiftedEmojis)
+                repository.sendText(
+                    chatId = chatId,
+                    rawText = trimmed,
+                    replyToId = replyToId,
+                    mentions = mentions,
+                    customEmojis = shiftedEmojis,
+                    replyQuote = replyQuote,
+                    silent = silent,
+                )
                 // Режим призрака: сообщения читаем только когда пользователь сам что-то делает в чате.
                 if (settings.ghost.value.enabled && settings.ghost.value.readOnAction) {
                     val unread = _state.value.messages.filter { !it.isOutgoing }.take(50).map { it.id }

@@ -184,6 +184,16 @@ data class ChatPrefs(
     val otherBubbleColor: Long = 0L,
     /** Масштаб всего интерфейса, %: 100 — как есть. */
     val uiScale: Int = 100,
+    /** Показывать секунды во времени сообщений (HH:mm:ss). */
+    val showTimeSeconds: Boolean = false,
+    /** Показывать числовой ID пользователя/чата в профиле. */
+    val showProfileIds: Boolean = true,
+    /** Спрашивать подтверждение перед звонком. */
+    val confirmCalls: Boolean = true,
+    /** Ставить быструю реакцию двойным нажатием на сообщение. */
+    val doubleTapReact: Boolean = true,
+    /** Скрывать клавиатуру при прокрутке ленты сообщений. */
+    val hideKeyboardOnScroll: Boolean = true,
 )
 
 enum class MapPreview(val label: String) {
@@ -598,6 +608,11 @@ class SettingsRepository(private val context: Context) {
             ownBubbleColor = prefs.getLong("c_bubble_own_color", 0L),
             otherBubbleColor = prefs.getLong("c_bubble_other_color", 0L),
             uiScale = prefs.getInt("c_ui_scale", 100).coerceIn(70, 130),
+            showTimeSeconds = prefs.getBoolean("c_show_time_seconds", false),
+            showProfileIds = prefs.getBoolean("c_show_profile_ids", true),
+            confirmCalls = prefs.getBoolean("c_confirm_calls", true),
+            doubleTapReact = prefs.getBoolean("c_double_tap_react", true),
+            hideKeyboardOnScroll = prefs.getBoolean("c_hide_kb_scroll", true),
         )
     )
     val chatPrefs: StateFlow<ChatPrefs> = _chatPrefs.asStateFlow()
@@ -645,6 +660,11 @@ class SettingsRepository(private val context: Context) {
             .putLong("c_bubble_own_color", c.ownBubbleColor)
             .putLong("c_bubble_other_color", c.otherBubbleColor)
             .putInt("c_ui_scale", c.uiScale)
+            .putBoolean("c_show_time_seconds", c.showTimeSeconds)
+            .putBoolean("c_show_profile_ids", c.showProfileIds)
+            .putBoolean("c_confirm_calls", c.confirmCalls)
+            .putBoolean("c_double_tap_react", c.doubleTapReact)
+            .putBoolean("c_hide_kb_scroll", c.hideKeyboardOnScroll)
             .apply()
     }
 
@@ -1104,6 +1124,16 @@ class SettingsRepository(private val context: Context) {
         prefs.edit()
             .putBoolean("in_app_browser", value)
             .putBoolean("c_in_app_browser", value)
+            .apply()
+    }
+
+    fun getCustomApiCredentials(): Pair<Int, String> =
+        prefs.getInt("custom_tg_api_id", 0) to prefs.getString("custom_tg_api_hash", "").orEmpty()
+
+    fun saveCustomApiCredentials(apiId: Int, apiHash: String) {
+        prefs.edit()
+            .putInt("custom_tg_api_id", apiId)
+            .putString("custom_tg_api_hash", apiHash.trim())
             .apply()
     }
 }

@@ -93,6 +93,19 @@ class AuthViewModel(
     fun deleteProxy(id: String) = settings.deleteProxy(id)
     fun selectProxy(id: String?) = settings.selectProxy(id)
 
+    fun savedApiCredentials(): Pair<Int, String> = settings.getCustomApiCredentials()
+
+    fun saveApiCredentials(apiIdRaw: String, apiHashRaw: String) {
+        val id = apiIdRaw.trim().toIntOrNull()
+        val hash = apiHashRaw.trim()
+        if (id == null || id <= 0 || hash.length < 16) {
+            _ui.update { it.copy(error = tr("Укажите корректные TG_API_ID и TG_API_HASH с my.telegram.org")) }
+            return
+        }
+        settings.saveCustomApiCredentials(id, hash)
+        run { repository.retryTdlibParameters() }
+    }
+
     /** Ошибка исчезает, как только пользователь начинает править поле. */
     fun clearError() {
         _ui.update { if (it.error != null) it.copy(error = null) else it }
