@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import app.yougram.core.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,8 +14,10 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.TextUnit
 import app.yougram.core.ui.DeviceTier
 import app.yougram.core.ui.component.CustomEmojiSpan
@@ -26,6 +29,26 @@ import app.yougram.feature.chat.data.StickerFmt
 import app.yougram.feature.chat.data.StickerItem
 import kotlinx.coroutines.flow.flowOf
 
+/** Собирает [AnnotatedString] с inline-метками премиум-эмодзи без запуска полного парсера ссылок. */
+fun annotatedWithCustomEmojis(text: String, emojis: List<CustomEmojiSpan>): AnnotatedString {
+    if (emojis.isEmpty()) return AnnotatedString(text)
+    val valid = emojis
+        .filter { it.offset >= 0 && it.length > 0 && it.offset + it.length <= text.length }
+        .sortedBy { it.offset }
+    if (valid.isEmpty()) return AnnotatedString(text)
+    return buildAnnotatedString {
+        var cursor = 0
+        for (e in valid) {
+            if (e.offset < cursor) continue
+            append(text.substring(cursor, e.offset))
+            val end = e.offset + e.length
+            appendInlineContent(customEmojiKey(e.id), text.substring(e.offset, end))
+            cursor = end
+        }
+        append(text.substring(cursor))
+    }
+}
+
 /** Словарь inline-содержимого для Text(): по одному placeholder на каждое уникальное эмодзи в сообщении. */
 @Composable
 fun rememberEmojiInlineContent(
@@ -33,14 +56,32 @@ fun rememberEmojiInlineContent(
     viewModel: ChatViewModel,
     size: TextUnit,
     animated: Boolean,
+): Map<String, InlineTextContent> = rememberEmojiInlineContent(
+    emojis = emojis,
+    customEmoji = viewModel::customEmoji,
+    fileState = viewModel::fileState,
+    download = viewModel::download,
+    size = size,
+    animated = animated,
+)
+
+@Composable
+fun rememberEmojiInlineContent(
+    emojis: List<CustomEmojiSpan>,
+    customEmoji: suspend (Long) -> StickerItem?,
+    fileState: (Int) -> kotlinx.coroutines.flow.Flow<FileState>,
+    download: (Int, Int) -> Unit,
+    size: TextUnit,
+    animated: Boolean,
 ): Map<String, InlineTextContent> {
     if (emojis.isEmpty()) return emptyMap()
     val tier = rememberDeviceTier()
+    val boxSize = size * 1.18f
     return remember(emojis, size, animated, tier) {
         emojis.map { it.id }.distinct().associate { id ->
             customEmojiKey(id) to InlineTextContent(
-                Placeholder(size, size, PlaceholderVerticalAlign.TextCenter),
-            ) { CustomEmojiView(id, viewModel, animated && tier != DeviceTier.Low, tier == DeviceTier.High, size * 0.8f) }
+                Placeholder(boxSize, boxSize, PlaceholderVerticalAlign.Center),
+            ) { CustomEmojiView(id, customEmoji, fileState, download, animated && tier != DeviceTier.Low, tier == DeviceTier.High, size * 0.85f) }
         }
     }
 }
@@ -53,30 +94,50 @@ fun CustomEmojiView(
     animated: Boolean,
     allowVideo: Boolean,
     fallbackSize: TextUnit = TextUnit.Unspecified,
+) = CustomEmojiView(
+    id = id,
+    customEmoji = viewModel::customEmoji,
+    fileState = viewModel::fileState,
+    download = viewModel::download,
+    animated = animated,
+    allowVideo = allowVideo,
+    fallbackSize = fallbackSize,
+)
+
+@Composable
+fun CustomEmojiView(
+    id: Long,
+    customEmoji: suspend (Long) -> StickerItem?,
+    fileState: (Int) -> kotlinx.coroutines.flow.Flow<FileState>,
+    download: (Int, Int) -> Unit,
+    animated: Boolean,
+    allowVideo: Boolean,
+    fallbackSize: TextUnit = TextUnit.Unspecified,
 ) {
-    val item by produceState<StickerItem?>(null, id) { value = viewModel.customEmoji(id) }
+    val item by produceState<StickerItem?>(null, id) { value = customEmoji(id) }
     val sticker = item ?: return
-    LaunchedEffect(sticker.fileId) { viewModel.download(sticker.fileId, 8) }
-    LaunchedEffect(sticker.thumbFileId) { sticker.thumbFileId?.let { viewModel.download(it, 8) } }
-    val full by remember(sticker.fileId) { viewModel.fileState(sticker.fileId) }.collectAsState(FileState())
+    LaunchedEffect(sticker.fileId) { download(sticker.fileId, 16) }
+    LaunchedEffect(sticker.thumbFileId) { sticker.thumbFileId?.let { download(it, 16) } }
+    val full by remember(sticker.fileId) { fileState(sticker.fileId) }.collectAsState(FileState())
     val thumb by remember(sticker.thumbFileId) {
-        sticker.thumbFileId?.let(viewModel::fileState) ?: flowOf(FileState())
+        sticker.thumbFileId?.let(fileState) ?: flowOf(FileState())
     }.collectAsState(FileState())
-    val still = rememberFileBitmap(if (sticker.format == StickerFmt.STATIC) full.path else thumb.path, 128)
+    val stillPath = if (sticker.format == StickerFmt.STATIC) (full.path ?: thumb.path) else thumb.path
+    val still = rememberFileBitmap(stillPath, 128)
+    val path = full.path
+    val showTgs = path != null && sticker.format == StickerFmt.TGS && (animated || still == null)
+    val showWebm = path != null && sticker.format == StickerFmt.WEBM && animated && allowVideo
     Box(Modifier.fillMaxSize()) {
         // Пока превью нет (или оно не загрузилось), показываем обычный эмодзи вместо пустого места.
-        if (still != null) {
+        if (still != null && !showTgs && !showWebm) {
             Image(still, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        } else if (sticker.emoji.isNotEmpty()) {
+        } else if (!showTgs && !showWebm && sticker.emoji.isNotEmpty()) {
             Text(sticker.emoji, fontSize = fallbackSize)
         }
-        val path = full.path
-        if (animated && path != null) {
-            when (sticker.format) {
-                StickerFmt.TGS -> TgsSticker(path, Modifier.fillMaxSize())
-                StickerFmt.WEBM -> if (allowVideo) LoopingVideo(path, Modifier.fillMaxSize(), crop = false)
-                StickerFmt.STATIC -> Unit
-            }
+        if (showTgs && path != null) {
+            TgsSticker(path, Modifier.fillMaxSize(), animate = animated)
+        } else if (showWebm && path != null) {
+            LoopingVideo(path, Modifier.fillMaxSize(), crop = false)
         }
     }
 }

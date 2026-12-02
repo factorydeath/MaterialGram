@@ -2,8 +2,11 @@ package app.yougram.feature.chat.ui
 
 import app.yougram.core.i18n.tr
 import android.content.Context
+import android.hardware.camera2.CaptureRequest
 import android.media.MediaMetadataRetriever
 import android.util.Rational
+import androidx.camera.camera2.interop.Camera2Interop
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
@@ -28,7 +31,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -56,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.yougram.core.settings.CameraApiChoice
 import app.yougram.core.settings.CameraPrefs
 import app.yougram.core.settings.VideoCameraChoice
 import app.yougram.core.ui.rememberDeviceTier
@@ -66,6 +73,32 @@ import java.io.File
 import kotlinx.coroutines.delay
 
 private const val MAX_SECONDS = 60
+
+@OptIn(ExperimentalCamera2Interop::class)
+private fun buildVideoNotePreview(view: PreviewView, useCamera2: Boolean): Preview {
+    val builder = Preview.Builder()
+    if (useCamera2) {
+        Camera2Interop.Extender(builder).apply {
+            setCaptureRequestOption(
+                CaptureRequest.CONTROL_CAPTURE_INTENT,
+                CaptureRequest.CONTROL_CAPTURE_INTENT_VIDEO_RECORD,
+            )
+            setCaptureRequestOption(
+                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON,
+            )
+            setCaptureRequestOption(
+                CaptureRequest.NOISE_REDUCTION_MODE,
+                CaptureRequest.NOISE_REDUCTION_MODE_FAST,
+            )
+            setCaptureRequestOption(
+                CaptureRequest.EDGE_MODE,
+                CaptureRequest.EDGE_MODE_FAST,
+            )
+        }
+    }
+    return builder.build().also { it.surfaceProvider = view.surfaceProvider }
+}
 
 /** Состояние зажатой кнопки записи (управляется снаружи, из ChatScreen). */
 const val HOLD_NONE = 0 // обычный режим: запись стартует кнопкой в окне
@@ -107,14 +140,14 @@ fun VideoNoteRecorderDialog(
 
     val handle = remember { RecordingHandle() }
 
-    // (Пере)привязка камеры при смене объектива.
-    LaunchedEffect(front, previewView) {
+    // (Пере)привязка камеры при смене объектива или API камеры.
+    LaunchedEffect(front, previewView, camera.cameraApi) {
         val view = previewView ?: return@LaunchedEffect
         val provider = ProcessCameraProvider.getInstance(context)
         provider.addListener({
             runCatching {
                 val cameraProvider = provider.get()
-                val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
+                val preview = buildVideoNotePreview(view, useCamera2 = camera.cameraApi == CameraApiChoice.Camera2)
                 val recorder = Recorder.Builder()
                     .setQualitySelector(
                         QualitySelector.from(Quality.SD, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)),
@@ -252,9 +285,9 @@ fun VideoNoteRecorderDialog(
         // Всё за окном записи размывается (как под меню сообщения); на слабых устройствах — плотное затемнение вместо блюра.
         val lowTier = rememberDeviceTier() == DeviceTier.Low
         DialogWindowBlur(radius = if (lowTier) 0.dp else 28.dp, dim = if (lowTier) 0.45f else 0.30f)
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (lowTier) 0.85f else 0.15f))) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (lowTier) 0.85f else 0.15f)).systemBarsPadding()) {
             Column(
-                Modifier.align(Alignment.Center),
+                Modifier.align(Alignment.Center).verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(contentAlignment = Alignment.Center) {

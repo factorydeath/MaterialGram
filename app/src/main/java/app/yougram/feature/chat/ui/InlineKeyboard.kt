@@ -168,8 +168,8 @@ fun InlineKeyboard(
     }
 }
 
-private val KeyOuter = 16.dp
-private val KeyInner = 6.dp
+private val KeyOuter = 12.dp
+private val KeyInner = 4.dp
 
 @Composable
 private fun InlineButtonCell(
@@ -199,7 +199,7 @@ private fun InlineButtonCell(
     )
     Surface(
         modifier = modifier
-            .heightIn(min = 44.dp)
+            .heightIn(min = 38.dp)
             .alpha(if (pending) 0.5f else 1f),
         shape = shape,
         // Цвет синхронизирован с акцентом; адаптирован к фону пузыря (передаётся из InlineKeyboard).
@@ -208,20 +208,21 @@ private fun InlineButtonCell(
         interactionSource = interaction,
         onClick = onClick,
     ) {
-        Box(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-            Text(
-                button.text,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.labelLarge,
-            )
+        Box(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
             val badge = when (button.kind) {
                 InlineButtonKind.URL -> Icons.Filled.NorthEast
                 InlineButtonKind.WEBAPP -> Icons.Filled.RocketLaunch
                 InlineButtonKind.COPY -> Icons.Filled.ContentCopy
                 else -> null
             }
+            Text(
+                button.text,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = if (badge != null) Modifier.padding(horizontal = 14.dp) else Modifier,
+            )
             if (badge != null) {
                 Icon(
                     badge,

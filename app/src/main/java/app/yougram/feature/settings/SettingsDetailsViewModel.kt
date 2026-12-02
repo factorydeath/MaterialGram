@@ -251,6 +251,24 @@ class SettingsDetailsViewModel(
         onDone()
     }
 
+    fun clearAllDrafts(onDone: () -> Unit) = launchCatching {
+        chats.clearAllDrafts()
+        _state.update { it.copy(notice = app.yougram.core.i18n.tr("Все черновики удалены")) }
+        onDone()
+    }
+
+    suspend fun loadFolder(folderId: Int) = chats.loadFolderConfig(folderId)
+
+    fun saveFolder(config: app.yougram.feature.chat.data.FolderConfig, onDone: () -> Unit) = launchCatching {
+        chats.saveFolderConfig(config)
+        onDone()
+    }
+
+    fun deleteFolder(folderId: Int, onDone: () -> Unit) = launchCatching {
+        chats.deleteFolder(folderId)
+        onDone()
+    }
+
     fun loadBlocked() = launchCatching {
         val list = account.loadBlocked()
         _state.update { it.copy(blocked = list) }
