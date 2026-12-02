@@ -207,7 +207,7 @@ private fun LockedPaidMedia(media: MediaItem) {
     } else 1f
     Box(
         Modifier
-            .widthIn(max = 260.dp)
+            .widthIn(max = 300.dp)
             .fillMaxWidth()
             .aspectRatio(ratio)
             .clip(RoundedCornerShape(16.dp))
@@ -256,7 +256,7 @@ private fun StickerView(media: MediaItem, viewModel: ChatViewModel, full: FileSt
     val staticBitmap = if (!isTgs && !isWebm) rememberFileBitmap(path, 384) else null
     val lowTier = app.yougram.core.ui.rememberDeviceTier() == app.yougram.core.ui.DeviceTier.Low
 
-    Box(Modifier.width(160.dp).aspectRatio(ratio), contentAlignment = Alignment.Center) {
+    Box(Modifier.width(192.dp).aspectRatio(ratio), contentAlignment = Alignment.Center) {
         val fallback = staticBitmap ?: previewBitmap
         when {
             path != null && isTgs && !lowTier -> {
@@ -312,7 +312,7 @@ private fun VisualMedia(media: MediaItem, viewModel: ChatViewModel, full: FileSt
     val blurMod = if (blurred && !lowTier) Modifier.blur(24.dp) else Modifier
 
     Box(
-        (if (tile) Modifier.fillMaxSize() else Modifier.widthIn(min = 180.dp, max = 260.dp).fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(16.dp)))
+        (if (tile) Modifier.fillMaxSize() else Modifier.widthIn(min = 190.dp, max = 316.dp).fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(16.dp)))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,

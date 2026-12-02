@@ -62,14 +62,17 @@ android {
         }
         buildConfigField("String", "AI_MODEL_TEMPLATE", "\"$aiTemplate\"")
 
-        // Прямая ссылка на файл модели (.task) на нашем хостинге и его точный размер в байтах (проверка целостности).
-        fun prop(name: String): String? = localProps.getProperty(name)
-        buildConfigField("String", "AI_URL_QWEN", "\"${prop("AI_URL_QWEN") ?: prop("AI_MODEL_URL") ?: ""}\"")
-        buildConfigField("long", "AI_SIZE_QWEN", "${prop("AI_SIZE_QWEN") ?: prop("AI_MODEL_SIZE") ?: "0"}L")
-        buildConfigField("String", "AI_URL_GEMMA", "\"${prop("AI_URL_GEMMA") ?: ""}\"")
-        buildConfigField("long", "AI_SIZE_GEMMA", "${prop("AI_SIZE_GEMMA") ?: "0"}L")
-        buildConfigField("String", "AI_URL_DEEPSEEK", "\"${prop("AI_URL_DEEPSEEK") ?: ""}\"")
-        buildConfigField("long", "AI_SIZE_DEEPSEEK", "${prop("AI_SIZE_DEEPSEEK") ?: "0"}L")
+        // Прямые ссылки и размеры ИИ-моделей (.task) заданы по умолчанию; при желании переопределяются в local.properties.
+        fun prop(name: String): String? = localProps.getProperty(name)?.trim()?.takeIf { it.isNotEmpty() }
+        val defaultQwenUrl = "https://github.com/julfy-0/Yougram-ai/releases/download/au/Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task"
+        val defaultGemmaUrl = "https://github.com/julfy-0/Yougram-ai/releases/download/au/Gemma3-1B-IT_multi-prefill-seq_q4_ekv2048.task"
+        val defaultDeepSeekUrl = "https://github.com/julfy-0/Yougram-ai/releases/download/au/DeepSeek-R1-Distill-Qwen-1.5B_multi-prefill-seq_q8_ekv4096.task"
+        buildConfigField("String", "AI_URL_QWEN", "\"${prop("AI_URL_QWEN") ?: prop("AI_MODEL_URL") ?: defaultQwenUrl}\"")
+        buildConfigField("long", "AI_SIZE_QWEN", "${prop("AI_SIZE_QWEN") ?: prop("AI_MODEL_SIZE") ?: "546660344"}L")
+        buildConfigField("String", "AI_URL_GEMMA", "\"${prop("AI_URL_GEMMA") ?: defaultGemmaUrl}\"")
+        buildConfigField("long", "AI_SIZE_GEMMA", "${prop("AI_SIZE_GEMMA") ?: "554661246"}L")
+        buildConfigField("String", "AI_URL_DEEPSEEK", "\"${prop("AI_URL_DEEPSEEK") ?: defaultDeepSeekUrl}\"")
+        buildConfigField("long", "AI_SIZE_DEEPSEEK", "${prop("AI_SIZE_DEEPSEEK") ?: "1834078546"}L")
 
         buildConfigField(
             "String",

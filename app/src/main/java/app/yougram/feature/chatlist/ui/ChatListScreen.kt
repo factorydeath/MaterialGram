@@ -105,6 +105,7 @@ fun ChatListScreen(
     contentPadding: PaddingValues,
     onOpenChat: (Long) -> Unit,
     lines: Int = 2,
+    listAvatarSize: Int = 56,
     selectedChatId: Long? = null,
     folderId: Int? = null,
     swipeAction: SwipeAction = SwipeAction.Off,
@@ -261,6 +262,7 @@ fun ChatListScreen(
                             viewModel = viewModel,
                             withImage = plateStamp != null,
                             lines = lines,
+                            avatarSize = listAvatarSize.dp,
                             selected = selected,
                             highlighted = highlighted,
                             pinned = pinned,
@@ -421,6 +423,7 @@ private fun ChatRow(
     chat: ChatItem,
     viewModel: ChatListViewModel,
     lines: Int,
+    avatarSize: Dp = 56.dp,
     selected: Boolean,
     highlighted: Boolean,
     pinned: Boolean,
@@ -443,7 +446,7 @@ private fun ChatRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
-            Avatar(title = chat.title, path = chat.avatarPath, size = 50.dp, shape = avatarShape)
+            Avatar(title = chat.title, path = chat.avatarPath, size = avatarSize, shape = avatarShape)
             if (selected) {
                 Surface(
                     shape = CircleShape,

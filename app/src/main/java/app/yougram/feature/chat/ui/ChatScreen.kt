@@ -1718,7 +1718,7 @@ private fun ChatTopBar(
                 .padding(vertical = 3.dp, horizontal = if (showBack) 2.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FileAvatar(title = title, fileId = avatarFileId, fileState = fileState, size = 34.dp)
+            FileAvatar(title = title, fileId = avatarFileId, fileState = fileState, size = 42.dp)
             Spacer(Modifier.size(10.dp))
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2006,6 +2006,8 @@ private fun MessageList(
                         bubbleOpacity = prefs.bubbleOpacity,
                         ownBubbleColor = prefs.ownBubbleColor,
                         otherBubbleColor = prefs.otherBubbleColor,
+                        chatAvatarSize = prefs.chatAvatarSize,
+                        bubbleMaxWidthPercent = prefs.bubbleMaxWidthPercent,
                         showTimeSeconds = prefs.showTimeSeconds,
                         replyPreview = m.reply?.let { replies[it.messageId] },
                         translation = stateSnapshot.translations[m.id],
@@ -2052,6 +2054,8 @@ private fun MessageRow(
     bubbleOpacity: Int,
     ownBubbleColor: Long,
     otherBubbleColor: Long,
+    chatAvatarSize: Int = 40,
+    bubbleMaxWidthPercent: Int = 82,
     showTimeSeconds: Boolean = false,
     replyPreview: app.yougram.feature.chat.data.ReplyPreview?,
     translation: String? = null,
@@ -2190,17 +2194,20 @@ private fun MessageRow(
                 title = sender.name,
                 fileId = sender.avatarFileId,
                 fileState = { viewModel.fileState(it) },
-                size = 28.dp,
+                size = chatAvatarSize.dp,
                 modifier = Modifier.clip(CircleShape).combinedClickable(onClick = { onOpenProfile(sender.key) }),
             )
-            Spacer(Modifier.size(6.dp))
+            Spacer(Modifier.size(8.dp))
         } else if (!mine && viewModel.state.value.isGroup) {
-            Spacer(Modifier.size(34.dp))
+            Spacer(Modifier.size((chatAvatarSize + 8).dp))
         }
 
+        val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+        val groupReserve = if (!mine && viewModel.state.value.isGroup) chatAvatarSize + 14 else 0
+        val maxBubbleWidth = ((screenWidthDp * bubbleMaxWidthPercent / 100f) - groupReserve).coerceIn(220f, 440f).dp
         Column(
             Modifier
-                .widthIn(max = 288.dp)
+                .widthIn(max = maxBubbleWidth)
                 .width(IntrinsicSize.Max)
                 .onGloballyPositioned { coordsRef[0] = it }
                 .drawWithContent {
@@ -2261,7 +2268,7 @@ private fun MessageRow(
                             }
                         },
                 ) {
-                    Column(Modifier.padding(top = 5.dp, bottom = if (m.hasComments) 2.dp else 5.dp, start = 4.dp, end = 4.dp)) {
+                    Column(Modifier.padding(top = 6.dp, bottom = if (m.hasComments) 3.dp else 6.dp, start = 5.dp, end = 5.dp)) {
                         if (showSender && sender != null) {
                             Text(
                                 sender.name,

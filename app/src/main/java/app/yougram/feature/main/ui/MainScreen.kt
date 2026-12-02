@@ -576,6 +576,7 @@ fun MainScreen(
                                             contentPadding = chatsPadding,
                                             onOpenChat = onOpenChat,
                                             lines = chatPrefs.listLines,
+                                            listAvatarSize = chatPrefs.chatListAvatarSize,
                                             swipeAction = chatPrefs.swipeAction,
                                             onSwipeAction = { action ->
                                                 when (action) {

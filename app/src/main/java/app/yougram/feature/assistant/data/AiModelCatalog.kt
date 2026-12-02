@@ -19,17 +19,17 @@ enum class AiModel(
     val expectedSize: Long,
 ) {
     QWEN(
-        "qwen", "Qwen 2.5 0.5B", 500, AiChatTemplate.CHATML, 1280, 0,
+        "qwen", "Qwen 2.5 0.5B", 547, AiChatTemplate.CHATML, 1280, 0,
         "Быстрая и лёгкая. Русский слабее, зато работает почти на любом телефоне.",
         BuildConfig.AI_URL_QWEN, BuildConfig.AI_SIZE_QWEN,
     ),
     GEMMA(
-        "gemma", "Gemma 3 1B", 530, AiChatTemplate.GEMMA, 1280, 0,
+        "gemma", "Gemma 3 1B", 555, AiChatTemplate.GEMMA, 2048, 0,
         "Лучший русский и следование инструкциям среди лёгких моделей.",
         BuildConfig.AI_URL_GEMMA, BuildConfig.AI_SIZE_GEMMA,
     ),
     DEEPSEEK(
-        "deepseek", "DeepSeek R1 Distill 1.5B", 1800, AiChatTemplate.DEEPSEEK, 4096, 6,
+        "deepseek", "DeepSeek R1 Distill 1.5B", 1834, AiChatTemplate.DEEPSEEK, 4096, 6,
         "Умеет рассуждать, но отвечает дольше и греет телефон. Нужно от 6 ГБ ОЗУ.",
         BuildConfig.AI_URL_DEEPSEEK, BuildConfig.AI_SIZE_DEEPSEEK,
     );
@@ -37,8 +37,8 @@ enum class AiModel(
     val configured: Boolean get() = url.startsWith("https://")
 
     companion object {
-        /** Первая модель, для которой задана ссылка (иначе Qwen). */
-        val DEFAULT: AiModel get() = entries.firstOrNull { it.configured } ?: QWEN
+        /** По умолчанию Gemma 3 1B (лучший русский), иначе первая настроенная. */
+        val DEFAULT: AiModel get() = GEMMA.takeIf { it.configured } ?: entries.firstOrNull { it.configured } ?: QWEN
 
         fun fromId(id: String?): AiModel = entries.firstOrNull { it.id == id } ?: DEFAULT
     }

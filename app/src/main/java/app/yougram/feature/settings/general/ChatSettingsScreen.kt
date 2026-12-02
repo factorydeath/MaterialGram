@@ -205,6 +205,23 @@ fun ChatSettingsScreen(
 
         }
         if (show(2)) {
+        ChatPreview(prefs)
+
+        SectionLabel("Размер текста сообщений, sp")
+        SettingGroup {
+            item { SliderRow(prefs.textSize, 12..30) { v -> update { it.copy(textSize = v) } } }
+        }
+
+        SectionLabel("Ширина сообщений, % экрана")
+        SettingGroup {
+            item { SliderRow(prefs.bubbleMaxWidthPercent, 65..92) { v -> update { it.copy(bubbleMaxWidthPercent = v) } } }
+        }
+
+        SectionLabel("Размер аватарок в чате, dp")
+        SettingGroup {
+            item { SliderRow(prefs.chatAvatarSize, 28..52) { v -> update { it.copy(chatAvatarSize = v) } } }
+        }
+
         SectionLabel("Углы блоков с сообщениями")
         SettingGroup {
             item { SliderRow(prefs.bubbleRadius, 0..28) { v -> update { it.copy(bubbleRadius = v) } } }
@@ -240,6 +257,11 @@ fun ChatSettingsScreen(
                     }
                 }
             }
+        }
+
+        SectionLabel("Размер аватарок в списке чатов, dp")
+        SettingGroup {
+            item { SliderRow(prefs.chatListAvatarSize, 44..68) { v -> update { it.copy(chatListAvatarSize = v) } } }
         }
 
         SectionLabel("Кнопка поиска")
