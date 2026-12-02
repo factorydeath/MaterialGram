@@ -47,16 +47,10 @@ fun TelegramHubScreen(
     onGift: () -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
-    val context = LocalContext.current
     var askDialog by remember { mutableStateOf(false) }
 
-    val openUrl = { url: String ->
-        try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (_: Exception) {
-            Toast.makeText(context, tr("Не удалось открыть ссылку"), Toast.LENGTH_SHORT).show()
-        }
-    }
+    val context = LocalContext.current
+    val openUrl = app.yougram.core.ui.component.LocalOpenLink.current
     LaunchedEffect(state.error) {
         state.error?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
     }

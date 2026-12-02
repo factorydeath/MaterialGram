@@ -489,7 +489,7 @@ fun MiniAppScreen(
                                             val host = u.host?.lowercase().orEmpty()
                                             return when {
                                                 (scheme0 == "http" || scheme0 == "https") &&
-                                                        (host == "t.me" || host == "telegram.me") -> {
+                                                        app.yougram.core.ui.component.isTelegramUrl(u.toString()) -> {
                                                     latestOpenLink(u.toString())
                                                     latestClose()
                                                     true

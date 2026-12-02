@@ -71,6 +71,7 @@ import androidx.core.content.FileProvider
 import app.yougram.BuildConfig
 import app.yougram.R
 import app.yougram.core.telegram.getOrThrow
+import app.yougram.core.ui.component.LocalOpenLink
 import app.yougram.feature.account.data.AccountManager
 import app.yougram.feature.settings.SettingsPage
 import app.yougram.feature.settings.component.SectionLabel
@@ -79,7 +80,6 @@ import app.yougram.plugin.PluginApiVersion
 import app.yougram.feature.settings.component.SettingRow
 import app.yougram.feature.settings.component.SettingsPageColumn
 import app.yougram.feature.settings.extras.PrimeEasterEgg
-import app.yougram.feature.settings.telegram.openUrl
 import app.yougram.ota.AppUpdater
 import app.yougram.ota.UpdateState
 import dev.g000sha256.tdl.TdlClient
@@ -89,7 +89,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val SOURCE_URL = "https://github.com/julfy-0/yougram"
+private const val SOURCE_URL = "https://github.com/factorydeath/Yougram"
 private const val CHANNEL_URL = "https://t.me/yougramclient" // TODO: ссылка на официальный канал
 private const val DISCORD_URL = "https://discord.gg/xzd2mpJWU" // TODO: ссылка-приглашение на Discord-сервер
 private const val TIKTOK_URL = "https://www.tiktok.com/@julfiy0" // TODO: ссылка на аккаунт TikTok
@@ -130,13 +130,7 @@ fun AboutScreen(
             (client.getOption(name = "version").getOrThrow() as? OptionValueString)?.value
         }.getOrNull() ?: "—"
     }
-    val openUrl = { url: String ->
-        try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (_: Exception) {
-            Toast.makeText(context, tr("Не удалось открыть ссылку"), Toast.LENGTH_SHORT).show()
-        }
-    }
+    val openUrl = LocalOpenLink.current
 
     var taps by remember { mutableIntStateOf(0) }
     var lastTap by remember { mutableLongStateOf(0L) }

@@ -137,13 +137,17 @@ fun YougramNavHost(container: AppContainer) {
             }
         }
     }
-    val openChat: (Long, Long) -> Unit = remember(navController) {
-        { chatId: Long, messageId: Long ->
-            if (twoPaneNow.value) {
-                setDetail(listOf(DetailRoute.Chat(chatId, messageId)))
-            } else {
-                navController.navigate(if (messageId != 0L) "chat/$chatId?messageId=$messageId" else "chat/$chatId")
+    fun openChat(chatId: Long, messageId: Long = 0L, topicId: Int = 0) {
+        if (twoPaneNow.value) {
+            setDetail(listOf(DetailRoute.Chat(chatId, messageId, topicId)))
+        } else {
+            val route = when {
+                messageId != 0L && topicId != 0 -> "chat/$chatId?messageId=$messageId&topicId=$topicId"
+                messageId != 0L -> "chat/$chatId?messageId=$messageId"
+                topicId != 0 -> "chat/$chatId?topicId=$topicId"
+                else -> "chat/$chatId"
             }
+            navController.navigate(route)
         }
     }
 
@@ -233,7 +237,14 @@ fun YougramNavHost(container: AppContainer) {
             if (isTelegramUrl(url)) {
                 scope.launch {
                     when (val r = runCatching { linkHandler.resolve(url) }.getOrDefault(TgLinkResult.Failed)) {
-                        is TgLinkResult.OpenChat -> openChat(r.chatId, r.messageId)
+                        is TgLinkResult.OpenChat -> openChat(r.chatId, r.messageId, r.topicId)
+                        is TgLinkResult.OpenProfile -> if (twoPaneNow.value) {
+                            setDetail(detailNow.value + DetailRoute.Profile(r.chatId))
+                        } else {
+                            navController.navigate("profile/${r.chatId}")
+                        }
+                        is TgLinkResult.OpenStory -> navController.navigate("stories/${r.chatId}/${r.storyId}")
+                        is TgLinkResult.OpenInstantView -> navController.navigate("iv/${Uri.encode(r.url)}")
                         is TgLinkResult.JoinInvite -> joinPrompt = r
                         is TgLinkResult.MiniApp -> miniApp = MiniAppRequest(
                             chatId = r.chatId,
@@ -243,11 +254,9 @@ fun YougramNavHost(container: AppContainer) {
                             startParameter = r.startParameter,
                             fromLink = true,
                         )
-                        // Не открываем снаружи: наш же фильтр t.me вернул бы ссылку обратно в приложение.
-                        is TgLinkResult.OpenUrl ->
-                            if (isWebUrl(url)) navController.navigate("browser/${Uri.encode(url)}")
-                            else Toast.makeText(context, tr("Эта ссылка пока не поддерживается"), Toast.LENGTH_SHORT).show()
-                        TgLinkResult.Failed -> Toast.makeText(context, tr("Не удалось открыть ссылку"), Toast.LENGTH_SHORT).show()
+                        // Не открываем t.me ссылки снаружи браузером: показываем понятное сообщение, если такой тип пока не поддержан.
+                        is TgLinkResult.OpenUrl -> Toast.makeText(context, tr("Эта ссылка Telegram пока не поддерживается"), Toast.LENGTH_SHORT).show()
+                        TgLinkResult.Failed -> Toast.makeText(context, tr("Чат, канал или ссылка не найдены"), Toast.LENGTH_SHORT).show()
                     }
                 }
             } else openWebOrInstantView()
@@ -277,7 +286,7 @@ fun YougramNavHost(container: AppContainer) {
                     joinPrompt = null
                     scope.launch {
                         val id = runCatching { container.telegram.client.joinByInvite(invite.url) }.getOrNull()
-                        if (id != null) openChat(id, 0L)
+                        if (id != null) openChat(id, 0L, 0)
                         else Toast.makeText(context, tr("Не удалось вступить"), Toast.LENGTH_SHORT).show()
                     }
                 }) { Text("Вступить") }
@@ -288,7 +297,7 @@ fun YougramNavHost(container: AppContainer) {
 
     // Тап по @username: ищем в Telegram. Пользователь или бот — профиль (в планшетном режиме в правой панели),
     // публичный канал или группа (id отрицательный) — сразу сам чат, как в обычном Telegram.
-    val openUsername: (String) -> Unit = remember(navController, context, openChat) {
+    val openUsername: (String) -> Unit = remember(navController, context) {
         { username: String ->
             scope.launch {
                 val id = runCatching { container.chatRepository.resolveUsername(username) }.getOrNull()

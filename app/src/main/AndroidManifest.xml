@@ -59,8 +59,11 @@
                 <data android:scheme="https" />
                 <data android:scheme="http" />
                 <data android:host="t.me" />
+                <data android:host="www.t.me" />
                 <data android:host="telegram.me" />
+                <data android:host="www.telegram.me" />
                 <data android:host="telegram.dog" />
+                <data android:host="www.telegram.dog" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

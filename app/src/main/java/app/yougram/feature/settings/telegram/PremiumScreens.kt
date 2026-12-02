@@ -63,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.yougram.core.ui.component.FileAvatar
+import app.yougram.core.ui.component.LocalOpenLink
 import app.yougram.feature.chat.data.ChatRepository
 import app.yougram.feature.chat.data.ContactItem
 import app.yougram.feature.chat.data.ProfileItem
@@ -111,7 +112,7 @@ private fun Hero(icon: ImageVector, title: String, subtitle: String) {
 
 @Composable
 fun PremiumScreen(isPremium: Boolean?, contentPadding: PaddingValues) {
-    val context = LocalContext.current
+    val openLink = LocalOpenLink.current
     SettingsPageColumn(contentPadding) {
         Hero(
             Icons.Filled.Star,
@@ -131,7 +132,7 @@ fun PremiumScreen(isPremium: Boolean?, contentPadding: PaddingValues) {
             item { SettingRow("Эмодзи и реакции", subtitle = "Тысячи эксклюзивных эмодзи и реакций, уникальные стикеры.", icon = Icons.Filled.EmojiEmotions) }
         }
         SettingsFootnote("Стоимость зависит от региона. Подписка оформляется через официальный бот Telegram.")
-        Button(onClick = { openUrl(context, PREMIUM_BOT) }, modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = { openLink(PREMIUM_BOT) }, modifier = Modifier.fillMaxWidth()) {
             Text(if (isPremium == true) "Управление подпиской" else "Подписаться")
         }
     }
@@ -139,14 +140,14 @@ fun PremiumScreen(isPremium: Boolean?, contentPadding: PaddingValues) {
 
 @Composable
 fun StarsScreen(contentPadding: PaddingValues, onGift: () -> Unit) {
-    val context = LocalContext.current
+    val openLink = LocalOpenLink.current
     SettingsPageColumn(contentPadding) {
         Hero(
             Icons.Filled.Star,
             "Звёзды Telegram",
             "Покупайте звёзды и получайте контент и услуги в мини-приложениях Telegram.",
         )
-        Button(onClick = { openUrl(context, PREMIUM_BOT) }, modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = { openLink(PREMIUM_BOT) }, modifier = Modifier.fillMaxWidth()) {
             Text("Купить звёзды")
         }
         OutlinedButton(onClick = onGift, modifier = Modifier.fillMaxWidth()) {
@@ -159,7 +160,7 @@ fun StarsScreen(contentPadding: PaddingValues, onGift: () -> Unit) {
                     subtitle = "Делитесь ссылками на мини-приложения и получайте часть их дохода в звёздах.",
                     icon = Icons.Filled.Share,
                     value = "NEW",
-                    onClick = { openUrl(context, STARS_DOCS) },
+                    onClick = { openLink(STARS_DOCS) },
                 )
             }
         }
@@ -169,7 +170,7 @@ fun StarsScreen(contentPadding: PaddingValues, onGift: () -> Unit) {
 
 @Composable
 fun BusinessScreen(contentPadding: PaddingValues) {
-    val context = LocalContext.current
+    val openLink = LocalOpenLink.current
     SettingsPageColumn(contentPadding) {
         Hero(
             Icons.Filled.Storefront,
@@ -184,7 +185,7 @@ fun BusinessScreen(contentPadding: PaddingValues) {
             item { SettingRow("Чат-боты", subtitle = "Подключайте ботов, которые отвечают клиентам от вашего имени.", icon = Icons.Filled.SmartToy) }
         }
         SettingsFootnote("Функции бизнес-аккаунта настраиваются в официальном приложении Telegram; здесь они пока недоступны.")
-        Button(onClick = { openUrl(context, PREMIUM_BOT) }, modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = { openLink(PREMIUM_BOT) }, modifier = Modifier.fillMaxWidth()) {
             Text("Подписаться")
         }
     }
