@@ -5,9 +5,14 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.yougram.core.ui.component.preloadBitmap
 import app.yougram.feature.chat.data.ChatFolderItem
 import app.yougram.feature.chat.data.ChatItem
 import app.yougram.feature.chat.data.ChatRepository
+import app.yougram.feature.chat.data.FileState
+import app.yougram.feature.chat.data.StickerItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +22,7 @@ import kotlinx.coroutines.launch
 class ChatListViewModel(private val repository: ChatRepository) : ViewModel() {
 
     val chats: StateFlow<List<ChatItem>> = repository.chats
+    val archivedChats: StateFlow<List<ChatItem>> = repository.archivedChats
     val folders: StateFlow<List<ChatFolderItem>> = repository.folders
 
     private val _selected = MutableStateFlow<Set<Long>>(emptySet())
@@ -51,13 +57,47 @@ class ChatListViewModel(private val repository: ChatRepository) : ViewModel() {
 
     fun archiveSelected() = forSelected { repository.setChatArchived(it.id, true) }
 
-    fun deleteSelected() = forSelected { repository.removeChat(it.id) }
+    fun deleteSelected(revoke: Boolean = false) = forSelected { repository.removeChat(it.id, revoke = revoke) }
+
+    /** Помечает выбранные чаты непрочитанными или прочитанными (как в оригинальном Telegram). */
+    fun toggleUnreadSelected() {
+        val markUnread = !selectedChats().all { it.unreadCount > 0 }
+        forSelected {
+            if (markUnread) repository.setMarkedAsUnread(it.id, true)
+            else repository.markChatsRead(listOf(it.id))
+        }
+    }
 
     /** Если все выбранные закреплены — открепляет, иначе закрепляет (в текущей папке). */
     fun pinSelected() {
         val key = _selectedFolder.value
         val pin = !selectedChats().all { (key ?: 0) in it.pinnedLists }
         forSelected { repository.setPinned(it.id, key, pin) }
+    }
+
+    suspend fun customEmoji(id: Long): StickerItem? = repository.customEmoji(id)
+
+    fun fileState(fileId: Int): Flow<FileState> = repository.fileState(fileId)
+
+    fun download(fileId: Int, priority: Int = 8) = repository.download(fileId, priority)
+
+    /** Предзагрузка аватарок (файл + декодированный кэш) и премиум-эмодзи для видимых и следующих чатов. */
+    fun preloadWindow(items: List<ChatItem>) {
+        if (items.isEmpty()) return
+        val fileIds = items.mapNotNull { it.avatarFileId }
+        repository.preloadAvatars(fileIds)
+        val ceIds = buildList {
+            for (c in items) {
+                if (c.emojiStatusId != 0L) add(c.emojiStatusId)
+                c.lastMessageEmojis.forEach { if (it.id != 0L) add(it.id) }
+            }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            for (c in items) {
+                c.avatarPath?.let { preloadBitmap(it, 160) }
+            }
+            if (ceIds.isNotEmpty()) repository.preloadCustomEmojis(ceIds)
+        }
     }
 
     /** Прочитать все непрочитанные чаты текущей вкладки («Все» или выбранной папки). */
@@ -92,6 +132,22 @@ class ChatListViewModel(private val repository: ChatRepository) : ViewModel() {
 
     init {
         loadMore()
+        loadArchive()
+        viewModelScope.launch {
+            chats.collect { list ->
+                if (list.isNotEmpty()) preloadWindow(list.take(25))
+            }
+        }
+    }
+
+    fun loadArchive() {
+        viewModelScope.launch {
+            runCatching {
+                repeat(5) {
+                    if (!repository.loadChats(archive = true)) return@runCatching
+                }
+            }
+        }
     }
 
     fun selectFolder(id: Int?) {

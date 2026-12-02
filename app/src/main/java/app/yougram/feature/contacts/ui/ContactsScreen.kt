@@ -15,6 +15,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
+import app.yougram.core.i18n.tr
 import app.yougram.core.ui.component.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import java.util.Locale
@@ -62,6 +75,16 @@ fun ContactsScreen(
     }
     val motion = MaterialTheme.motionScheme
     val lowTier = rememberDeviceTier() == DeviceTier.Low
+    val context = LocalContext.current
+    var addOpen by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(state.error) {
+        state.error?.let {
+            if (state.contacts.isNotEmpty()) {
+                Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+                viewModel.clearError()
+            }
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         when {
             state.loading -> LoadingIndicator(Modifier.align(Alignment.Center), contained = true)
@@ -119,6 +142,58 @@ fun ContactsScreen(
                 }
             }
         }
+        FloatingActionButton(
+            onClick = { addOpen = true },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
+        ) {
+            Icon(Icons.Filled.PersonAdd, contentDescription = tr("Добавить контакт"))
+        }
+    }
+    if (addOpen) {
+        var phone by remember { mutableStateOf("+") }
+        var first by remember { mutableStateOf("") }
+        var last by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { addOpen = false },
+            title = { Text("Новый контакт") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = phone,
+                        onValueChange = { phone = it },
+                        label = { Text("Номер телефона") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = first,
+                        onValueChange = { first = it },
+                        label = { Text("Имя") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = last,
+                        onValueChange = { last = it },
+                        label = { Text("Фамилия (необязательно)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = phone.trim().length > 3 && first.isNotBlank(),
+                    onClick = {
+                        addOpen = false
+                        viewModel.addContact(phone, first, last, onOpenChat)
+                    },
+                ) { Text("Добавить") }
+            },
+            dismissButton = { TextButton(onClick = { addOpen = false }) { Text("Отмена") } },
+        )
     }
 }
 

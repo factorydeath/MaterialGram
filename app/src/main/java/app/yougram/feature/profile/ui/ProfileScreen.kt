@@ -28,6 +28,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,37 +47,54 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Videocam
 import app.yougram.core.ui.component.LoadingIndicator
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import app.yougram.core.i18n.Text
 import androidx.compose.material3.toShape
@@ -100,7 +118,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import app.yougram.core.ui.DeviceTier
+import app.yougram.core.ui.rememberDeviceTier
 import app.yougram.core.ui.component.CustomBannerImage
 import app.yougram.core.ui.component.FileAvatar
 import app.yougram.core.ui.component.LocalOpenLink
@@ -111,12 +132,15 @@ import app.yougram.core.ui.glass.SystemBarsGlass
 import app.yougram.feature.badge.ui.LocalYougramBanners
 import app.yougram.feature.badge.ui.YougramBadge
 import app.yougram.feature.chat.data.FileState
+import app.yougram.feature.chat.data.GiftCatalogItem
 import app.yougram.feature.chat.data.MediaItem
 import app.yougram.feature.chat.data.MediaKind
 import app.yougram.feature.chat.data.MessageItem
 import app.yougram.feature.chat.data.ProfileDetails
 import app.yougram.feature.chat.data.ProfileKind
-import app.yougram.feature.settings.component.ConnectedChoiceGroup
+import app.yougram.feature.chat.data.ReceivedGiftItem
+import app.yougram.feature.chat.data.StickerFmt
+import app.yougram.feature.chat.data.StickerItem
 import app.yougram.feature.settings.component.SectionLabel
 import app.yougram.feature.settings.component.SettingGroup
 import app.yougram.feature.settings.component.SettingRow
@@ -134,6 +158,7 @@ private enum class ProfileTab(val label: String) {
     FILES("Файлы"),
     MUSIC("Музыка"),
     LINKS("Ссылки"),
+    GIFTS("Подарки"),
     DELETED("Удалённые"),
 }
 
@@ -152,6 +177,8 @@ fun ProfileScreen(
     onCall: (userId: Long, video: Boolean) -> Unit,
     /** Открыть управление группой/каналом (журнал, заявки, ссылки, медленный режим); null — недоступно. */
     onOpenAdmin: ((chatId: Long) -> Unit)? = null,
+    /** Открыть чат по id (например, только что созданный секретный чат). */
+    onOpenChatId: ((chatId: Long) -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
@@ -174,6 +201,11 @@ fun ProfileScreen(
     var confirmLeave by remember { mutableStateOf(false) }
     var showDossier by remember { mutableStateOf(false) }
     var showEdit by remember { mutableStateOf(false) }
+    var showImportMusic by remember { mutableStateOf(false) }
+    var showSendGift by remember { mutableStateOf(false) }
+    var showEmojiStatus by remember { mutableStateOf(false) }
+    var showAutoDelete by remember { mutableStateOf(false) }
+    var selectedGift by remember { mutableStateOf<ReceivedGiftItem?>(null) }
     var photoViewer by remember { mutableStateOf<MediaItem?>(null) }
     var videoViewer by remember { mutableStateOf<MediaItem?>(null) }
     var showAvatars by remember { mutableStateOf(false) }
@@ -251,19 +283,65 @@ fun ProfileScreen(
 
     SystemBarsGlass(Modifier.fillMaxSize()) {
         if (details == null) {
-            if (state.loading) LoadingIndicator(Modifier.align(Alignment.Center), contained = true)
+            if (state.loading) {
+                LoadingIndicator(Modifier.align(Alignment.Center), contained = true)
+            } else {
+                Column(
+                    Modifier.align(Alignment.Center).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        state.error ?: tr("Не удалось загрузить профиль"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onBack) { Text("Назад") }
+                        Button(onClick = viewModel::reload) { Text("Повторить") }
+                    }
+                }
+            }
         } else {
-            val actions = actionsFor(details, context, onOpenChat, startCall, viewModel::toggleMute, { showEdit = true }, onAdmin = onOpenAdmin?.let { open -> { open(details.chatId) } }) { confirmLeave = true }
+            val actions = actionsFor(
+                details = details,
+                context = context,
+                onOpenChat = onOpenChat,
+                onCall = startCall,
+                onToggleMute = viewModel::toggleMute,
+                onEdit = { showEdit = true },
+                onGift = {
+                    viewModel.loadAvailableGifts()
+                    showSendGift = true
+                },
+                onEmojiStatus = if (details.isSelf) ({
+                    viewModel.loadEmojiSets()
+                    showEmojiStatus = true
+                }) else null,
+                onSecretChat = if (details.kind == ProfileKind.USER && !details.isSelf && onOpenChatId != null) ({
+                    viewModel.startSecretChat { id -> onOpenChatId(id) }
+                }) else null,
+                onAutoDelete = if (details.kind == ProfileKind.USER && !details.isSelf) ({
+                    showAutoDelete = true
+                }) else null,
+                onAdmin = onOpenAdmin?.let { open -> { open(details.chatId) } },
+                onLeave = { confirmLeave = true },
+            )
             val media = remember(state.shared) { state.shared.filter { it.media?.kind in MediaKinds } }
             val files = remember(state.shared) { state.shared.filter { it.media?.kind == MediaKind.DOCUMENT } }
-            // Музыка профиля показывается полоской под кнопками действий, а во вкладке — остальное.
+            val profileTrackIds = remember(state.profileMusic) { state.profileMusic.map { it.fileId }.toSet() }
+            // Полоска над вкладками показывает первый закреплённый трек профиля; во вкладке «Музыка» доступны все.
             val pinnedTrack = state.profileMusic.firstOrNull()
             val music = remember(state.shared, state.profileMusic) {
                 (state.profileMusic + state.shared.mapNotNull { m -> m.media?.takeIf { it.kind == MediaKind.AUDIO } })
                     .distinctBy { it.fileId }
-                    .filter { it.fileId != pinnedTrack?.fileId }
             }
             val links = remember(state.shared) { state.shared.filter { UrlRegex.containsMatchIn(it.text) } }
+            val supportsGifts = details.kind == ProfileKind.USER || details.kind == ProfileKind.CHANNEL
+            val visibleTabs = remember(supportsGifts) {
+                ProfileTab.entries.filter { it != ProfileTab.GIFTS || supportsGifts }
+            }
             val pluginHidden = app.yougram.plugin.rememberPluginHiddenSet()
 
             LazyColumn(
@@ -272,10 +350,10 @@ fun ProfileScreen(
                 contentPadding = PaddingValues(
                     start = 12.dp,
                     end = 12.dp,
-                    top = topInset + 56.dp,
+                    top = topInset + 48.dp,
                     bottom = bottomInset + 24.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 item { Appear(0, entered.value) { ProfileHeader(details, viewModel, listState, entered.value, onAvatarClick = { if (state.avatars.isNotEmpty()) showAvatars = true }, onAvatarLongClick = saveAvatar) } }
                 if (app.yougram.plugin.PluginUi.PROFILE_ACTIONS !in pluginHidden) {
@@ -303,11 +381,11 @@ fun ProfileScreen(
                     )
                 }
                 if (app.yougram.plugin.PluginUi.PROFILE_TABS !in pluginHidden) {
-                    item { Appear(3, entered.value) { TabSwitcher(tab) { tab = it } } }
+                    item { Appear(3, entered.value) { TabSwitcher(visibleTabs, tab) { tab = it } } }
                 }
                 if (app.yougram.plugin.PluginUi.PROFILE_TABS !in pluginHidden) {
                     when {
-                        state.sharedLoading && tab != ProfileTab.DELETED -> item(key = "loading") {
+                        state.sharedLoading && tab != ProfileTab.DELETED && tab != ProfileTab.GIFTS && tab != ProfileTab.MUSIC -> item(key = "loading") {
                             Box(Modifier.animateItem().fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                                 LoadingIndicator(Modifier.size(28.dp))
                             }
@@ -334,14 +412,92 @@ fun ProfileScreen(
                             files.forEach { message -> item(key = "f${message.id}") { Box(Modifier.animateItem()) { FileRow(message.media!!, context, viewModel) } } }
                         }
                         tab == ProfileTab.MUSIC -> {
+                            if (details.isSelf) {
+                                item(key = "music-import") {
+                                    SettingGroup {
+                                        item {
+                                            SettingRow(
+                                                title = "Добавить из канала или чата",
+                                                subtitle = "Вставьте ссылку на канал, группу или пост",
+                                                icon = Icons.Filled.Link,
+                                                onClick = { showImportMusic = true },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             if (music.isEmpty()) item(key = "empty") { EmptyHint(Modifier.animateItem()) }
                             music.forEach { track ->
-                                item(key = "m${track.fileId}") { Box(Modifier.animateItem()) { MusicRow(track, viewModel) } }
+                                val inProfile = track.fileId in profileTrackIds
+                                item(key = "m${track.fileId}") {
+                                    Box(Modifier.animateItem()) {
+                                        MusicRow(
+                                            media = track,
+                                            viewModel = viewModel,
+                                            canAddToProfile = !inProfile,
+                                            canRemoveFromProfile = details.isSelf && inProfile,
+                                            onAdd = {
+                                                viewModel.addTrackToProfile(track) { ok, err ->
+                                                    val msg = if (ok) tr("Добавлено в музыку профиля") else (err ?: tr("Не удалось добавить трек"))
+                                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                }
+                                            },
+                                            onRemove = {
+                                                viewModel.removeTrackFromProfile(track.fileId) { ok, err ->
+                                                    val msg = if (ok) tr("Убрано из профиля") else (err ?: tr("Не удалось удалить трек"))
+                                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
                         tab == ProfileTab.LINKS -> {
                             if (links.isEmpty()) item(key = "empty") { EmptyHint(Modifier.animateItem()) }
                             links.forEach { message -> item(key = "l${message.id}") { Box(Modifier.animateItem()) { LinkRow(message, context) } } }
+                        }
+                        tab == ProfileTab.GIFTS -> {
+                            item(key = "gift-send") {
+                                SettingGroup {
+                                    item {
+                                        SettingRow(
+                                            title = if (details.isSelf) "Отправить подарок себе" else "Отправить подарок",
+                                            subtitle = "Выбрать подарок за Telegram Stars",
+                                            icon = Icons.Filled.CardGiftcard,
+                                            onClick = {
+                                                viewModel.loadAvailableGifts()
+                                                showSendGift = true
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            if (state.giftsLoading) {
+                                item(key = "gifts-loading") {
+                                    Box(Modifier.animateItem().fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                                        LoadingIndicator(Modifier.size(28.dp))
+                                    }
+                                }
+                            } else if (state.gifts.isEmpty()) {
+                                item(key = "empty-gifts") { EmptyHint(Modifier.animateItem()) }
+                            } else {
+                                val giftRows = state.gifts.chunked(3)
+                                items(giftRows.size, key = { "gr$it" }) { rowIdx ->
+                                    val row = giftRows[rowIdx]
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        row.forEach { gift ->
+                                            GiftCard(
+                                                gift = gift,
+                                                viewModel = viewModel,
+                                                modifier = Modifier.weight(1f),
+                                                onClick = { selectedGift = gift },
+                                            )
+                                        }
+                                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                            }
                         }
                         else -> {
                             if (state.deleted.isEmpty()) item(key = "empty") { EmptyHint(Modifier.animateItem()) }
@@ -368,6 +524,59 @@ fun ProfileScreen(
         DossierSheet(viewModel, onDismiss = { showDossier = false })
     }
 
+    if (showImportMusic) {
+        ImportMusicDialog(
+            busy = state.importingMusic,
+            onImport = { link ->
+                scope.launch {
+                    try {
+                        val res = viewModel.importMusicFromLink(link)
+                        val msg = if (res.added > 0) {
+                            tr("Добавлено треков: {0} ({1})", res.added, res.sourceTitle)
+                        } else {
+                            tr("Новых треков не найдено — возможно, они уже в профиле")
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                        showImportMusic = false
+                    } catch (e: Exception) {
+                        Toast.makeText(context, e.message ?: tr("Не удалось импортировать музыку"), Toast.LENGTH_LONG).show()
+                    }
+                }
+            },
+            onDismiss = { showImportMusic = false },
+        )
+    }
+
+    if (showSendGift) {
+        SendGiftDialog(
+            recipientTitle = state.details?.title.orEmpty(),
+            catalog = state.availableGifts,
+            loading = state.catalogLoading,
+            sending = state.sendingGift,
+            viewModel = viewModel,
+            onSend = { gift, note, hideName, payUpgrade ->
+                scope.launch {
+                    try {
+                        viewModel.sendGift(gift.id, note, hideName, payUpgrade)
+                        Toast.makeText(context, tr("Подарок отправлен"), Toast.LENGTH_SHORT).show()
+                        showSendGift = false
+                    } catch (e: Exception) {
+                        Toast.makeText(context, e.message ?: tr("Не удалось отправить подарок"), Toast.LENGTH_LONG).show()
+                    }
+                }
+            },
+            onDismiss = { showSendGift = false },
+        )
+    }
+
+    selectedGift?.let { gift ->
+        GiftDetailsDialog(
+            gift = gift,
+            viewModel = viewModel,
+            onDismiss = { selectedGift = null },
+        )
+    }
+
     if (confirmLeave) {
         val title = state.details?.title.orEmpty()
         AlertDialog(
@@ -381,6 +590,97 @@ fun ProfileScreen(
                 }) { Text("Покинуть") }
             },
             dismissButton = { TextButton(onClick = { confirmLeave = false }) { Text("Отмена") } },
+        )
+    }
+
+    if (showEmojiStatus) {
+        val emojis = remember(state.emojiSets) {
+            state.emojiSets.flatMap { it.stickers }.filter { it.customEmojiId != 0L }
+        }
+        AlertDialog(
+            onDismissRequest = { showEmojiStatus = false },
+            title = { Text("Эмодзи-статус") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (emojis.isEmpty()) {
+                        Text(
+                            "Установите набор премиум-эмодзи, чтобы выбрать статус.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        emojis.chunked(5).forEach { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                row.forEach { st ->
+                                    Surface(
+                                        onClick = {
+                                            showEmojiStatus = false
+                                            viewModel.setOwnEmojiStatus(st.customEmojiId)
+                                        },
+                                        modifier = Modifier.weight(1f).aspectRatio(1f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    ) {
+                                        Box(Modifier.fillMaxSize().padding(6.dp), contentAlignment = Alignment.Center) {
+                                            app.yougram.feature.chat.ui.CustomEmojiView(
+                                                id = st.customEmojiId,
+                                                customEmoji = viewModel::customEmoji,
+                                                fileState = viewModel::fileState,
+                                                download = viewModel::download,
+                                                animated = false,
+                                                allowVideo = false,
+                                                fallbackSize = 22.sp,
+                                            )
+                                        }
+                                    }
+                                }
+                                repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showEmojiStatus = false
+                    viewModel.setOwnEmojiStatus(null)
+                }) { Text("Убрать") }
+            },
+            dismissButton = { TextButton(onClick = { showEmojiStatus = false }) { Text("Закрыть") } },
+        )
+    }
+
+    if (showAutoDelete) {
+        val periods = listOf(0 to "Выкл", 86_400 to "1 день", 604_800 to "1 неделя", 2_592_000 to "1 месяц")
+        AlertDialog(
+            onDismissRequest = { showAutoDelete = false },
+            title = { Text("Автоудаление сообщений") },
+            text = {
+                Column(Modifier.fillMaxWidth()) {
+                    periods.forEach { (sec, label) ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    showAutoDelete = false
+                                    viewModel.setAutoDelete(sec) {
+                                        Toast.makeText(context, tr("Таймер обновлён"), Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                                .padding(horizontal = 8.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(label, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { showAutoDelete = false }) { Text("Отмена") } },
         )
     }
 }
@@ -401,10 +701,15 @@ private fun actionsFor(
     onCall: (Boolean) -> Unit,
     onToggleMute: () -> Unit,
     onEdit: () -> Unit,
+    onGift: () -> Unit,
+    onEmojiStatus: (() -> Unit)? = null,
+    onSecretChat: (() -> Unit)? = null,
+    onAutoDelete: (() -> Unit)? = null,
     onAdmin: (() -> Unit)? = null,
     onLeave: () -> Unit,
 ): List<ProfileAction> {
     val edit = ProfileAction(Icons.Filled.Edit, tr("Изменить"), onEdit)
+    val gift = ProfileAction(Icons.Filled.CardGiftcard, tr("Подарок"), onGift)
     val manage = if (onAdmin != null && details.canEdit) {
         listOf(ProfileAction(Icons.Filled.AdminPanelSettings, tr("Управление"), onAdmin))
     } else emptyList()
@@ -436,13 +741,18 @@ private fun actionsFor(
     return when (details.kind) {
         ProfileKind.USER, ProfileKind.BOT -> if (details.isSelf) listOf(
             ProfileAction(Icons.Filled.Bookmark, tr("Заметки"), onOpenChat),
+            gift,
             edit,
-        ) else listOf(
+        ) + (if (onEmojiStatus != null) listOf(ProfileAction(Icons.Filled.EmojiEmotions, tr("Статус"), onEmojiStatus)) else emptyList())
+        else listOf(
             ProfileAction(Icons.Filled.ChatBubble, tr("Чат"), onOpenChat),
             ProfileAction(Icons.Filled.Call, tr("Звонок")) { if (details.kind == ProfileKind.BOT) dial() else onCall(false) },
             ProfileAction(Icons.Filled.Videocam, tr("Видео")) { if (details.kind == ProfileKind.BOT) dial() else onCall(true) },
             sound,
-        ) + (if (details.canEdit) listOf(edit) else emptyList())
+        ) + (if (details.kind == ProfileKind.USER) listOf(gift) else emptyList()) +
+            (if (onSecretChat != null) listOf(ProfileAction(Icons.Filled.Lock, tr("Секрет"), onSecretChat)) else emptyList()) +
+            (if (onAutoDelete != null) listOf(ProfileAction(Icons.Filled.Schedule, tr("Таймер"), onAutoDelete)) else emptyList()) +
+            (if (details.canEdit) listOf(edit) else emptyList())
         ProfileKind.GROUP -> listOf(
             ProfileAction(Icons.Filled.ChatBubble, tr("Чат"), onOpenChat),
             sound,
@@ -451,6 +761,7 @@ private fun actionsFor(
         ProfileKind.CHANNEL -> listOf(
             sound,
             ProfileAction(Icons.Filled.Share, tr("Ссылка"), share),
+            gift,
         ) + (if (details.canEdit) listOf(edit) else emptyList()) + manage +
                 ProfileAction(Icons.AutoMirrored.Filled.ExitToApp, tr("Покинуть"), onLeave)
         ProfileKind.OTHER -> listOf(ProfileAction(Icons.Filled.ChatBubble, tr("Чат"), onOpenChat))
@@ -469,7 +780,8 @@ private fun ProfileHeader(
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp)
+            .padding(vertical = 4.dp)
+            .clipToBounds()
             .animateContentSize()
             // Параллакс: при прокрутке шапка уходит медленнее и затухает.
             .graphicsLayer {
@@ -488,13 +800,13 @@ private fun ProfileHeader(
             // Баннер видят только пользователи Yougram; аватар наполовину заходит на него.
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 if (custom != null) {
-                    CustomBannerImage(custom.version, Modifier.fillMaxWidth().height(150.dp).fadeInOnce(500))
+                    CustomBannerImage(custom.version, Modifier.fillMaxWidth().height(116.dp).fadeInOnce(500))
                 } else if (banner != null) {
-                    ProfileBanner(banner, Modifier.fillMaxWidth().height(150.dp).fadeInOnce(500))
+                    ProfileBanner(banner, Modifier.fillMaxWidth().height(116.dp).fadeInOnce(500))
                 }
                 Box(
                     Modifier
-                        .padding(top = 90.dp)
+                        .padding(top = 72.dp)
                         .popIn(entered),
                 ) {
                     FileAvatar(
@@ -507,19 +819,17 @@ private fun ProfileHeader(
                             onLongClick = onAvatarLongClick,
                             onClick = onAvatarClick,
                         ),
-                        size = 108.dp,
-                        borderWidth = 4.dp,
+                        size = 84.dp,
+                        borderWidth = 3.dp,
                         borderColor = MaterialTheme.colorScheme.surface,
                     )
                 }
             }
         } else {
-            // Без баннера: аватар в «цветочном» ореоле контейнера primary.
             Box(
                 Modifier.popIn(entered),
                 contentAlignment = Alignment.Center,
             ) {
-                // Аватар целиком заполняет «звезду», без ореола вокруг.
                 FileAvatar(
                     title = details.title,
                     fileId = details.avatarFileId,
@@ -530,29 +840,43 @@ private fun ProfileHeader(
                         onLongClick = onAvatarLongClick,
                         onClick = onAvatarClick,
                     ),
-                    size = 132.dp,
-                    shape = MaterialShapes.Cookie9Sided.toShape(),
+                    size = 88.dp,
+                    shape = CircleShape,
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             Text(
                 details.title,
-                style = MaterialTheme.typography.headlineSmallEmphasized,
+                style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            YougramBadge(details.chatId, Modifier.padding(start = 6.dp), size = 20.dp)
+            if (details.emojiStatusId != 0L) {
+                Spacer(Modifier.width(5.dp))
+                Box(Modifier.size(18.dp)) {
+                    app.yougram.feature.chat.ui.CustomEmojiView(
+                        id = details.emojiStatusId,
+                        customEmoji = viewModel::customEmoji,
+                        fileState = viewModel::fileState,
+                        download = viewModel::download,
+                        animated = rememberDeviceTier() != DeviceTier.Low,
+                        allowVideo = false,
+                        fallbackSize = 15.sp,
+                    )
+                }
+            }
+            YougramBadge(details.chatId, Modifier.padding(start = 6.dp), size = 18.dp)
         }
         // Статус («в сети», «был(а) недавно») плавно сменяется без скачка.
         Crossfade(details.subtitle, label = "subtitle") { subtitle ->
             if (subtitle.isNotEmpty()) {
                 Text(
                     subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
@@ -569,9 +893,15 @@ private fun ProfileHeader(
 @Composable
 private fun ActionsGroup(actions: List<ProfileAction>) {
     val scheme = MaterialTheme.colorScheme
-    val outer = 24.dp
+    val outer = 18.dp
     val inner = 4.dp
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    val scroll = actions.size > 4
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .let { if (scroll) it.horizontalScroll(rememberScrollState()) else it },
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         actions.forEachIndexed { index, action ->
             val danger = action.label == tr("Покинуть")
             val first = index == 0
@@ -584,18 +914,24 @@ private fun ActionsGroup(actions: List<ProfileAction>) {
             )
             Surface(
                 onClick = action.onClick,
-                modifier = Modifier.weight(1f).heightIn(min = 76.dp),
+                modifier = (if (scroll) Modifier.widthIn(min = 78.dp, max = 104.dp) else Modifier.weight(1f)).heightIn(min = 58.dp),
                 shape = shape,
                 color = if (danger) scheme.errorContainer else scheme.secondaryContainer,
                 contentColor = if (danger) scheme.onErrorContainer else scheme.onSecondaryContainer,
             ) {
                 Column(
-                    Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
+                    Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                    verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
                 ) {
-                    Icon(action.icon, contentDescription = null, modifier = Modifier.size(24.dp))
-                    Text(action.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Icon(action.icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Text(
+                        action.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -668,15 +1004,23 @@ private fun DeletedGroup(messages: List<MessageItem>) {
     }
 }
 
-/** Вкладки общих материалов: «Медиа / Файлы / Ссылки / Удалённые» в связанной группе кнопок. */
+/** Горизонтально прокручиваемые вкладки профиля («Медиа / Файлы / Музыка / Ссылки / Подарки / Удалённые»). */
 @Composable
-private fun TabSwitcher(selected: ProfileTab, onSelect: (ProfileTab) -> Unit) {
-    ConnectedChoiceGroup(
-        options = ProfileTab.entries,
-        selected = selected,
-        label = { it.label },
-        onSelect = onSelect,
-    )
+private fun TabSwitcher(options: List<ProfileTab>, selected: ProfileTab, onSelect: (ProfileTab) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        options.forEach { option ->
+            FilterChip(
+                selected = option == selected,
+                onClick = { onSelect(option) },
+                label = { Text(option.label, maxLines = 1) },
+            )
+        }
+    }
 }
 
 @Composable
@@ -876,12 +1220,32 @@ private fun ProfileMusicStrip(media: MediaItem, viewModel: ProfileViewModel, onO
 }
 
 @Composable
-private fun MusicRow(media: MediaItem, viewModel: ProfileViewModel) {
+private fun MusicRow(
+    media: MediaItem,
+    viewModel: ProfileViewModel,
+    canAddToProfile: Boolean = false,
+    canRemoveFromProfile: Boolean = false,
+    onAdd: () -> Unit = {},
+    onRemove: () -> Unit = {},
+) {
     val full by remember(media.fileId) { viewModel.fileState(media.fileId) }.collectAsState(FileState())
     SettingGroup {
         item {
-            app.yougram.feature.chat.ui.AudioFileRow(media, full, Modifier.fillMaxWidth()) {
-                viewModel.download(media.fileId, 16)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    app.yougram.feature.chat.ui.AudioFileRow(media, full, Modifier.fillMaxWidth()) {
+                        viewModel.download(media.fileId, 16)
+                    }
+                }
+                if (canRemoveFromProfile) {
+                    IconButton(onClick = onRemove) {
+                        Icon(Icons.Filled.Delete, contentDescription = tr("Убрать из профиля"), tint = MaterialTheme.colorScheme.error)
+                    }
+                } else if (canAddToProfile) {
+                    IconButton(onClick = onAdd) {
+                        Icon(Icons.Filled.Add, contentDescription = tr("Добавить в профиль"), tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
             }
         }
     }
@@ -931,4 +1295,310 @@ private fun ProfileVideoDialog(media: MediaItem, viewModel: ProfileViewModel, on
             Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) { LoadingIndicator(contained = true) }
         }
     }
+}
+
+/** Отрисовка стикера подарка (TGS / WebM / статичный WebP) с запасным эмодзи. */
+@Composable
+private fun GiftStickerThumb(
+    sticker: StickerItem,
+    viewModel: ProfileViewModel,
+    modifier: Modifier = Modifier,
+) {
+    LaunchedEffect(sticker.fileId) { viewModel.download(sticker.fileId, 16) }
+    LaunchedEffect(sticker.thumbFileId) { sticker.thumbFileId?.let { viewModel.download(it, 16) } }
+    val full by remember(sticker.fileId) { viewModel.fileState(sticker.fileId) }.collectAsState(FileState())
+    val thumb by remember(sticker.thumbFileId) {
+        sticker.thumbFileId?.let(viewModel::fileState) ?: flowOf(FileState())
+    }.collectAsState(FileState())
+    val stillPath = if (sticker.format == StickerFmt.STATIC) (full.path ?: thumb.path) else thumb.path
+    val still = rememberFileBitmap(stillPath, 192)
+    val animated = rememberDeviceTier() != DeviceTier.Low
+    val path = full.path
+    val showTgs = path != null && sticker.format == StickerFmt.TGS && (animated || still == null)
+    val showWebm = path != null && sticker.format == StickerFmt.WEBM && animated
+    Box(modifier, contentAlignment = Alignment.Center) {
+        if (still != null && !showTgs && !showWebm) {
+            Image(still, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        } else if (!showTgs && !showWebm && sticker.emoji.isNotEmpty()) {
+            Text(sticker.emoji, fontSize = 36.sp)
+        }
+        if (showTgs && path != null) {
+            app.yougram.feature.chat.ui.TgsSticker(path, Modifier.fillMaxSize(), animate = animated)
+        } else if (showWebm && path != null) {
+            app.yougram.feature.chat.ui.LoopingVideo(path, Modifier.fillMaxSize(), crop = false)
+        }
+    }
+}
+
+@Composable
+private fun GiftCard(
+    gift: ReceivedGiftItem,
+    viewModel: ProfileViewModel,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = MaterialTheme.shapes.large,
+        color = if (gift.isUpgraded) scheme.tertiaryContainer else scheme.surfaceContainerHigh,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            GiftStickerThumb(gift.sticker, viewModel, Modifier.size(64.dp))
+            val badge = when {
+                gift.isUpgraded && gift.number > 0 -> "#${gift.number}"
+                gift.starCount > 0L -> "⭐ ${gift.starCount}"
+                else -> gift.title
+            }
+            Text(
+                badge,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (gift.isUpgraded) scheme.onTertiaryContainer else scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ImportMusicDialog(
+    busy: Boolean,
+    onImport: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    var link by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("Добавить музыку по ссылке") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Вставьте ссылку на канал, группу, приглашение или конкретный пост с аудиозаписью.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = link,
+                    onValueChange = { link = it },
+                    enabled = !busy,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("https://t.me/channel или @username") },
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(
+                        onClick = {
+                            val clip = context.getSystemService(ClipboardManager::class.java)
+                                ?.primaryClip?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
+                            if (clip.isNotEmpty()) link = clip
+                            else Toast.makeText(context, tr("Буфер обмена пуст"), Toast.LENGTH_SHORT).show()
+                        },
+                        enabled = !busy,
+                    ) {
+                        Text("Вставить")
+                    }
+                    if (busy) {
+                        LoadingIndicator(Modifier.size(22.dp))
+                        Text("Загрузка треков…", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onImport(link) },
+                enabled = !busy && link.isNotBlank(),
+            ) {
+                Text("Добавить")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) { Text("Отмена") }
+        },
+    )
+}
+
+@Composable
+private fun SendGiftDialog(
+    recipientTitle: String,
+    catalog: List<GiftCatalogItem>,
+    loading: Boolean,
+    sending: Boolean,
+    viewModel: ProfileViewModel,
+    onSend: (GiftCatalogItem, note: String, hideName: Boolean, payUpgrade: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var selected by remember(catalog) { mutableStateOf(catalog.firstOrNull()) }
+    var note by remember { mutableStateOf("") }
+    var hideName by remember { mutableStateOf(false) }
+    var payUpgrade by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = { if (!sending) onDismiss() },
+        title = {
+            Text(
+                if (recipientTitle.isNotBlank()) tr("Подарок для «{0}»", recipientTitle) else tr("Отправить подарок"),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                when {
+                    loading -> Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
+                        LoadingIndicator(Modifier.size(32.dp))
+                    }
+                    catalog.isEmpty() -> Text(
+                        "Список доступных подарков пуст",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    else -> {
+                        val rows = catalog.chunked(3)
+                        LazyColumn(
+                            Modifier.fillMaxWidth().heightIn(max = 260.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            items(rows.size, key = { "cat$it" }) { idx ->
+                                val row = rows[idx]
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    row.forEach { gift ->
+                                        val isPicked = selected?.id == gift.id
+                                        Surface(
+                                            onClick = { if (!sending) selected = gift },
+                                            modifier = Modifier.weight(1f),
+                                            shape = MaterialTheme.shapes.medium,
+                                            color = if (isPicked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        ) {
+                                            Column(
+                                                Modifier.padding(6.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                            ) {
+                                                GiftStickerThumb(gift.sticker, viewModel, Modifier.size(48.dp))
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Icon(Icons.Filled.Star, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary)
+                                                    Text(gift.starCount.toString(), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                                }
+                                                gift.remainingCount?.let { rem ->
+                                                    Text(
+                                                        tr("ост. {0}", rem),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontSize = 10.sp,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = note,
+                            onValueChange = { if (it.length <= 128) note = it },
+                            enabled = !sending,
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            placeholder = { Text("Подпись к подарку (необязательно)") },
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().clickable(enabled = !sending) { hideName = !hideName },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = hideName, onCheckedChange = { if (!sending) hideName = it })
+                            Text("Скрыть моё имя", style = MaterialTheme.typography.bodySmall)
+                        }
+                        val picked = selected
+                        if (picked != null && picked.upgradeStarCount > 0L) {
+                            Row(
+                                Modifier.fillMaxWidth().clickable(enabled = !sending) { payUpgrade = !payUpgrade },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(checked = payUpgrade, onCheckedChange = { if (!sending) payUpgrade = it })
+                                Text(tr("Оплатить улучшение (+{0} ⭐)", picked.upgradeStarCount), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            val picked = selected
+            val totalStars = (picked?.starCount ?: 0L) + if (payUpgrade) (picked?.upgradeStarCount ?: 0L) else 0L
+            Button(
+                onClick = { picked?.let { onSend(it, note, hideName, payUpgrade && it.upgradeStarCount > 0L) } },
+                enabled = !sending && picked != null,
+            ) {
+                Text(if (sending) tr("Отправка…") else tr("Отправить · {0} ⭐", totalStars))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !sending) { Text("Отмена") }
+        },
+    )
+}
+
+@Composable
+private fun GiftDetailsDialog(
+    gift: ReceivedGiftItem,
+    viewModel: ProfileViewModel,
+    onDismiss: () -> Unit,
+) {
+    val fmt = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                if (gift.isUpgraded && gift.number > 0) "${gift.title} #${gift.number}" else gift.title,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        text = {
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                GiftStickerThumb(gift.sticker, viewModel, Modifier.size(96.dp))
+                val from = when {
+                    gift.isPrivate -> tr("Скрытый отправитель")
+                    gift.senderName != null -> tr("От: {0}", gift.senderName)
+                    else -> null
+                }
+                if (from != null) {
+                    Text(from, style = MaterialTheme.typography.bodyMedium)
+                }
+                if (gift.starCount > 0L) {
+                    Text("⭐ ${gift.starCount}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                }
+                if (gift.text.isNotBlank()) {
+                    Text(gift.text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                }
+                if (gift.date > 0) {
+                    Text(
+                        fmt.format(Date(gift.date * 1000L)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Закрыть") }
+        },
+    )
 }

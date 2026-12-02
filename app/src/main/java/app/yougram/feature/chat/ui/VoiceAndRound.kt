@@ -18,15 +18,20 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -119,11 +124,11 @@ fun VoiceNoteRow(media: MediaItem, viewModel: ChatViewModel, full: FileState) {
     val cornerSpec: FiniteAnimationSpec<Dp> = if (lowTier) snap() else motion.fastSpatialSpec()
     val iconFadeSpec: FiniteAnimationSpec<Float> = if (lowTier) tween(100) else motion.defaultEffectsSpec()
     val buttonCorner by animateDpAsState(if (active) 22.dp else 14.dp, cornerSpec, label = "voiceButtonCorner")
-    val played = MaterialTheme.colorScheme.primary
-    val rest = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+    val played = androidx.compose.material3.LocalContentColor.current
+    val rest = played.copy(alpha = 0.35f)
 
     Row(
-        Modifier.width(240.dp).padding(horizontal = 8.dp, vertical = 6.dp),
+        Modifier.widthIn(max = 240.dp).fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Кнопка воспроизведения: в покое — «квадрат со скруглением», при воспроизведении — круг.
@@ -158,8 +163,21 @@ fun VoiceNoteRow(media: MediaItem, viewModel: ChatViewModel, full: FileState) {
             }
         }
         Spacer(Modifier.width(10.dp))
-        Column {
-            Canvas(Modifier.width(150.dp).height(28.dp)) {
+        val speed by AudioPlayback.speed.collectAsState()
+        Column(Modifier.weight(1f)) {
+            Canvas(
+                Modifier
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .pointerInput(media.fileId, isCurrent, full.path) {
+                        detectTapGestures { offset ->
+                            val path = full.path ?: return@detectTapGestures
+                            val frac = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                            if (!isCurrent) AudioPlayback.toggle(media.fileId, path)
+                            AudioPlayback.seekTo(frac)
+                        }
+                    },
+            ) {
                 val step = size.width / WaveBars
                 val barWidth = step * 0.6f
                 val shown = if (isCurrent) progress else 0f
@@ -173,11 +191,27 @@ fun VoiceNoteRow(media: MediaItem, viewModel: ChatViewModel, full: FileState) {
                     )
                 }
             }
-            Text(
-                formatDuration(media.duration),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                val elapsed = if (isCurrent && media.duration > 0) (progress * media.duration).toInt() else media.duration
+                Text(
+                    formatDuration(elapsed),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = rest.copy(alpha = 0.72f),
+                )
+                if (isCurrent) {
+                    val speedText = (if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()) + "×"
+                    Text(
+                        speedText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = played,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(played.copy(alpha = 0.12f))
+                            .clickable { AudioPlayback.cycleSpeed() }
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+            }
         }
     }
 }

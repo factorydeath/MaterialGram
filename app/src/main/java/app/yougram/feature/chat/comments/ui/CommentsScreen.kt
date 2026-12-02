@@ -19,14 +19,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -34,7 +34,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.automirrored.filled.Send
+import app.yougram.core.ui.component.CustomEmojiSpan
+import app.yougram.core.ui.component.openExternally
+import app.yougram.core.ui.component.rememberLinkified
+import app.yougram.feature.chat.ui.rememberEmojiInlineContent
+import dev.g000sha256.tdl.dto.TextEntityTypeCustomEmoji
 import app.yougram.core.ui.component.LoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -144,9 +151,9 @@ fun CommentsScreen(
             Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .height(topInset + BarHeight)
+                .heightIn(min = topInset + BarHeight)
                 .glassTopBar(backdrop, glass)
-                .padding(top = topInset)
+                .padding(top = topInset, bottom = 6.dp)
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -162,12 +169,13 @@ fun CommentsScreen(
             }
             Spacer(Modifier.width(16.dp))
             Column {
-                Text("Комментарии", style = MaterialTheme.typography.titleLarge)
+                Text("Комментарии", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (state.comments.isNotEmpty()) {
                     Text(
                         "${state.comments.size}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
                     )
                 }
             }
@@ -179,9 +187,8 @@ fun CommentsScreen(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .imePadding()
                 .glass(backdrop, glass, BottomBarShape, tint = barTint())
-                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
                 .padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.Bottom,
@@ -224,8 +231,33 @@ private fun CommentRow(msg: Message, sender: SenderInfo?, prefs: ChatPrefs) {
         bottomEnd = if (mine) 4.dp else r,
     )
     val name = sender?.name.orEmpty()
-    val text = (msg.content as? MessageText)?.text?.text ?: "[вложение]"
+    val formatted = (msg.content as? MessageText)?.text
+    val text = formatted?.text ?: "[вложение]"
+    val emojis = remember(formatted) {
+        formatted?.entities.orEmpty().filterNotNull().mapNotNull { e ->
+            (e.type as? TextEntityTypeCustomEmoji)?.let { CustomEmojiSpan(e.offset, e.length, it.customEmojiId) }
+        }
+    }
     val time = remember(msg.date) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(msg.date * 1000L)) }
+    val ctx = LocalContext.current
+    val repo = remember(ctx) { (ctx.applicationContext as app.yougram.YougramApp).container.chatRepository }
+    val openLink = app.yougram.core.ui.component.LocalOpenLink.current
+    val openUsername = app.yougram.core.ui.component.LocalOpenUsername.current
+    val annotated = rememberLinkified(
+        text = text,
+        linkColor = MaterialTheme.colorScheme.primary,
+        onOpen = { openLink(it) },
+        onMention = openUsername,
+        emojis = emojis,
+    )
+    val inlineContent = rememberEmojiInlineContent(
+        emojis = emojis,
+        customEmoji = repo::customEmoji,
+        fileState = repo::fileState,
+        download = repo::download,
+        size = prefs.textSize.sp,
+        animated = true,
+    )
 
     Row(
         Modifier.fillMaxWidth(),
@@ -252,7 +284,15 @@ private fun CommentRow(msg: Message, sender: SenderInfo?, prefs: ChatPrefs) {
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text(text, fontSize = prefs.textSize.sp)
+                BasicText(
+                    text = annotated,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = LocalContentColor.current,
+                        fontSize = prefs.textSize.sp,
+                        lineHeight = (prefs.textSize * 1.32f).sp,
+                    ),
+                    inlineContent = inlineContent,
+                )
                 Text(
                     time,
                     style = MaterialTheme.typography.labelSmall,

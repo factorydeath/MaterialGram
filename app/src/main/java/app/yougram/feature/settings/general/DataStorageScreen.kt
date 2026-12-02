@@ -232,11 +232,10 @@ fun DataStorageScreen(viewModel: SettingsDetailsViewModel, settings: SettingsRep
         )
         DataDialog.Drafts -> ConfirmDialog(
             title = "Удалить черновики?",
-            text = "Все несохранённые черновики сообщений будут удалены.",
+            text = "Все несохранённые черновики сообщений во всех чатах будут удалены.",
             confirmLabel = "Удалить",
             onConfirm = {
-                Toast.makeText(context, tr("Удаление черновиков появится после интеграции с TDLib"), Toast.LENGTH_SHORT).show()
-                dialog = null
+                viewModel.clearAllDrafts { dialog = null }
             },
             onDismiss = { dialog = null },
         )

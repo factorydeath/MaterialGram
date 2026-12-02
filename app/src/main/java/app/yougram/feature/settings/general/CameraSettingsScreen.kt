@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import app.yougram.core.settings.CameraApiChoice
 import app.yougram.core.settings.SettingsRepository
 import app.yougram.core.settings.VideoCameraChoice
 import app.yougram.feature.settings.component.CheckSwitch
@@ -27,6 +28,7 @@ fun CameraSettingsScreen(settings: SettingsRepository, contentPadding: PaddingVa
     val prefs by settings.camera.collectAsState()
     var expanded by remember { mutableStateOf(true) }
     var dialog by remember { mutableStateOf(false) }
+    var apiDialog by remember { mutableStateOf(false) }
 
     // Сколько из пяти опций включено: тип камеры всегда активен.
     val enabled = listOf(true, prefs.advanced, prefs.rememberLast, prefs.zoomSlider, prefs.staticZoom).count { it }
@@ -36,8 +38,9 @@ fun CameraSettingsScreen(settings: SettingsRepository, contentPadding: PaddingVa
             item {
                 SettingRow(
                     "Тип камеры",
-                    value = "Camera X",
+                    value = prefs.cameraApi.label,
                     icon = Icons.Filled.CameraAlt,
+                    onClick = { apiDialog = true },
                 )
             }
             item {
@@ -107,6 +110,20 @@ fun CameraSettingsScreen(settings: SettingsRepository, contentPadding: PaddingVa
                 dialog = false
             },
             onDismiss = { dialog = false },
+        )
+    }
+
+    if (apiDialog) {
+        ChoiceDialog(
+            title = "Тип камеры",
+            options = CameraApiChoice.entries,
+            selected = prefs.cameraApi,
+            label = { it.label },
+            onSelect = { v ->
+                settings.updateCamera { it.copy(cameraApi = v) }
+                apiDialog = false
+            },
+            onDismiss = { apiDialog = false },
         )
     }
 }

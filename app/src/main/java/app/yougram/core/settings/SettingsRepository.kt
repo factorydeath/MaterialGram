@@ -120,10 +120,16 @@ enum class VideoCameraChoice(val label: String) {
     Back("Задняя"),
 }
 
+enum class CameraApiChoice(val label: String) {
+    CameraX("CameraX"),
+    Camera2("Camera 2 API"),
+}
+
 /** Настройки камеры для видеосообщений. */
 data class CameraPrefs(
     /** Мастер-переключатель расширенных настроек. */
     val advanced: Boolean = true,
+    val cameraApi: CameraApiChoice = CameraApiChoice.CameraX,
     val videoCamera: VideoCameraChoice = VideoCameraChoice.Main,
     val rememberLast: Boolean = true,
     val zoomSlider: Boolean = true,
@@ -606,7 +612,11 @@ class SettingsRepository(private val context: Context) {
         _chatPrefs.value = c
         app.yougram.core.ui.Haptics.enabled = c.haptics
         app.yougram.core.ui.Haptics.intensity = c.hapticsIntensity
+        if (_inAppBrowser.value != c.inAppBrowser) {
+            _inAppBrowser.value = c.inAppBrowser
+        }
         prefs.edit()
+            .putBoolean("in_app_browser", c.inAppBrowser)
             .putInt("c_text_size", c.textSize)
             .putInt("c_bubble_radius", c.bubbleRadius)
             .putInt("c_name_color", c.nameColor)
@@ -845,6 +855,7 @@ class SettingsRepository(private val context: Context) {
     private val _camera = MutableStateFlow(
         CameraPrefs(
             advanced = prefs.getBoolean("cam_advanced", true),
+            cameraApi = CameraApiChoice.entries.getOrElse(prefs.getInt("cam_api", 0)) { CameraApiChoice.CameraX },
             videoCamera = VideoCameraChoice.entries.getOrElse(prefs.getInt("cam_video", 0)) { VideoCameraChoice.Main },
             rememberLast = prefs.getBoolean("cam_remember", true),
             zoomSlider = prefs.getBoolean("cam_zoom_slider", true),
@@ -859,6 +870,7 @@ class SettingsRepository(private val context: Context) {
         _camera.value = c
         prefs.edit()
             .putBoolean("cam_advanced", c.advanced)
+            .putInt("cam_api", c.cameraApi.ordinal)
             .putInt("cam_video", c.videoCamera.ordinal)
             .putBoolean("cam_remember", c.rememberLast)
             .putBoolean("cam_zoom_slider", c.zoomSlider)
@@ -1080,12 +1092,18 @@ class SettingsRepository(private val context: Context) {
         prefs.edit().putLong("yougram_banner_custom", version).apply()
     }
 
-    private val _inAppBrowser = MutableStateFlow(prefs.getBoolean("in_app_browser", true))
+    private val _inAppBrowser = MutableStateFlow(
+        prefs.getBoolean("in_app_browser", prefs.getBoolean("c_in_app_browser", true)),
+    )
     /** Открывать ссылки из чатов во встроенном браузере. */
     val inAppBrowser: StateFlow<Boolean> = _inAppBrowser.asStateFlow()
 
     fun setInAppBrowser(value: Boolean) {
         _inAppBrowser.value = value
-        prefs.edit().putBoolean("in_app_browser", value).apply()
+        _chatPrefs.update { it.copy(inAppBrowser = value) }
+        prefs.edit()
+            .putBoolean("in_app_browser", value)
+            .putBoolean("c_in_app_browser", value)
+            .apply()
     }
 }

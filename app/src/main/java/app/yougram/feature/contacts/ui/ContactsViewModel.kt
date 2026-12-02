@@ -51,6 +51,20 @@ class ContactsViewModel(private val repository: ChatRepository) : ViewModel() {
         }
     }
 
+    fun addContact(phone: String, firstName: String, lastName: String, onOpened: (Long) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val chatId = repository.addContactByPhone(phone, firstName, lastName)
+                refresh()
+                onOpened(chatId)
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
+    fun clearError() = _state.update { it.copy(error = null) }
+
     fun fileState(fileId: Int): Flow<FileState> = repository.fileState(fileId)
 
     companion object {

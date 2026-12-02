@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 object AudioPlayback {
     private var player: MediaPlayer? = null
 
+    private val Speeds = listOf(1f, 1.5f, 2f)
     private val _current = MutableStateFlow<Int?>(null)
 
     /** id файла, который сейчас загружен в плеер (играет или на паузе). */
@@ -20,6 +21,33 @@ object AudioPlayback {
     private val _progress = MutableStateFlow(0f)
     val progress: StateFlow<Float> = _progress.asStateFlow()
 
+    private val _speed = MutableStateFlow(1f)
+    val speed: StateFlow<Float> = _speed.asStateFlow()
+
+    private fun applySpeed(p: MediaPlayer) {
+        val s = _speed.value
+        runCatching {
+            val playingNow = p.isPlaying
+            p.playbackParams = p.playbackParams.setSpeed(s)
+            if (!playingNow && p.isPlaying) p.pause()
+        }
+    }
+
+    fun cycleSpeed() {
+        val idx = Speeds.indexOfFirst { kotlin.math.abs(it - _speed.value) < 0.05f }
+        _speed.value = Speeds[(idx + 1) % Speeds.size]
+        player?.let { if (_playing.value) applySpeed(it) }
+    }
+
+    fun seekTo(fraction: Float) {
+        val p = player ?: return
+        val total = runCatching { p.duration }.getOrDefault(0)
+        if (total <= 0) return
+        val f = fraction.coerceIn(0f, 1f)
+        runCatching { p.seekTo((f * total).toInt()) }
+        _progress.value = f
+    }
+
     fun toggle(fileId: Int, path: String) {
         val active = player
         if (_current.value == fileId && active != null) {
@@ -28,6 +56,7 @@ object AudioPlayback {
                 _playing.value = false
             } else {
                 active.start()
+                applySpeed(active)
                 _playing.value = true
             }
             return
@@ -43,6 +72,7 @@ object AudioPlayback {
             }
             p.prepare()
             p.start()
+            applySpeed(p)
         } catch (e: Exception) {
             runCatching { p.release() }
             return
