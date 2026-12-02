@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import app.yougram.core.i18n.Text
 import androidx.compose.runtime.Composable
@@ -40,7 +42,7 @@ import kotlinx.coroutines.delay
 fun AudioFileRow(
     media: MediaItem,
     full: FileState,
-    modifier: Modifier = Modifier.width(260.dp),
+    modifier: Modifier = Modifier.widthIn(max = 260.dp).fillMaxWidth(),
     onDownload: () -> Unit,
 ) {
     val current by AudioPlayback.current.collectAsState()
@@ -83,7 +85,8 @@ fun AudioFileRow(
             }
         }
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.fillMaxWidth()) {
+        val subColor = LocalContentColor.current.copy(alpha = 0.72f)
+        Column(Modifier.weight(1f)) {
             Text(
                 media.name.ifBlank { "Аудио" },
                 style = MaterialTheme.typography.bodyMedium,
@@ -94,7 +97,7 @@ fun AudioFileRow(
                 Text(
                     media.artist,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = subColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -111,7 +114,7 @@ fun AudioFileRow(
             Text(
                 "%d:%02d".format(media.duration / 60, media.duration % 60),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = subColor,
             )
         }
     }

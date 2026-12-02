@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package app.yougram.feature.chat.ui
 
 import app.yougram.core.i18n.tr
@@ -15,8 +17,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.runtime.produceState
 import androidx.compose.foundation.Image
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -45,6 +50,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -56,6 +62,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
@@ -154,12 +161,31 @@ fun MessageMenu(
     /** Личная заметка к сообщению (только на этом устройстве); null — пункта нет. */
     onNote: (() -> Unit)? = null,
     hasNote: Boolean = false,
+    /** Перевести текст сообщения; null — пункта нет. */
+    onTranslate: (() -> Unit)? = null,
+    translated: Boolean = false,
+    /** Выбрать сообщение (режим множественного выделения); null — пункта нет. */
+    onSelect: (() -> Unit)? = null,
     /** Чат сообщения: передаётся пунктам плагинов в событии action. */
     chatId: Long = 0L,
     /** Снимок и позиция сообщения: если задан, сообщение остаётся чётким, а всё остальное размывается. */
     anchor: MessageAnchor? = null,
+    /** ViewModel чата для показа премиум-эмодзи в реакциях; null — только обычные эмодзи. */
+    viewModel: ChatViewModel? = null,
+    /** Разрешены ли кастомные эмодзи-реакции в этом сообщении. */
+    allowCustomEmoji: Boolean = false,
 ) {
     val mine = message.reactions.filter { it.chosen }.map { it.emoji }.toSet()
+    var reactionsExpanded by remember { mutableStateOf(false) }
+    val customSets by (viewModel?.customEmojiSets ?: kotlinx.coroutines.flow.MutableStateFlow(emptyList())).collectAsState()
+    LaunchedEffect(reactionsExpanded, allowCustomEmoji, viewModel) {
+        if (reactionsExpanded && allowCustomEmoji) viewModel?.loadCustomEmojiSets()
+    }
+    val readInfo by produceState<app.yougram.feature.chat.data.MessageReadInfo?>(null, message.id, viewModel) {
+        value = if (viewModel != null && message.isOutgoing && !message.isService) {
+            runCatching { viewModel.loadReadInfo(message.id) }.getOrNull()
+        } else null
+    }
     val lowTier = rememberDeviceTier() == DeviceTier.Low
 
     val pluginApi = app.yougram.plugin.LocalPluginApi.current
@@ -168,10 +194,12 @@ fun MessageMenu(
     val actions = buildList {
         if (app.yougram.plugin.PluginUi.MENU_REPLY !in hidden) add(MenuAction(Icons.AutoMirrored.Filled.Reply, tr("Ответить")) { onReply() })
         if (onCopy != null) add(MenuAction(Icons.Filled.ContentCopy, tr("Копировать")) { onCopy() })
+        if (onTranslate != null) add(MenuAction(Icons.Filled.Translate, tr(if (translated) "Скрыть перевод" else "Перевести")) { onTranslate() })
         if (onCopyLink != null) add(MenuAction(Icons.Filled.Link, tr("Копировать ссылку")) { onCopyLink() })
         if (canSave && app.yougram.plugin.PluginUi.MENU_SAVE !in hidden) add(MenuAction(Icons.Filled.Download, tr("Сохранить в галерею")) { onSave() })
         if (canSave && onExport != null && app.yougram.plugin.PluginUi.MENU_EXPORT !in hidden) add(MenuAction(Icons.Filled.FolderOpen, tr("Сохранить в файлы")) { onExport() })
         if (onNote != null) add(MenuAction(Icons.Filled.Bookmark, tr(if (hasNote) "Заметка (есть)" else "Добавить заметку")) { onNote() })
+        if (onSelect != null) add(MenuAction(Icons.Filled.CheckCircle, tr("Выбрать")) { onSelect() })
         if (app.yougram.plugin.PluginUi.MENU_FORWARD !in hidden) add(MenuAction(Icons.AutoMirrored.Filled.Send, tr("Переслать")) { onForward() })
         if (app.yougram.plugin.PluginUi.MENU_PIN !in hidden) add(MenuAction(Icons.Filled.PushPin, if (isPinned) "Открепить" else "Закрепить") { onPin() })
         if (canEdit && app.yougram.plugin.PluginUi.MENU_EDIT !in hidden) add(MenuAction(Icons.Filled.Edit, tr("Изменить")) { onEdit() })
@@ -240,8 +268,11 @@ fun MessageMenu(
                 val safeBottom = WindowInsets.systemBars.getBottom(density) + edge
                 // Меню сверху, сообщение под ним; вся группа по центру экрана, если помещается.
                 val startTop = ((screenH - groupH) / 2).coerceIn(safeTop, maxOf(safeTop, screenH - safeBottom - groupH))
-                val startPad = if (outgoing) edge else left.coerceAtLeast(edge)
-                val endPad = if (outgoing) (screenW - (left + msgW)).coerceAtLeast(edge) else edge
+                val msgShiftX = if (outgoing) {
+                    (left + msgW - (screenW - edge)).toFloat()
+                } else {
+                    (left - edge).coerceAtLeast(0).toFloat()
+                }
                 // Где сообщение окажется в итоге; в начале оно стоит на своём старом месте.
                 val finalTop = startTop + pillPx + gap + actionsPx + gap
                 val fromShift = (top - finalTop).toFloat()
@@ -252,13 +283,25 @@ fun MessageMenu(
                         .padding(
                             top = with(density) { startTop.toDp() },
                             bottom = with(density) { safeBottom.toDp() },
-                            start = with(density) { startPad.toDp() },
-                            end = with(density) { endPad.toDp() },
+                            start = with(density) { edge.toDp() },
+                            end = with(density) { edge.toDp() },
                         ),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     horizontalAlignment = if (outgoing) Alignment.End else Alignment.Start,
                 ) {
-                    ReactionsPill(reactions, mine, onReact, onDismiss, popIn.onSizeChanged { pillPx = it.height })
+                    ReactionsPill(
+                        reactions = reactions,
+                        chosenSet = mine,
+                        onReact = onReact,
+                        onDismiss = onDismiss,
+                        expanded = reactionsExpanded,
+                        onToggleExpand = { reactionsExpanded = !reactionsExpanded },
+                        canExpand = allowCustomEmoji || reactions.size > 7,
+                        viewModel = viewModel,
+                        allowCustomEmoji = allowCustomEmoji,
+                        customSets = customSets,
+                        modifier = popIn.onSizeChanged { pillPx = it.height },
+                    )
                     ActionsList(actions, onDismiss, popIn.onSizeChanged { actionsPx = it.height })
                     // Сообщение «уезжает» с прежнего места под меню.
                     Image(
@@ -266,14 +309,37 @@ fun MessageMenu(
                         contentDescription = null,
                         modifier = Modifier
                             .size(with(density) { msgW.toDp() }, with(density) { msgH.toDp() })
-                            .graphicsLayer { translationY = fromShift * (1f - prog.value) },
+                            .graphicsLayer {
+                                translationX = msgShiftX * (1f - prog.value)
+                                translationY = fromShift * (1f - prog.value)
+                            },
                     )
-                    TimePill(message, isRead, popIn)
+                    TimePill(message, isRead, readInfo, viewModel, popIn)
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    ReactionsPill(reactions, mine, onReact, onDismiss, popIn)
-                    TimePill(message, isRead, popIn)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .windowInsetsPadding(WindowInsets.systemBars)
+                        .padding(horizontal = 8.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    ReactionsPill(
+                        reactions = reactions,
+                        chosenSet = mine,
+                        onReact = onReact,
+                        onDismiss = onDismiss,
+                        expanded = reactionsExpanded,
+                        onToggleExpand = { reactionsExpanded = !reactionsExpanded },
+                        canExpand = allowCustomEmoji || reactions.size > 7,
+                        viewModel = viewModel,
+                        allowCustomEmoji = allowCustomEmoji,
+                        customSets = customSets,
+                        modifier = popIn,
+                    )
+                    TimePill(message, isRead, readInfo, viewModel, popIn)
                     ActionsList(actions, onDismiss, popIn)
                 }
             }
@@ -285,59 +351,210 @@ fun MessageMenu(
 class MessageAnchor(val position: Offset, val size: IntSize, val bitmap: ImageBitmap?)
 
 @Composable
+private fun ReactionBadgeIcon(
+    emoji: String,
+    viewModel: ChatViewModel?,
+    sizeDp: Int = 26,
+) {
+    val ceId = if (emoji.startsWith("ce:")) emoji.removePrefix("ce:").toLongOrNull() else null
+    if (ceId != null && viewModel != null) {
+        val tier = rememberDeviceTier()
+        Box(Modifier.size(sizeDp.dp)) {
+            CustomEmojiView(
+                id = ceId,
+                viewModel = viewModel,
+                animated = viewModel.animateEmoji && tier != DeviceTier.Low,
+                allowVideo = tier == DeviceTier.High,
+                fallbackSize = (sizeDp - 4).sp,
+            )
+        }
+    } else if (ceId == null) {
+        Text(emoji, fontSize = sizeDp.sp)
+    }
+}
+
+@Composable
 private fun ReactionsPill(
     reactions: List<String>,
     chosenSet: Set<String>,
     onReact: (String) -> Unit,
     onDismiss: () -> Unit,
+    expanded: Boolean = false,
+    onToggleExpand: () -> Unit = {},
+    canExpand: Boolean = false,
+    viewModel: ChatViewModel? = null,
+    allowCustomEmoji: Boolean = false,
+    customSets: List<app.yougram.feature.chat.data.StickerSetFull> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
-    // Реакции: выбранная — круг на акцентном контейнере, остальные — прозрачные.
-    Surface(modifier = modifier, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Row(
-            Modifier
-                .widthIn(max = 320.dp)
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            reactions.forEach { emoji ->
-                val chosen = emoji in chosenSet
-                Box(
+    val pool = remember(reactions, customSets, allowCustomEmoji) {
+        val customKeys = if (allowCustomEmoji) {
+            customSets.flatMap { it.stickers }.mapNotNull { st ->
+                st.customEmojiId.takeIf { it != 0L }?.let { "ce:$it" }
+            }
+        } else emptyList()
+        (reactions + DefaultReactions + customKeys).distinct()
+    }
+    val topRow = remember(pool, chosenSet) {
+        (chosenSet.toList() + pool).distinct().take(if (canExpand) 14 else 24)
+    }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Row(
+                Modifier
+                    .widthIn(max = 320.dp)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
                     Modifier
-                        .size(44.dp)
-                        .clip(if (chosen) CircleShape else RoundedCornerShape(14.dp))
-                        .background(
-                            if (chosen) MaterialTheme.colorScheme.primaryContainer
-                            else androidx.compose.ui.graphics.Color.Transparent,
+                        .weight(1f, fill = false)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    topRow.forEach { emoji ->
+                        val chosen = emoji in chosenSet
+                        Box(
+                            Modifier
+                                .size(42.dp)
+                                .clip(if (chosen) CircleShape else RoundedCornerShape(14.dp))
+                                .background(
+                                    if (chosen) MaterialTheme.colorScheme.primaryContainer
+                                    else androidx.compose.ui.graphics.Color.Transparent,
+                                )
+                                .clickable { onReact(emoji); onDismiss() },
+                            contentAlignment = Alignment.Center,
+                        ) { ReactionBadgeIcon(emoji, viewModel, 25) }
+                    }
+                }
+                if (canExpand) {
+                    Spacer(Modifier.width(4.dp))
+                    Box(
+                        Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                            .clickable(onClick = onToggleExpand),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.Add,
+                            contentDescription = tr("Все реакции"),
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
-                        .clickable { onReact(emoji); onDismiss() },
-                    contentAlignment = Alignment.Center,
-                ) { Text(emoji, fontSize = 26.sp) }
+                    }
+                }
+            }
+        }
+        if (expanded) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                androidx.compose.foundation.layout.FlowRow(
+                    Modifier
+                        .widthIn(max = 320.dp)
+                        .heightIn(max = 220.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    pool.forEach { emoji ->
+                        val chosen = emoji in chosenSet
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .clip(if (chosen) CircleShape else RoundedCornerShape(12.dp))
+                                .background(
+                                    if (chosen) MaterialTheme.colorScheme.primaryContainer
+                                    else androidx.compose.ui.graphics.Color.Transparent,
+                                )
+                                .clickable { onReact(emoji) },
+                            contentAlignment = Alignment.Center,
+                        ) { ReactionBadgeIcon(emoji, viewModel, 24) }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun TimePill(message: MessageItem, isRead: Boolean, modifier: Modifier = Modifier) {
-    // Время отправки — отдельная компактная «таблетка».
-    Surface(modifier = modifier, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (message.isOutgoing) {
-                Icon(
-                    if (isRead) Icons.Filled.DoneAll else Icons.Filled.Done,
-                    contentDescription = if (isRead) "Прочитано" else "Отправлено",
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+private fun TimePill(
+    message: MessageItem,
+    isRead: Boolean,
+    readInfo: app.yougram.feature.chat.data.MessageReadInfo?,
+    viewModel: ChatViewModel?,
+    modifier: Modifier = Modifier,
+) {
+    var viewersExpanded by remember { mutableStateOf(false) }
+    val viewers = readInfo?.viewers.orEmpty()
+    // Время отправки и статус прочтения — компактная «таблетка».
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = if (viewers.isNotEmpty()) Modifier.clip(CircleShape).clickable { viewersExpanded = !viewersExpanded } else Modifier,
+        ) {
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (message.isOutgoing) {
+                    Icon(
+                        if (isRead) Icons.Filled.DoneAll else Icons.Filled.Done,
+                        contentDescription = if (isRead) "Прочитано" else "Отправлено",
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                val suffix = when {
+                    viewers.isNotEmpty() -> " · " + tr("просмотрели: %d", viewers.size)
+                    !readInfo?.statusText.isNullOrBlank() -> " · ${readInfo!!.statusText}"
+                    else -> ""
+                }
+                Text(
+                    stamp(message.date) + suffix,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.width(6.dp))
             }
-            Text(
-                stamp(message.date),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        }
+        if (viewersExpanded && viewers.isNotEmpty()) {
+            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Column(Modifier.widthIn(min = 200.dp, max = 280.dp).heightIn(max = 180.dp).verticalScroll(rememberScrollState()).padding(8.dp)) {
+                    viewers.forEach { v ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (viewModel != null) {
+                                app.yougram.core.ui.component.FileAvatar(
+                                    title = v.name,
+                                    fileId = v.avatarFileId,
+                                    fileState = { viewModel.fileState(it) },
+                                    size = 24.dp,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(
+                                v.name,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                stamp(v.viewedAt).substringAfter(", "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

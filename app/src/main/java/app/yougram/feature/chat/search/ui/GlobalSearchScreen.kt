@@ -30,6 +30,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -189,14 +190,15 @@ private fun MessageHitRow(
     onClick: () -> Unit,
 ) {
     val body = remember(hit, query, highlight) {
+        val sn = AnnotatedString(snippet(hit.text, query)).highlightMatches(query, highlight)
         buildAnnotatedString {
             if (hit.author.isNotEmpty()) {
                 pushStyle(SpanStyle(fontWeight = FontWeight.Medium))
                 append(hit.author + ": ")
                 pop()
             }
-            append(snippet(hit.text, query))
-        }.highlightMatches(query, highlight)
+            append(sn)
+        }
     }
     Row(
         Modifier
@@ -221,6 +223,7 @@ private fun MessageHitRow(
                     formatHitDate(hit.date),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                 )
             }
             Text(

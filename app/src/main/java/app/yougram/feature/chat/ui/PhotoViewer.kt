@@ -1,5 +1,6 @@
 package app.yougram.feature.chat.ui
 
+import androidx.activity.compose.BackHandler
 import app.yougram.core.i18n.tr
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -7,10 +8,15 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -72,8 +78,20 @@ private val ViewerGlass = GlassSettings(blurRadius = 28f, opacity = 0.35f)
  * счётчик «N из M», зум щипком и двойным тапом (в приближении листание отключается, жест двигает картинку).
  */
 @Composable
-fun PhotoViewer(items: List<MediaItem>, startIndex: Int, viewModel: ChatViewModel, onDismiss: () -> Unit) =
-    PhotoViewer(items, startIndex, { viewModel.fileState(it) }, { id, priority -> viewModel.download(id, priority) }, onDismiss)
+fun PhotoViewer(
+    items: List<MediaItem>,
+    startIndex: Int,
+    viewModel: ChatViewModel,
+    onDismiss: () -> Unit,
+    tapEdgesToFlip: Boolean = true,
+) = PhotoViewer(
+    items = items,
+    startIndex = startIndex,
+    fileState = { viewModel.fileState(it) },
+    download = { id, priority -> viewModel.download(id, priority) },
+    onDismiss = onDismiss,
+    tapEdgesToFlip = tapEdgesToFlip,
+)
 
 /** Версия просмотрщика без привязки к ChatViewModel: источник файлов передаётся лямбдами. */
 @Composable
@@ -87,10 +105,12 @@ fun PhotoViewer(
     allowSave: Boolean = false,
     /** Если задан — в просмотрщике есть кнопка «Удалить» для текущего фото (своя аватарка). */
     onDelete: ((MediaItem) -> Unit)? = null,
+    tapEdgesToFlip: Boolean = true,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(initialPage = startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))) { items.size }
+    val safeStart = startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+    val pagerState = rememberPagerState(initialPage = safeStart) { items.size }
     var zoomed by remember { mutableStateOf(false) }
     val backdrop = rememberBackdropState()
     LaunchedEffect(pagerState.currentPage) { zoomed = false }
@@ -117,6 +137,7 @@ fun PhotoViewer(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        BackHandler(onBack = onDismiss)
         app.yougram.core.ui.SecureWindowEffect()
         SystemBarsGlass(Modifier.fillMaxSize(), background = Color.Black) {
             // Источник для размытия: только фото, без счётчика и кнопки.
@@ -126,7 +147,7 @@ fun PhotoViewer(
                     modifier = Modifier.fillMaxSize(),
                     userScrollEnabled = !zoomed,
                     beyondViewportPageCount = 1,
-                    key = { items[it].fileId },
+                    key = { "${items[it].fileId}_$it" },
                 ) { page ->
                     ZoomablePhoto(
                         media = items[page],
@@ -134,74 +155,79 @@ fun PhotoViewer(
                         download = download,
                         isCurrent = page == pagerState.currentPage,
                         onZoomChange = { if (page == pagerState.currentPage) zoomed = it },
+                        onDismiss = onDismiss,
+                        onTapEdge = if (tapEdgesToFlip && items.size > 1) { dir ->
+                            val target = page + dir
+                            if (target in items.indices) scope.launch { pagerState.animateScrollToPage(target) }
+                        } else null,
                     )
                 }
             }
-            if (items.size > 1) {
-                Box(
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 10.dp)
-                        .glass(backdrop, ViewerGlass, CircleShape, Color.Black),
-                ) {
-                    Text(
-                        tr("{0} из {1}", pagerState.currentPage + 1, items.size),
-                        color = Color.White,
-                        style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                    )
-                }
-            }
-            Box(
+            Row(
                 Modifier
-                    .align(Alignment.TopStart)
-                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 6.dp, start = 12.dp)
-                    .size(40.dp)
-                    .glass(backdrop, ViewerGlass, CircleShape, Color.Black)
-                    .clickable(onClick = onDismiss),
-                contentAlignment = Alignment.Center,
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 6.dp, start = 12.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Icon(Icons.Filled.Close, contentDescription = tr("Закрыть"), tint = Color.White)
-            }
-            if (onDelete != null) {
                 Box(
                     Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(
-                            top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 6.dp,
-                            end = if (allowSave) 60.dp else 12.dp,
-                        )
                         .size(40.dp)
                         .glass(backdrop, ViewerGlass, CircleShape, Color.Black)
-                        .clickable { confirmDelete = true },
+                        .clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Filled.Delete, contentDescription = tr("Удалить"), tint = Color.White)
+                    Icon(Icons.Filled.Close, contentDescription = tr("Закрыть"), tint = Color.White)
                 }
-            }
-            if (allowSave) {
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 6.dp, end = 12.dp)
-                        .size(40.dp)
-                        .glass(backdrop, ViewerGlass, CircleShape, Color.Black)
-                        .clickable {
-                            val media = items.getOrNull(pagerState.currentPage) ?: return@clickable
-                            scope.launch {
-                                val path = fileState(media.fileId).first().path
-                                if (path == null) {
-                                    download(media.fileId, 32)
-                                    Toast.makeText(context, tr("Фото ещё загружается, попробуйте позже"), Toast.LENGTH_SHORT).show()
-                                } else {
-                                    val ok = saveToGallery(context, path, media.name, media.mimeType, media.kind)
-                                    Toast.makeText(context, if (ok) tr("Сохранено в галерею") else tr("Не удалось сохранить"), Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Filled.Download, contentDescription = tr("Скачать"), tint = Color.White)
+                if (items.size > 1) {
+                    Box(Modifier.glass(backdrop, ViewerGlass, CircleShape, Color.Black)) {
+                        Text(
+                            tr("{0} из {1}", pagerState.currentPage + 1, items.size),
+                            color = Color.White,
+                            maxLines = 1,
+                            style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.size(40.dp))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (onDelete != null) {
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .glass(backdrop, ViewerGlass, CircleShape, Color.Black)
+                                .clickable { confirmDelete = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Filled.Delete, contentDescription = tr("Удалить"), tint = Color.White)
+                        }
+                    }
+                    if (allowSave) {
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .glass(backdrop, ViewerGlass, CircleShape, Color.Black)
+                                .clickable {
+                                    val media = items.getOrNull(pagerState.currentPage) ?: return@clickable
+                                    scope.launch {
+                                        val path = fileState(media.fileId).first().path
+                                        if (path == null) {
+                                            download(media.fileId, 32)
+                                            Toast.makeText(context, tr("Фото ещё загружается, попробуйте позже"), Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            val ok = saveToGallery(context, path, media.name, media.mimeType, media.kind)
+                                            Toast.makeText(context, if (ok) tr("Сохранено в галерею") else tr("Не удалось сохранить"), Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Filled.Download, contentDescription = tr("Скачать"), tint = Color.White)
+                        }
+                    }
                 }
             }
         }
@@ -216,6 +242,8 @@ private fun ZoomablePhoto(
     download: (Int, Int) -> Unit,
     isCurrent: Boolean,
     onZoomChange: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    onTapEdge: ((Int) -> Unit)? = null,
 ) {
     val full by remember(media.fileId) { fileState(media.fileId) }.collectAsState(FileState())
     val preview by remember(media.previewFileId) {
@@ -229,11 +257,43 @@ private fun ZoomablePhoto(
     val previewBitmap = rememberFileBitmap(preview.path, 1024)
     val bitmap = fullBitmap ?: previewBitmap
 
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
-    LaunchedEffect(scale > 1.01f) { onZoomChange(scale > 1.01f) }
+    var scale by remember(media.fileId) { mutableFloatStateOf(1f) }
+    var offset by remember(media.fileId) { mutableStateOf(Offset.Zero) }
+    var dismissDragY by remember(media.fileId) { mutableFloatStateOf(0f) }
 
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    LaunchedEffect(isCurrent) {
+        if (!isCurrent) {
+            scale = 1f
+            offset = Offset.Zero
+            dismissDragY = 0f
+        }
+    }
+    LaunchedEffect(scale, isCurrent) {
+        if (isCurrent) onZoomChange(scale > 1.02f)
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(media.fileId) {
+                detectVerticalDragGestures(
+                    onDragEnd = {
+                        if (scale <= 1.02f && kotlin.math.abs(dismissDragY) > 180f) {
+                            onDismiss()
+                        } else {
+                            dismissDragY = 0f
+                        }
+                    },
+                    onDragCancel = { dismissDragY = 0f },
+                ) { change, dragAmount ->
+                    if (scale <= 1.02f) {
+                        dismissDragY += dragAmount
+                        change.consume()
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
         bitmap?.let {
             Image(
                 bitmap = it,
@@ -241,42 +301,61 @@ private fun ZoomablePhoto(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(Unit) {
-                        // Один палец при масштабе 1 не перехватываем: это жест листания пейджера.
+                    .pointerInput(media.fileId) {
+                        // Один палец при масштабе 1 не перехватываем по горизонтали: это жест листания пейджера.
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
                             do {
                                 val event = awaitPointerEvent()
-                                val multiTouch = event.changes.size > 1
-                                if (multiTouch || scale > 1f) {
+                                val multiTouch = event.changes.count { c -> c.pressed } > 1
+                                if (multiTouch || scale > 1.02f) {
                                     val zoom = event.calculateZoom()
                                     val pan = event.calculatePan()
                                     scale = (scale * zoom).coerceIn(1f, 6f)
                                     val maxX = size.width * (scale - 1f) / 2f
                                     val maxY = size.height * (scale - 1f) / 2f
-                                    offset = if (scale <= 1f) Offset.Zero else Offset(
+                                    offset = if (scale <= 1.02f) Offset.Zero else Offset(
                                         (offset.x + pan.x).coerceIn(-maxX, maxX),
                                         (offset.y + pan.y).coerceIn(-maxY, maxY),
                                     )
                                     event.changes.forEach { c -> if (c.positionChanged()) c.consume() }
                                 }
                             } while (event.changes.any { c -> c.pressed })
-                        }
-                    }
-                    .pointerInput(Unit) {
-                        detectTapGestures(onDoubleTap = {
-                            if (scale > 1f) {
+                            if (scale <= 1.05f) {
                                 scale = 1f
                                 offset = Offset.Zero
-                            } else scale = 2.5f
-                        })
+                            }
+                        }
                     }
-                    .graphicsLayer(
-                        scaleX = scale,
-                        scaleY = scale,
-                        translationX = offset.x,
-                        translationY = offset.y,
-                    ),
+                    .pointerInput(media.fileId, onTapEdge) {
+                        detectTapGestures(
+                            onTap = { pos ->
+                                if (scale <= 1.02f && onTapEdge != null) {
+                                    when {
+                                        pos.x < size.width * 0.25f -> onTapEdge(-1)
+                                        pos.x > size.width * 0.75f -> onTapEdge(1)
+                                    }
+                                }
+                            },
+                            onDoubleTap = {
+                                if (scale > 1.02f) {
+                                    scale = 1f
+                                    offset = Offset.Zero
+                                } else {
+                                    scale = 2.5f
+                                }
+                            },
+                        )
+                    }
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y + dismissDragY
+                        if (dismissDragY != 0f) {
+                            alpha = (1f - kotlin.math.abs(dismissDragY) / 700f).coerceIn(0.4f, 1f)
+                        }
+                    },
             )
         }
         if (fullBitmap == null && isCurrent) {

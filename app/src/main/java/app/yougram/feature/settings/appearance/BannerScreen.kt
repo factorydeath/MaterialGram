@@ -12,6 +12,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -176,13 +178,15 @@ fun BannerScreen(settings: SettingsRepository, contentPadding: PaddingValues) {
                     val selected = draft.palette == index
                     androidx.compose.foundation.layout.Box(
                         Modifier
-                            .size(32.dp)
+                            .weight(1f)
+                            .aspectRatio(1f)
                             .clip(CircleShape)
                             .background(Brush.linearGradient(listOf(colors.first, colors.second)))
                             .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
                             .clickable { draft = draft.copy(palette = index) },
                     )
                 }
+                repeat(8 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
 

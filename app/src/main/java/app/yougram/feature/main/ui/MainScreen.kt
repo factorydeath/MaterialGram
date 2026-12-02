@@ -52,6 +52,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Call
@@ -193,9 +198,9 @@ enum class MainTab(val title: String, val icon: ImageVector) {
     }
 }
 
-private val TopBarContentHeight = 56.dp
-private val FolderBarHeight = 48.dp
-private val StoriesBarHeight = 88.dp
+private val TopBarContentHeight = 48.dp
+private val FolderBarHeight = 40.dp
+private val StoriesBarHeight = 68.dp
 private val BottomBarHeight = 64.dp
 private val BottomBarMargin = 8.dp
 
@@ -270,6 +275,7 @@ fun MainScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var barsVisible by rememberSaveable { mutableStateOf(true) }
     var settingsPage by rememberSaveable { mutableStateOf(SettingsPage.Home) }
+    var archiveOpen by rememberSaveable { mutableStateOf(false) }
 
     // История переходов (вкладка + страница настроек): жест «назад» возвращает на предыдущий экран.
     val backStack = remember { mutableStateListOf<Pair<MainTab, SettingsPage>>() }
@@ -394,7 +400,7 @@ fun MainScreen(
     // Режим выбора: панель всегда видна и сбрасывается при смене вкладки.
     LaunchedEffect(tab) { chatListViewModel.clearSelection() }
     val folderId = selectedFolder?.takeIf { id -> folders.any { it.id == id } }
-    val showFolders = tab == MainTab.Chats && folders.isNotEmpty()
+    val showFolders = tab == MainTab.Chats && folders.isNotEmpty() && !archiveOpen
 
     // Свайп влево-вправо по списку переключает папки; чипы вверху и пейджер синхронизированы в обе стороны.
     val folderPage = folders.indexOfFirst { it.id == folderId } + 1
@@ -409,15 +415,15 @@ fun MainScreen(
             if (id != chatListViewModel.selectedFolder.value) chatListViewModel.selectFolder(id)
         }
     }
-    val showStories = tab == MainTab.Chats && storyRefs.isNotEmpty() && !searching && !chatPrefs.hideStories
+    val showStories = tab == MainTab.Chats && storyRefs.isNotEmpty() && !searching && !chatPrefs.hideStories && !archiveOpen
     val storiesTop = if (showStories) StoriesBarHeight else 0.dp
-    val chatsPadding = if (folders.isNotEmpty()) {
+    val chatsPadding = if (showFolders) {
         PaddingValues(
-            top = topInset + TopBarContentHeight + FolderBarHeight + storiesTop + 8.dp,
+            top = topInset + TopBarContentHeight + FolderBarHeight + storiesTop + 6.dp,
             bottom = contentPadding.calculateBottomPadding(),
         )
     } else PaddingValues(
-        top = contentPadding.calculateTopPadding() + storiesTop,
+        top = topInset + TopBarContentHeight + storiesTop + 6.dp,
         bottom = contentPadding.calculateBottomPadding(),
     )
 
@@ -425,8 +431,11 @@ fun MainScreen(
         HideOnScrollConnection(with(density) { 24.dp.toPx() }) { barsVisible = it }
     }
 
-    // При смене вкладки панели всегда показываем.
-    LaunchedEffect(tab) { barsVisible = true }
+    // При смене вкладки панели всегда показываем и выходим из архива.
+    LaunchedEffect(tab) {
+        barsVisible = true
+        if (tab != MainTab.Chats) archiveOpen = false
+    }
 
     // Анимация 0..1 читается только в фазе layout (через лямбды), поэтому не вызывает рекомпозиций.
     val barsProgress = animateFloatAsState(
@@ -467,9 +476,23 @@ fun MainScreen(
         goBack()
     }
 
+    BackHandler(enabled = archiveOpen) {
+        haptics(app.yougram.core.ui.Haptics.Kind.Tick)
+        archiveOpen = false
+    }
+
+    BackHandler(enabled = accountSheetOpen) { accountSheetOpen = false }
+
+    BackHandler(enabled = selectionActive) { chatListViewModel.clearSelection() }
+
     BackHandler(enabled = searching) {
         searching = false
         query = ""
+    }
+
+    BackHandler(enabled = tab != MainTab.Chats && backStack.isEmpty() && !inSettingsSubpage && !searching && !accountSheetOpen) {
+        haptics(app.yougram.core.ui.Haptics.Kind.Tick)
+        tab = MainTab.Chats
     }
 
     // Что сейчас показано: вкладка и (для настроек) подэкран. Смена этого значения запускает анимацию.
@@ -526,11 +549,18 @@ fun MainScreen(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .then(if (leavingBlur > 0.dp) Modifier.blur(leavingBlur, BlurredEdgeTreatment.Unbounded) else Modifier)
+                        .then(if (leavingBlur > 0.dp) Modifier.blur(leavingBlur, BlurredEdgeTreatment.Rectangle) else Modifier)
                         .skipWhenOffscreen(),
                 ) {
                     when (currentTab) {
                         MainTab.Chats -> Box(Modifier.fillMaxSize()) {
+                            if (archiveOpen) {
+                                app.yougram.feature.settings.general.ArchiveScreen(
+                                    chats = container.chatRepository,
+                                    contentPadding = chatsPadding,
+                                    onOpenChat = onOpenChat,
+                                )
+                            } else {
                             // Список остаётся в композиции под результатами поиска, поэтому прокрутка не теряется.
                             Box(Modifier.fillMaxSize().then(if (underSearchBlur > 0.dp) Modifier.blur(underSearchBlur) else Modifier)) {
                                 HorizontalPager(
@@ -558,9 +588,11 @@ fun MainScreen(
                                             },
                                             selectedChatId = selectedChatId,
                                             folderId = foldersNow.value.getOrNull(page - 1)?.id,
+                                            onOpenArchive = { archiveOpen = true },
                                         )
                                     }
                                 }
+                            }
                             }
                             AnimatedVisibility(
                                 visible = searching && query.isNotBlank(),
@@ -575,7 +607,7 @@ fun MainScreen(
                                     onOpenChat = onOpenChat,
                                     onOpenMessage = onOpenMessage,
                                     // Полупрозрачная подложка: сквозь неё видно размытый список.
-                                    modifier = Modifier.background(MaterialTheme.colorScheme.background.copy(alpha = SearchResultsAlpha)),
+                                    modifier = Modifier.background(MaterialTheme.colorScheme.background.copy(alpha = SearchResultsAlpha)).imePadding(),
                                 )
                             }
                         }
@@ -622,7 +654,7 @@ fun MainScreen(
                                         searching = false
                                         query = ""
                                     },
-                                    modifier = Modifier.background(MaterialTheme.colorScheme.background.copy(alpha = SearchResultsAlpha)),
+                                    modifier = Modifier.background(MaterialTheme.colorScheme.background.copy(alpha = SearchResultsAlpha)).imePadding(),
                                 )
                             }
                         }
@@ -649,7 +681,11 @@ fun MainScreen(
             )
         } else
             GlassTopBar(
-                title = if (inSettingsSubpage) settingsPage.title else tab.title,
+                title = when {
+                    tab == MainTab.Chats && archiveOpen -> "Архив"
+                    inSettingsSubpage -> settingsPage.title
+                    else -> tab.title
+                },
                 roundedTitle = tab == MainTab.Settings,
                 searching = searching,
                 searchHint = when (tab) {
@@ -664,19 +700,23 @@ fun MainScreen(
                     searching = false
                     query = ""
                 },
-                onBack = if (inSettingsSubpage) {
-                    { goBack() }
-                } else null,
+                onBack = when {
+                    tab == MainTab.Chats && archiveOpen -> ({ archiveOpen = false })
+                    inSettingsSubpage -> ({ goBack() })
+                    else -> null
+                },
                 folders = if (showFolders) folders else emptyList(),
                 folderUnread = folderUnread,
                 selectionCount = if (selectionActive) selection.size else 0,
                 selectionAllMuted = selectedChats.isNotEmpty() && selectedChats.all { it.muted },
                 selectionAllPinned = selectedChats.isNotEmpty() && selectedChats.all { (folderId ?: 0) in it.pinnedLists },
+                selectionAllUnread = selectedChats.isNotEmpty() && selectedChats.all { it.unreadCount > 0 },
                 onClearSelection = chatListViewModel::clearSelection,
                 onMuteSelected = chatListViewModel::muteSelected,
                 onArchiveSelected = chatListViewModel::archiveSelected,
                 onDeleteSelected = { confirmDelete = true },
                 onPinSelected = chatListViewModel::pinSelected,
+                onToggleUnreadSelected = chatListViewModel::toggleUnreadSelected,
                 onHideSelected = {
                     val ids = selection.toList()
                     app.yougram.feature.extras.HiddenChatsStore.get(plateContext).hide(ids)
@@ -718,14 +758,38 @@ fun MainScreen(
             )
 
         if (confirmDelete) {
+            var revokeAll by remember { mutableStateOf(true) }
+            val hasPrivate = selectedChats.any { it.id > 0L }
             AlertDialog(
                 onDismissRequest = { confirmDelete = false },
                 title = { Text("Удалить чаты?") },
-                text = { Text(tr("Будет удалено чатов: {0}. Из групп и каналов вы выйдете, переписка у вас очистится.", selection.size)) },
+                text = {
+                    androidx.compose.foundation.layout.Column {
+                        Text(tr("Будет удалено чатов: {0}. Из групп и каналов вы выйдете, переписка очистится.", selection.size))
+                        if (hasPrivate) {
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { revokeAll = !revokeAll }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                androidx.compose.material3.Checkbox(
+                                    checked = revokeAll,
+                                    onCheckedChange = { revokeAll = it },
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Удалить также у собеседников", style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                },
                 confirmButton = {
                     TextButton(onClick = {
                         confirmDelete = false
-                        chatListViewModel.deleteSelected()
+                        chatListViewModel.deleteSelected(revoke = hasPrivate && revokeAll)
                     }) { Text("Удалить") }
                 },
                 dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
@@ -872,11 +936,13 @@ private fun GlassTopBar(
     selectionCount: Int,
     selectionAllMuted: Boolean,
     selectionAllPinned: Boolean,
+    selectionAllUnread: Boolean = false,
     onClearSelection: () -> Unit,
     onMuteSelected: () -> Unit,
     onArchiveSelected: () -> Unit,
     onDeleteSelected: () -> Unit,
     onPinSelected: () -> Unit,
+    onToggleUnreadSelected: () -> Unit = {},
     onHideSelected: () -> Unit = {},
     plateAvailable: Boolean,
     plateHasImage: Boolean,
@@ -930,7 +996,7 @@ private fun GlassTopBar(
         Row(
             Modifier
                 .padding(top = topInset)
-                .height(TopBarContentHeight)
+                .heightIn(min = TopBarContentHeight)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 // Текст плавно исчезает, пока панель уезжает.
@@ -956,21 +1022,44 @@ private fun GlassTopBar(
                     if (isSearching) {
                         val focusRequester = remember { FocusRequester() }
                         LaunchedEffect(Unit) { focusRequester.requestFocus() }
-                        TextField(
-                            value = query,
-                            onValueChange = onQueryChange,
-                            placeholder = { Text(searchHint) },
-                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                            singleLine = true,
+                        Surface(
+                            modifier = Modifier.weight(1f).heightIn(min = 38.dp),
                             shape = CircleShape,
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent,
-                            ),
-                            modifier = Modifier.weight(1f).focusRequester(focusRequester),
-                        )
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Filled.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                    if (query.isEmpty()) {
+                                        Text(
+                                            searchHint,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = query,
+                                        onValueChange = onQueryChange,
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.width(4.dp))
                         ExpressiveIconButton(onClick = onCloseSearch) {
                             Icon(Icons.Filled.Close, contentDescription = tr("Закрыть поиск"))
                         }
@@ -1003,6 +1092,13 @@ private fun GlassTopBar(
                                     onClick = {
                                         moreOpen = false
                                         onPinSelected()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(if (selectionAllUnread) "Отметить прочитанным" else "Отметить непрочитанным") },
+                                    onClick = {
+                                        moreOpen = false
+                                        onToggleUnreadSelected()
                                     },
                                 )
                                 DropdownMenuItem(
@@ -1044,6 +1140,7 @@ private fun GlassTopBar(
                         }
                         AnimatedContent(
                             targetState = title,
+                            modifier = Modifier.weight(1f),
                             transitionSpec = {
                                 (fadeIn(tween(320, delayMillis = 60)) togetherWith fadeOut(tween(220)))
                                     .using(SizeTransform(clip = false))
@@ -1057,13 +1154,14 @@ private fun GlassTopBar(
                             ) { state -> if (state == EnterExitState.Visible) 0.dp else 14.dp }
                             Text(
                                 shownTitle,
-                                modifier = Modifier.blur(titleBlur, BlurredEdgeTreatment.Unbounded),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.blur(titleBlur, BlurredEdgeTreatment.Rectangle),
                                 style = MaterialTheme.typography.titleLargeEmphasized.let {
                                     if (roundedTitle) it.copy(fontFamily = app.yougram.core.ui.theme.roundedFamilyFor(tr(shownTitle))) else it
                                 },
                             )
                         }
-                        if (onBack == null && (searchOnTop || canReadAll)) Spacer(Modifier.weight(1f))
                         if (canReadAll && onBack == null) {
                             ExpressiveIconButton(onClick = onReadAll) {
                                 Icon(Icons.Filled.DoneAll, contentDescription = tr("Прочитать всё"))
@@ -1195,7 +1293,7 @@ private fun FolderChip(text: String, selected: Boolean, unread: Int, modifier: M
         },
     ) {
         Row(
-            Modifier.padding(start = 18.dp, end = if (unread > 0) 10.dp else 18.dp, top = 8.dp, bottom = 8.dp),
+            Modifier.padding(start = 14.dp, end = if (unread > 0) 8.dp else 14.dp, top = 5.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -1286,14 +1384,17 @@ private fun PluginsGlassBar(
                 .clip(CircleShape),
         ) {
             Row(
-                Modifier.align(Alignment.Center).padding(horizontal = NavPadHorizontal, vertical = NavPadVertical),
+                Modifier
+                    .align(Alignment.Center)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = NavPadHorizontal, vertical = NavPadVertical),
                 horizontalArrangement = Arrangement.spacedBy(NavGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 tabs.forEach { tab ->
                     val title = tr(tab.title)
                     val labelStyle = baseLabelStyle.copy(fontFamily = app.yougram.core.ui.theme.roundedFamilyFor(title)).withRole(FontRole.Navbar)
-                    val px = remember(title, labelStyle) { measurer.measure(title, labelStyle, maxLines = 1).size.width }
+                    val px = remember(title, labelStyle, density.fontScale) { measurer.measure(title, labelStyle, maxLines = 1).size.width }
                     val extra = with(density) { px.toDp() } + 8.dp
                     PluginBarTabItem(tab, selected = tab.page == selected, extra = extra, style = labelStyle, onClick = { onSelect(tab.page) })
                 }

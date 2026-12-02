@@ -108,7 +108,7 @@ fun StoriesBar(
     LazyRow(
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.Start),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items(stories, key = { if (it.isOwn) "own" else "u${it.chatId}" }) { ref ->
@@ -138,33 +138,31 @@ private fun StoryTile(
     onAdd: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    // Непросмотренные истории: «цветочная» форма аватарки и кольца, остальные — круг.
-    val cookie = rememberCookieAvatarShape()
-    val shape = if (unread) cookie else CircleShape
+    val shape = CircleShape
     val ring = when {
         unread -> Brush.sweepGradient(listOf(scheme.primary, scheme.tertiary, scheme.primary))
         hasStories -> SolidColor(scheme.onSurface.copy(alpha = if (own) 0.55f else 0.25f))
         else -> SolidColor(Color.Transparent)
     }
     Column(
-        Modifier.width(64.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
+        Modifier.width(56.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(50.dp), contentAlignment = Alignment.Center) {
             Box(
-                Modifier.fillMaxSize().then(if (hasStories) Modifier.border(2.5.dp, ring, shape) else Modifier).padding(5.dp),
+                Modifier.fillMaxSize().then(if (hasStories) Modifier.border(2.dp, ring, shape) else Modifier).padding(3.5.dp),
                 contentAlignment = Alignment.Center,
-            ) { Avatar(title = title, path = avatarPath, size = 48.dp, shape = shape) }
+            ) { Avatar(title = title, path = avatarPath, size = 43.dp, shape = shape) }
             if (own) {
                 Box(
-                    Modifier.align(Alignment.BottomEnd).size(20.dp).clip(CircleShape)
+                    Modifier.align(Alignment.BottomEnd).size(18.dp).clip(CircleShape)
                         .background(scheme.primary).border(1.5.dp, scheme.surface, CircleShape)
                         .clickable(onClick = onAdd),
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Default.Add, tr("Опубликовать историю"), tint = scheme.onPrimary, modifier = Modifier.size(14.dp)) }
+                ) { Icon(Icons.Default.Add, tr("Опубликовать историю"), tint = scheme.onPrimary, modifier = Modifier.size(12.dp)) }
             }
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             title,
             style = MaterialTheme.typography.labelSmall,
@@ -263,18 +261,25 @@ fun StoriesScreen(viewModel: StoryViewerViewModel, onBack: () -> Unit) {
         Box(Modifier.fillMaxSize().backdropSource(backdrop)) {
             if (item != null && item.supported && item.mediaPath != null) {
                 if (item.isVideo) {
-                    AndroidView(
-                        factory = { ctx ->
-                            VideoView(ctx).apply {
-                                setVideoPath(item.mediaPath)
-                                setOnPreparedListener { mp -> mp.isLooping = false; videoMs = mp.duration }
-                            }
-                        },
-                        update = { v ->
-                            if (holding) { if (v.isPlaying) v.pause() } else if (!v.isPlaying) v.start()
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    androidx.compose.runtime.key(s.key, item.mediaPath) {
+                        AndroidView(
+                            factory = { ctx ->
+                                VideoView(ctx).apply {
+                                    tag = item.mediaPath
+                                    setVideoPath(item.mediaPath)
+                                    setOnPreparedListener { mp -> mp.isLooping = false; videoMs = mp.duration }
+                                }
+                            },
+                            update = { v ->
+                                if (v.tag != item.mediaPath) {
+                                    v.tag = item.mediaPath
+                                    v.setVideoPath(item.mediaPath)
+                                }
+                                if (holding) { if (v.isPlaying) v.pause() } else if (!v.isPlaying) v.start()
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 } else {
                     val bitmap = rememberFileBitmap(item.mediaPath, 1920)
                     if (bitmap != null) {
@@ -441,7 +446,7 @@ fun StoriesScreen(viewModel: StoryViewerViewModel, onBack: () -> Unit) {
                                     .glass(backdrop, glass, replyShape, tint = Color.Black)
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                             ) {
-                                if (reply.isEmpty()) Text("Ответить на историю…", color = Color.White.copy(alpha = 0.6f))
+                                if (reply.isEmpty()) Text("Ответить на историю…", color = Color.White.copy(alpha = 0.6f), fontSize = 16.sp)
                                 inner()
                             }
                         },
@@ -495,7 +500,7 @@ fun StoriesScreen(viewModel: StoryViewerViewModel, onBack: () -> Unit) {
     if (viewersOpen) {
         val viewers by viewModel.viewers.collectAsState()
         ModalBottomSheet(onDismissRequest = { viewersOpen = false }) {
-            Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 24.dp)) {
                 Text(
                     "Просмотры",
                     style = MaterialTheme.typography.titleMedium,

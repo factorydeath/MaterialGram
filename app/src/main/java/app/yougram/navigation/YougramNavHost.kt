@@ -43,6 +43,7 @@ import app.yougram.core.ui.DeviceTier
 import app.yougram.core.ui.rememberDeviceTier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -102,6 +103,17 @@ private const val ROUTE_BROWSER = "browser/{url}"
 private const val ROUTE_HASHTAG = "hashtag/{tag}"
 private const val ROUTE_IV = "iv/{url}"
 private const val ROUTE_STORIES = "stories/{chatId}/{storyId}"
+private val READY_ROUTES = setOf(
+    ROUTE_CHATS,
+    ROUTE_CHAT,
+    ROUTE_PROFILE,
+    ROUTE_GROUP_ADMIN,
+    ROUTE_BROWSER,
+    ROUTE_HASHTAG,
+    ROUTE_IV,
+    ROUTE_STORIES,
+    app.yougram.feature.chat.comments.navigation.COMMENTS_ROUTE,
+)
 
 private const val NavMillis = 320
 private const val FadeMillis = 220
@@ -118,6 +130,13 @@ fun YougramNavHost(container: AppContainer) {
     val detail = remember(detailRaw) { decodeDetail(detailRaw) }
     val detailNow = rememberUpdatedState(detail)
     val setDetail: (List<DetailRoute>) -> Unit = remember { { list -> detailRaw = list.encodeDetail() } }
+    val goBackSafe: () -> Unit = remember(navController) {
+        {
+            if (!navController.popBackStack()) {
+                navController.navigate(ROUTE_CHATS) { popUpTo(0) { inclusive = true } }
+            }
+        }
+    }
     val openChat: (Long, Long) -> Unit = remember(navController) {
         { chatId: Long, messageId: Long ->
             if (twoPaneNow.value) {
@@ -160,7 +179,7 @@ fun YougramNavHost(container: AppContainer) {
     LaunchedEffect(step) {
         val current = navController.currentDestination?.route
         when (step) {
-            AuthStep.Ready -> if (current != ROUTE_CHATS && current != ROUTE_CHAT && current != ROUTE_PROFILE && current != ROUTE_GROUP_ADMIN && current != ROUTE_BROWSER && current != ROUTE_HASHTAG && current != ROUTE_IV) {
+            AuthStep.Ready -> if (current !in READY_ROUTES) {
                 navController.navigate(ROUTE_CHATS) { popUpTo(0) { inclusive = true } }
             }
             AuthStep.Loading -> Unit
@@ -175,6 +194,9 @@ fun YougramNavHost(container: AppContainer) {
     LaunchedEffect(pendingChat, step) {
         val id = pendingChat ?: return@LaunchedEffect
         if (step != AuthStep.Ready) return@LaunchedEffect
+        if (navController.currentDestination?.route !in READY_ROUTES) {
+            navController.navigate(ROUTE_CHATS) { popUpTo(0) { inclusive = true } }
+        }
         if (twoPane) setDetail(listOf(DetailRoute.Chat(id))) else navController.navigate("chat/$id") { launchSingleTop = true }
         container.pendingOpenChat.value = null
     }
@@ -238,6 +260,9 @@ fun YougramNavHost(container: AppContainer) {
     LaunchedEffect(pendingUrl, step) {
         val url = pendingUrl ?: return@LaunchedEffect
         if (step != AuthStep.Ready) return@LaunchedEffect
+        if (navController.currentDestination?.route !in READY_ROUTES) {
+            navController.navigate(ROUTE_CHATS) { popUpTo(0) { inclusive = true } }
+        }
         container.pendingOpenUrl.value = null
         openLinkNow.value(url)
     }
@@ -372,7 +397,7 @@ fun YougramNavHost(container: AppContainer) {
                         TwoPaneShell(
                             detail = detail.lastOrNull(),
                             listPane = { mainPane(selectedChat) },
-                            detailPane = { route -> DetailPane(route, detail, setDetail, container) },
+                            detailPane = { route -> DetailPane(route, detail, setDetail, container, navController) },
                         )
                     } else {
                         mainPane(selectedChat)
@@ -394,7 +419,7 @@ fun YougramNavHost(container: AppContainer) {
                         key = "story-$chatId-$storyId",
                         factory = StoryViewerViewModel.factory(container.stories, container.chatRepository, chatId, storyId),
                     )
-                    StoriesScreen(viewModel = vm, onBack = { navController.popBackStack() })
+                    StoriesScreen(viewModel = vm, onBack = goBackSafe)
                 }
                 composable(
                     route = ROUTE_CHAT,
@@ -425,7 +450,7 @@ fun YougramNavHost(container: AppContainer) {
                         chatId = chatId,
                         messageId = messageId,
                         topicId = topicId,
-                        onBack = { navController.popBackStack() },
+                        onBack = goBackSafe,
                         onOpenTopic = { id -> navController.navigate("chat/$chatId?topicId=$id") },
                         onOpenChatProfile = { navController.navigate("profile/$chatId") },
                         onOpenProfile = { id -> navController.navigate("profile/$id") },
@@ -450,7 +475,7 @@ fun YougramNavHost(container: AppContainer) {
                     HashtagSearchScreen(
                         container = container,
                         tag = tag,
-                        onBack = { navController.popBackStack() },
+                        onBack = goBackSafe,
                         // На планшете чат открывается в правой панели, поэтому экран тега закрываем.
                         onOpenMessage = { c, m ->
                             if (twoPaneNow.value) navController.popBackStack()
@@ -470,7 +495,7 @@ fun YougramNavHost(container: AppContainer) {
                 ) { entry ->
                     BrowserScreen(
                         initialUrl = entry.arguments?.getString("url").orEmpty(),
-                        onClose = { navController.popBackStack() },
+                        onClose = goBackSafe,
                     )
                 }
                 composable(
@@ -487,7 +512,7 @@ fun YougramNavHost(container: AppContainer) {
                     InstantViewScreen(
                         container = container,
                         url = ivUrl,
-                        onClose = { navController.popBackStack() },
+                        onClose = goBackSafe,
                         onOpenInBrowser = { u ->
                             navController.popBackStack()
                             if (inAppBrowser) navController.navigate("browser/${Uri.encode(u)}")
@@ -513,15 +538,20 @@ fun YougramNavHost(container: AppContainer) {
                     )
                     ProfileScreen(
                         viewModel = vm,
-                        onBack = { navController.popBackStack() },
+                        onBack = goBackSafe,
                         onOpenChat = {
                             // Если профиль открыт из этого же чата — просто возвращаемся, иначе открываем чат.
                             val previous = navController.previousBackStackEntry?.arguments?.getLong("chatId")
-                            if (previous == chatId) navController.popBackStack() else navController.navigate("chat/$chatId")
+                            if (previous == chatId) goBackSafe() else navController.navigate("chat/$chatId")
                         },
-                        onLeft = { navController.popBackStack(ROUTE_CHATS, inclusive = false) },
+                        onLeft = {
+                            if (!navController.popBackStack(ROUTE_CHATS, inclusive = false)) {
+                                navController.navigate(ROUTE_CHATS) { popUpTo(0) { inclusive = true } }
+                            }
+                        },
                         onCall = { userId, video -> container.callManager.startCall(userId, video) },
                         onOpenAdmin = { id -> navController.navigate("groupadmin/$id") },
+                        onOpenChatId = { id -> navController.navigate("chat/$id") },
                     )
                 }
                 composable(
@@ -539,7 +569,7 @@ fun YougramNavHost(container: AppContainer) {
                         key = "groupadmin-$chatId",
                         factory = GroupAdminViewModel.factory(container.groupAdmin, chatId),
                     )
-                    GroupAdminScreen(viewModel = vm, onBack = { navController.popBackStack() })
+                    GroupAdminScreen(viewModel = vm, onBack = goBackSafe)
                 }
             }
             CallOverlay(container.callManager, container.chatRepository, callBackdrop)
@@ -569,6 +599,7 @@ private fun DetailPane(
     stack: List<DetailRoute>,
     setStack: (List<DetailRoute>) -> Unit,
     container: AppContainer,
+    navController: NavHostController,
 ) {
     when (route) {
         is DetailRoute.Settings -> {
@@ -598,6 +629,7 @@ private fun DetailPane(
                 onOpenChatProfile = { setStack(stack + DetailRoute.Profile(route.chatId)) },
                 onOpenProfile = { id -> setStack(stack + DetailRoute.Profile(id)) },
                 onCall = { userId, video -> container.callManager.startCall(userId, video) },
+                onOpenComments = { c, m -> navController.navigate("comments/$c/$m") },
             )
         }
         is DetailRoute.Profile -> {
@@ -621,6 +653,8 @@ private fun DetailPane(
                         },
                         onLeft = { setStack(emptyList()) },
                         onCall = { userId, video -> container.callManager.startCall(userId, video) },
+                        onOpenAdmin = { id -> navController.navigate("groupadmin/$id") },
+                        onOpenChatId = { id -> setStack(stack + DetailRoute.Chat(id)) },
                     )
                 }
             }

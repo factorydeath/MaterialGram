@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Forward10
@@ -119,21 +120,25 @@ fun LoopingVideo(path: String, modifier: Modifier = Modifier, muted: Boolean = t
     )
 }
 
-/** Анимированный стикер .tgs (gzip-JSON Lottie). */
+private val TgsJsonCache = android.util.LruCache<String, String>(128)
+
+/** Анимированный стикер .tgs (gzip-JSON Lottie с кэшем распакованного JSON). */
 @Composable
-fun TgsSticker(path: String, modifier: Modifier = Modifier) {
-    val json by produceState<String?>(null, path) {
+fun TgsSticker(path: String, modifier: Modifier = Modifier, animate: Boolean = true) {
+    val json by produceState<String?>(TgsJsonCache.get(path), path) {
+        if (value != null) return@produceState
         value = withContext(Dispatchers.IO) {
-            runCatching {
+            TgsJsonCache.get(path) ?: runCatching {
                 GZIPInputStream(File(path).inputStream()).bufferedReader().use { it.readText() }
-            }.getOrNull()
+            }.getOrNull()?.also { TgsJsonCache.put(path, it) }
         }
     }
     val source = json ?: return
     val composition by rememberLottieComposition(LottieCompositionSpec.JsonString(source))
     LottieAnimation(
         composition = composition,
-        iterations = LottieConstants.IterateForever,
+        isPlaying = animate,
+        iterations = if (animate) LottieConstants.IterateForever else 1,
         modifier = modifier,
     )
 }
@@ -221,7 +226,7 @@ fun VideoViewerDialog(path: String, onDismiss: () -> Unit, onError: () -> Unit =
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         app.yougram.core.ui.SecureWindowEffect()
         Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -284,8 +289,8 @@ fun VideoViewerDialog(path: String, onDismiss: () -> Unit, onError: () -> Unit =
             }
 
             AnimatedVisibility(visible = controls, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
-                Box(Modifier.fillMaxSize()) {
-                    Box(Modifier.align(Alignment.TopStart).padding(top = 36.dp, start = 16.dp)) {
+                Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                    Box(Modifier.align(Alignment.TopStart).padding(top = 12.dp, start = 16.dp)) {
                         GlassButton(backdrop, 44.dp, onDismiss) {
                             Icon(Icons.Filled.Close, contentDescription = tr("Закрыть"), tint = Color.White)
                         }
@@ -293,7 +298,7 @@ fun VideoViewerDialog(path: String, onDismiss: () -> Unit, onError: () -> Unit =
                     Box(
                         Modifier
                             .align(Alignment.TopEnd)
-                            .padding(top = 36.dp, end = 16.dp)
+                            .padding(top = 12.dp, end = 16.dp)
                             .height(44.dp)
                             .glass(backdrop, PlayerGlass, RoundedCornerShape(50), Color.Black)
                             .clickable {
@@ -335,7 +340,7 @@ fun VideoViewerDialog(path: String, onDismiss: () -> Unit, onError: () -> Unit =
                     Column(
                         Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(start = 16.dp, end = 16.dp, bottom = 28.dp)
+                            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
                             .fillMaxWidth()
                             .glass(backdrop, PlayerGlass, RoundedCornerShape(28.dp), Color.Black)
                             .padding(horizontal = 20.dp, vertical = 8.dp),

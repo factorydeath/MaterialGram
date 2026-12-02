@@ -141,7 +141,7 @@ fun StickerTab(
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(76.dp),
-                modifier = Modifier.fillMaxWidth().height(260.dp),
+                modifier = Modifier.fillMaxWidth().weight(1f),
                 contentPadding = PaddingValues(12.dp),
             ) {
                 items(stickers, key = { it.fileId }) { sticker ->
@@ -184,12 +184,12 @@ private fun GifThumb(gif: GifItem, viewModel: ChatViewModel, onClick: () -> Unit
 fun GifTab(viewModel: ChatViewModel, onPickFile: () -> Unit, onSent: () -> Unit) {
     val gifs by viewModel.gifs.collectAsState()
     LaunchedEffect(Unit) { viewModel.loadGifs() }
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
             TextButton(onClick = onPickFile) { Text("Выбрать GIF / MP4") }
         }
         if (gifs.isEmpty()) {
-            Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Text(
                     "Сохранённых GIF пока нет. Добавьте GIF в избранное в Telegram или выберите файл с устройства.",
                     textAlign = TextAlign.Center,
@@ -200,7 +200,7 @@ fun GifTab(viewModel: ChatViewModel, onPickFile: () -> Unit, onSent: () -> Unit)
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(110.dp),
-                modifier = Modifier.fillMaxWidth().height(280.dp),
+                modifier = Modifier.fillMaxWidth().weight(1f),
                 contentPadding = PaddingValues(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),

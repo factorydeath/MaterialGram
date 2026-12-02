@@ -3,8 +3,11 @@ package app.yougram.feature.chat.ui
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -40,7 +43,7 @@ private const val MaxDaysAhead = 366L
  * Выбор времени отправки: сначала дата, затем время.
  * [canWhenOnline] — показать «Когда будет в сети» (только личные чаты).
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ScheduleSendDialog(
     canWhenOnline: Boolean,
@@ -75,9 +78,11 @@ fun ScheduleSendDialog(
                 ) { Text("Далее") }
             },
             dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (canWhenOnline) {
-                        TextButton(onClick = { onConfirm(SendSchedule.WhenOnline) }) { Text("Когда будет в сети") }
+                        TextButton(onClick = { onConfirm(SendSchedule.WhenOnline) }) {
+                            Text("В сети", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                     TextButton(onClick = onDismiss) { Text("Отмена") }
                 }

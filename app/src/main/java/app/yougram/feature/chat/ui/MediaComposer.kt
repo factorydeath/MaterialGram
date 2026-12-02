@@ -51,6 +51,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -229,7 +230,8 @@ fun MediaComposerDialog(
                 Box(
                     Modifier
                         .size(52.dp)
-                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
                         .clickable(enabled = !busy && (source != null || !editable)) {
                             busy = true
                             scope.launch {

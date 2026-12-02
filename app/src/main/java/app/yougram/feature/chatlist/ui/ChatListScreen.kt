@@ -37,7 +37,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Done
@@ -73,6 +75,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.yougram.core.settings.PlateArea
 import app.yougram.core.ui.component.Avatar
 import app.yougram.core.ui.chatplate.ChatPlateImage
@@ -82,6 +85,9 @@ import app.yougram.core.ui.glass.LocalPlates
 import app.yougram.core.ui.glass.plateColor
 import app.yougram.core.ui.rememberDeviceTier
 import app.yougram.feature.chat.data.ChatItem
+import app.yougram.feature.chat.ui.CustomEmojiView
+import app.yougram.feature.chat.ui.annotatedWithCustomEmojis
+import app.yougram.feature.chat.ui.rememberEmojiInlineContent
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -103,9 +109,11 @@ fun ChatListScreen(
     folderId: Int? = null,
     swipeAction: SwipeAction = SwipeAction.Off,
     onSwipeAction: (SwipeAction) -> Unit = {},
+    onOpenArchive: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val allChats by viewModel.chats.collectAsState()
+    val archivedChats by viewModel.archivedChats.collectAsState()
     val hiddenIds by app.yougram.feature.extras.HiddenChatsStore.get(context).ids.collectAsState()
     val all = remember(allChats, hiddenIds) { if (hiddenIds.isEmpty()) allChats else allChats.filter { it.id !in hiddenIds } }
     val folders by viewModel.folders.collectAsState()
@@ -140,9 +148,18 @@ fun ChatListScreen(
         }
     }
     LaunchedEffect(nearEnd, chats.size, key) { if (nearEnd) viewModel.loadMore(key) }
+    val firstVisible by remember { derivedStateOf { listState.firstVisibleItemIndex } }
+    LaunchedEffect(firstVisible, chats.size) {
+        if (chats.isNotEmpty()) {
+            val start = (firstVisible - 2).coerceAtLeast(0)
+            val end = (firstVisible + 16).coerceAtMost(chats.size)
+            if (start < end) viewModel.preloadWindow(chats.subList(start, end))
+        }
+    }
 
+    val showArchiveRow = key == null && query.isBlank() && archivedChats.isNotEmpty() && onOpenArchive != null
     Box(Modifier.fillMaxSize()) {
-        if (chats.isEmpty()) {
+        if (chats.isEmpty() && !showArchiveRow) {
             EmptyChats(Modifier.align(Alignment.Center).padding(contentPadding))
         }
         LazyColumn(
@@ -161,6 +178,14 @@ fun ChatListScreen(
                     app.yougram.plugin.PluginUi.CHAT_LIST_HEADER,
                     Modifier.padding(bottom = 6.dp),
                 )
+            }
+            if (key == null && query.isBlank() && archivedChats.isNotEmpty() && onOpenArchive != null) {
+                item(key = "archive-entry") {
+                    ArchiveEntryRow(
+                        archived = archivedChats,
+                        onClick = onOpenArchive,
+                    )
+                }
             }
             itemsIndexed(chats, key = { _, c -> c.id }) { index, chat ->
                 val haptics = app.yougram.core.ui.rememberHaptics()
@@ -229,9 +254,11 @@ fun ChatListScreen(
                     Box {
                         if (plateStamp != null) {
                             ChatPlateImage(chat.id, plateStamp, Modifier.matchParentSize())
+                            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.35f)))
                         }
                         ChatRow(
                             chat = chat,
+                            viewModel = viewModel,
                             withImage = plateStamp != null,
                             lines = lines,
                             selected = selected,
@@ -268,32 +295,97 @@ private fun Modifier.swipeAfterLongPress(
     onSwipe: () -> Unit,
 ): Modifier = pointerInput(Unit) {
     val threshold = 72.dp.toPx()
+    val slop = viewConfiguration.touchSlop
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         var dx = 0f
-        var moved = false
+        var dy = 0f
+        var active = false
         while (true) {
             val event = awaitPointerEvent()
             val change = event.changes.firstOrNull { it.id == down.id } ?: break
             if (!change.pressed) break
             if (armed()) {
-                val delta = change.positionChange().x
-                if (delta != 0f) {
-                    dx = (dx + delta).coerceAtMost(0f)
-                    moved = true
+                val delta = change.positionChange()
+                if (!active) {
+                    dx += delta.x
+                    dy += delta.y
+                    if (kotlin.math.abs(dy) > slop && kotlin.math.abs(dy) > kotlin.math.abs(dx)) {
+                        break
+                    }
+                    if (kotlin.math.abs(dx) > slop && dx < 0f) {
+                        active = true
+                        dx = dx.coerceAtMost(0f)
+                        change.consume()
+                        onDrag(dx)
+                    }
+                } else if (delta.x != 0f) {
+                    dx = (dx + delta.x).coerceAtMost(0f)
                     change.consume()
                     onDrag(dx)
                 }
             }
         }
         onDrag(0f)
-        if (moved && armed() && dx <= -threshold) onSwipe()
+        if (active && armed() && dx <= -threshold) onSwipe()
     }
 }
 
-private val RowOuterCorner = 28.dp
-private val RowInnerCorner = 8.dp
+private val RowOuterCorner = 20.dp
+private val RowInnerCorner = 6.dp
 private val RowMaxCorner = 100.dp
+
+@Composable
+private fun ArchiveEntryRow(archived: List<ChatItem>, onClick: () -> Unit) {
+    val unread = remember(archived) { archived.count { it.unreadCount > 0 } }
+    val preview = remember(archived) { archived.take(4).joinToString(", ") { it.title } }
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = plateColor(PlateArea.Chats),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.Archive,
+                    contentDescription = tr("Архив"),
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(tr("Архив"), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                Text(
+                    preview.ifEmpty { tr("Архивные чаты: {0}", archived.size) },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (unread > 0) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.outline,
+                    contentColor = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.padding(start = 8.dp).defaultMinSize(minWidth = 22.dp, minHeight = 22.dp),
+                ) {
+                    Box(Modifier.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                        Text(unread.toString(), style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+    }
+}
 
 /** Форма сегмента списка; [round] от 0 до 1 доводит углы до максимального скругления. */
 private fun roundedRowShape(index: Int, count: Int, round: Float): RoundedCornerShape {
@@ -327,6 +419,7 @@ private fun EmptyChats(modifier: Modifier = Modifier) {
 @Composable
 private fun ChatRow(
     chat: ChatItem,
+    viewModel: ChatListViewModel,
     lines: Int,
     selected: Boolean,
     highlighted: Boolean,
@@ -346,11 +439,11 @@ private fun ChatRow(
     val draftRev by DraftStore.changes.collectAsState()
     val draft = remember(chat.id, draftRev) { DraftStore.get(draftContext, chat.id, 0, 0L).trim().replace('\n', ' ') }
     Row(
-        modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 10.dp),
+        modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
-            Avatar(title = chat.title, path = chat.avatarPath, shape = avatarShape)
+            Avatar(title = chat.title, path = chat.avatarPath, size = 50.dp, shape = avatarShape)
             if (selected) {
                 Surface(
                     shape = CircleShape,
@@ -377,6 +470,20 @@ private fun ChatRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
+                    if (chat.emojiStatusId != 0L) {
+                        Spacer(Modifier.width(4.dp))
+                        Box(Modifier.size(16.dp)) {
+                            CustomEmojiView(
+                                id = chat.emojiStatusId,
+                                customEmoji = viewModel::customEmoji,
+                                fileState = viewModel::fileState,
+                                download = viewModel::download,
+                                animated = rememberDeviceTier() != DeviceTier.Low,
+                                allowVideo = false,
+                                fallbackSize = 13.sp,
+                            )
+                        }
+                    }
                     if (chat.muted) {
                         Icon(
                             Icons.Filled.NotificationsOff,
@@ -399,9 +506,12 @@ private fun ChatRow(
                     // Дата в такой же «пилюле», как бейдж непрочитанных: тот же минимум высоты и скругление.
                     Surface(
                         shape = CircleShape,
-                        // Чуть светлее подложки строки, какой бы она ни была (обычная, закреплённая, выбранная).
-                        color = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color.White.copy(alpha = 0.09f)
-                        else Color.White.copy(alpha = 0.65f),
+                        // На фото-подложке — тёмная полупрозрачная «пилюля», иначе чуть заметнее подложки строки.
+                        color = when {
+                            withImage -> Color.Black.copy(alpha = 0.42f)
+                            MaterialTheme.colorScheme.background.luminance() < 0.5f -> Color.White.copy(alpha = 0.09f)
+                            else -> Color.White.copy(alpha = 0.65f)
+                        },
                         contentColor = secondary,
                         modifier = Modifier.defaultMinSize(minWidth = 22.dp, minHeight = 22.dp),
                     ) {
@@ -419,15 +529,36 @@ private fun ChatRow(
                 val previewText = if (draft.isNotEmpty()) buildAnnotatedString {
                     withStyle(SpanStyle(color = MaterialTheme.colorScheme.error)) { append(tr("Черновик: ")) }
                     append(draft)
-                } else androidx.compose.ui.text.AnnotatedString(chat.lastMessage)
-                Text(
-                    previewText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = secondary,
-                    maxLines = if (lines >= 3) 2 else 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                } else remember(chat.lastMessage, chat.lastMessageEmojis) {
+                    annotatedWithCustomEmojis(chat.lastMessage, chat.lastMessageEmojis)
+                }
+                if (draft.isEmpty() && chat.lastMessageEmojis.isNotEmpty()) {
+                    val inlineContent = rememberEmojiInlineContent(
+                        emojis = chat.lastMessageEmojis,
+                        customEmoji = viewModel::customEmoji,
+                        fileState = viewModel::fileState,
+                        download = viewModel::download,
+                        size = 15.sp,
+                        animated = rememberDeviceTier() != DeviceTier.Low,
+                    )
+                    BasicText(
+                        text = previewText,
+                        style = MaterialTheme.typography.bodyMedium.copy(color = secondary),
+                        inlineContent = inlineContent,
+                        maxLines = if (lines >= 3) 2 else 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    Text(
+                        previewText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = secondary,
+                        maxLines = if (lines >= 3) 2 else 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 if (chat.unreadCount > 0) {
                     // Бейдж непрочитанного: pill-контейнер минимум 22 dp (одна цифра — круг), у заглушенных нейтральный.
                     Surface(

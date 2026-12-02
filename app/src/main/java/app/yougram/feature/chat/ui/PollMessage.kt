@@ -8,13 +8,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -119,12 +121,14 @@ fun PollMessage(
                     },
             ) {
                 if (fraction > 0f) {
-                    Box(
-                        Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(fraction)
-                            .background(content.copy(alpha = if (selected) 0.30f else 0.16f)),
-                    )
+                    Box(Modifier.matchParentSize()) {
+                        Box(
+                            Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(fraction)
+                                .background(content.copy(alpha = if (selected) 0.30f else 0.16f)),
+                        )
+                    }
                 }
                 Row(
                     Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -148,19 +152,26 @@ fun PollMessage(
                             "${option.percent}%",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.width(IntrinsicWidthPercent),
+                            maxLines = 1,
+                            modifier = Modifier.widthIn(min = IntrinsicWidthPercent),
                         )
                     }
                 }
             }
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.Center,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 text = voterLabel(poll.totalVoters),
                 style = MaterialTheme.typography.labelMedium,
                 color = content.copy(alpha = 0.7f),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.padding(vertical = 8.dp),
             )
             if (!poll.closed && poll.multiple && !(poll.voted && !poll.allowsRevoting)) {
                 TextButton(

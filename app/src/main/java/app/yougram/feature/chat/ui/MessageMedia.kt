@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Star
 import app.yougram.core.ui.component.LoadingIndicator
 import app.yougram.core.ui.component.CircularWavyProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import app.yougram.core.i18n.Text
 import androidx.compose.runtime.Composable
@@ -56,6 +57,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.yougram.core.ui.component.rememberFileBitmap
@@ -204,7 +207,8 @@ private fun LockedPaidMedia(media: MediaItem) {
     } else 1f
     Box(
         Modifier
-            .width(260.dp)
+            .widthIn(max = 260.dp)
+            .fillMaxWidth()
             .aspectRatio(ratio)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
@@ -308,7 +312,7 @@ private fun VisualMedia(media: MediaItem, viewModel: ChatViewModel, full: FileSt
     val blurMod = if (blurred && !lowTier) Modifier.blur(24.dp) else Modifier
 
     Box(
-        (if (tile) Modifier.fillMaxSize() else Modifier.widthIn(min = 260.dp).fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(16.dp)))
+        (if (tile) Modifier.fillMaxSize() else Modifier.widthIn(min = 180.dp, max = 260.dp).fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(16.dp)))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -361,7 +365,8 @@ private fun DocumentRow(media: MediaItem, full: FileState, onClick: () -> Unit) 
     val loading = full.active || full.partial
     Row(
         Modifier
-            .width(260.dp)
+            .widthIn(max = 260.dp)
+            .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(4.dp),
@@ -388,11 +393,13 @@ private fun DocumentRow(media: MediaItem, full: FileState, onClick: () -> Unit) 
                 else -> Icon(Icons.Filled.Download, null, tint = MaterialTheme.colorScheme.onPrimary)
             }
         }
-        Column(Modifier.padding(start = 10.dp)) {
+        val subColor = LocalContentColor.current.copy(alpha = 0.72f)
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Text(
                 media.name.ifEmpty { media.kind.label },
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             val subtitle = if (sending || loading) {
                 val done = if (sending) full.uploaded else full.downloaded
@@ -405,8 +412,9 @@ private fun DocumentRow(media: MediaItem, full: FileState, onClick: () -> Unit) 
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = subColor,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -456,32 +464,38 @@ internal fun openFile(context: Context, path: String, mimeType: String) {
     }
 }
 
-/** Анимированный GIF/WebP через ImageDecoder: декодируем сразу в размер пузыря, чтобы не держать полный кадр в памяти. */
+/** Анимированный GIF/WebP через ImageDecoder: декодируем асинхронно на IO в размер пузыря без фризов прокрутки. */
 @Composable
 private fun AnimatedGif(path: String, modifier: Modifier = Modifier) {
+    val drawable by produceState<android.graphics.drawable.Drawable?>(null, path) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val source = ImageDecoder.createSource(File(path))
+                ImageDecoder.decodeDrawable(source) { decoder, info, _ ->
+                    val side = maxOf(info.size.width, info.size.height)
+                    if (side > 640) {
+                        val k = 640f / side
+                        decoder.setTargetSize(
+                            (info.size.width * k).toInt().coerceAtLeast(1),
+                            (info.size.height * k).toInt().coerceAtLeast(1),
+                        )
+                    }
+                }
+            }.getOrNull()
+        }
+    }
     AndroidView(
         modifier = modifier,
         factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
         update = { view ->
-            if (view.tag != path) {
-                view.tag = path
-                runCatching {
-                    val source = ImageDecoder.createSource(File(path))
-                    val drawable = ImageDecoder.decodeDrawable(source) { decoder, info, _ ->
-                        val side = maxOf(info.size.width, info.size.height)
-                        if (side > 640) {
-                            val k = 640f / side
-                            decoder.setTargetSize(
-                                (info.size.width * k).toInt().coerceAtLeast(1),
-                                (info.size.height * k).toInt().coerceAtLeast(1),
-                            )
-                        }
-                    }
-                    view.setImageDrawable(drawable)
-                    (drawable as? AnimatedImageDrawable)?.apply {
-                        repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
-                        start()
-                    }
+            val current = drawable
+            if (view.tag !== current) {
+                (view.drawable as? AnimatedImageDrawable)?.stop()
+                view.tag = current
+                view.setImageDrawable(current)
+                (current as? AnimatedImageDrawable)?.apply {
+                    repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
+                    start()
                 }
             }
         },

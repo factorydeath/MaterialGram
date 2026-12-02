@@ -282,7 +282,8 @@ fun <T> ConnectedChoiceGroup(
     modifier: Modifier = Modifier,
 ) {
     val sticky = app.yougram.core.ui.adaptive.rememberIsTwoPane()
-    val rows = if (LocalDensity.current.fontScale > 1.3f) options.chunked(2) else listOf(options)
+    val maxCols = if (LocalDensity.current.fontScale > 1.3f) 2 else if (options.size > 4) 3 else options.size.coerceAtLeast(1)
+    val rows = options.chunked(maxCols)
     Column(
         modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
