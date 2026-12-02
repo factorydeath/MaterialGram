@@ -523,7 +523,7 @@ private fun TimePill(
                     Spacer(Modifier.width(6.dp))
                 }
                 val suffix = when {
-                    viewers.isNotEmpty() -> " · " + tr("просмотрели: %d", viewers.size)
+                    viewers.isNotEmpty() -> " · " + tr("просмотрели: {0}", viewers.size)
                     !readInfo?.statusText.isNullOrBlank() -> " · ${readInfo!!.statusText}"
                     else -> ""
                 }

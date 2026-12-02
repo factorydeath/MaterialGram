@@ -81,21 +81,25 @@ class ChatListViewModel(private val repository: ChatRepository) : ViewModel() {
 
     fun download(fileId: Int, priority: Int = 8) = repository.download(fileId, priority)
 
+    private val preloadedAvatars = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Int, Boolean>())
+    private val preloadedPaths = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    private val preloadedEmojis = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Long, Boolean>())
+
     /** Предзагрузка аватарок (файл + декодированный кэш) и премиум-эмодзи для видимых и следующих чатов. */
     fun preloadWindow(items: List<ChatItem>) {
         if (items.isEmpty()) return
-        val fileIds = items.mapNotNull { it.avatarFileId }
-        repository.preloadAvatars(fileIds)
+        val fileIds = items.mapNotNull { it.avatarFileId }.filter { it != 0 && preloadedAvatars.add(it) }
+        if (fileIds.isNotEmpty()) repository.preloadAvatars(fileIds)
         val ceIds = buildList {
             for (c in items) {
-                if (c.emojiStatusId != 0L) add(c.emojiStatusId)
-                c.lastMessageEmojis.forEach { if (it.id != 0L) add(it.id) }
+                if (c.emojiStatusId != 0L && preloadedEmojis.add(c.emojiStatusId)) add(c.emojiStatusId)
+                c.lastMessageEmojis.forEach { if (it.id != 0L && preloadedEmojis.add(it.id)) add(it.id) }
             }
         }
+        val paths = items.mapNotNull { it.avatarPath }.filter { preloadedPaths.add(it) }
+        if (paths.isEmpty() && ceIds.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
-            for (c in items) {
-                c.avatarPath?.let { preloadBitmap(it, 160) }
-            }
+            for (p in paths) preloadBitmap(p, 160)
             if (ceIds.isNotEmpty()) repository.preloadCustomEmojis(ceIds)
         }
     }

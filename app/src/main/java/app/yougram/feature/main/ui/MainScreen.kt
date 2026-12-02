@@ -32,6 +32,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -975,237 +976,234 @@ private fun GlassTopBar(
         if (lowTier) tween(SearchAnimationMillis, delayMillis = 60) else motion.defaultEffectsSpec()
     val searchFadeOut: FiniteAnimationSpec<Float> =
         if (lowTier) tween(SearchAnimationMillis / 2) else motion.fastEffectsSpec()
+    val storiesH = if (stories.isNotEmpty()) StoriesBarHeight else 0.dp
+    val foldersH = if (folders.isNotEmpty()) FolderBarHeight else 0.dp
     Box(
         modifier
-            // Уезжает вверх только строка с заголовком: стекло под статус-баром и папки остаются.
+            // Уезжает вверх только строка с заголовком и историями: стекло под статус-баром и папки остаются.
             .offset {
-                val hide = TopBarContentHeight + if (stories.isNotEmpty()) StoriesBarHeight else 0.dp
+                val hide = TopBarContentHeight + storiesH
                 IntOffset(0, -(hide.roundToPx() * (1f - progress())).roundToInt())
             }
             .fillMaxWidth()
-            .height(
-                topInset + TopBarContentHeight +
-                        (if (stories.isNotEmpty()) StoriesBarHeight else 0.dp) +
-                        (if (folders.isNotEmpty()) FolderBarHeight else 0.dp) +
-                        storeBarHeight,
-            )
+            .height(topInset + TopBarContentHeight + storiesH + foldersH + storeBarHeight)
             .glassTopBar(backdrop, glass)
             // Хэллоуинские частички: только в верхней панели, под её содержимым.
             .halloweenFall(speedScale = 3f),
     ) {
-        Row(
-            Modifier
-                .padding(top = topInset)
-                .heightIn(min = TopBarContentHeight)
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                // Текст плавно исчезает, пока панель уезжает.
-                .graphicsLayer { alpha = progress() },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AnimatedContent(
-                targetState = searching,
-                modifier = Modifier.fillMaxSize(),
-                transitionSpec = {
-                    (
-                            fadeIn(searchFadeIn) +
-                                    slideInHorizontally(searchSlide) { it / 5 } +
-                                    scaleIn(searchScale, initialScale = 0.94f)
-                            ).togetherWith(
-                            fadeOut(searchFadeOut) +
-                                    slideOutHorizontally(searchSlide) { -it / 8 },
-                        )
-                },
-                label = "searchField",
-            ) { isSearching ->
-                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    if (isSearching) {
-                        val focusRequester = remember { FocusRequester() }
-                        LaunchedEffect(Unit) { focusRequester.requestFocus() }
-                        Surface(
-                            modifier = Modifier.weight(1f).heightIn(min = 38.dp),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
-                        ) {
-                            Row(
-                                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+        Column(Modifier.fillMaxWidth().padding(top = topInset)) {
+            Row(
+                Modifier
+                    .height(TopBarContentHeight)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    // Текст плавно исчезает, пока панель уезжает.
+                    .graphicsLayer { alpha = progress() },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AnimatedContent(
+                    targetState = searching,
+                    modifier = Modifier.fillMaxSize(),
+                    transitionSpec = {
+                        (
+                                fadeIn(searchFadeIn) +
+                                        slideInHorizontally(searchSlide) { it / 5 } +
+                                        scaleIn(searchScale, initialScale = 0.94f)
+                                ).togetherWith(
+                                fadeOut(searchFadeOut) +
+                                        slideOutHorizontally(searchSlide) { -it / 8 },
+                            )
+                    },
+                    label = "searchField",
+                ) { isSearching ->
+                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                        if (isSearching) {
+                            val focusRequester = remember { FocusRequester() }
+                            LaunchedEffect(Unit) { focusRequester.requestFocus() }
+                            Surface(
+                                modifier = Modifier.weight(1f).heightIn(min = 38.dp),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
                             ) {
-                                Icon(
-                                    Icons.Filled.Search,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                                    if (query.isEmpty()) {
-                                        Text(
-                                            searchHint,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
+                                Row(
+                                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                        if (query.isEmpty()) {
+                                            Text(
+                                                searchHint,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        BasicTextField(
+                                            value = query,
+                                            onValueChange = onQueryChange,
+                                            singleLine = true,
+                                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                                         )
                                     }
-                                    BasicTextField(
-                                        value = query,
-                                        onValueChange = onQueryChange,
-                                        singleLine = true,
-                                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-                                    )
                                 }
                             }
-                        }
-                        Spacer(Modifier.width(4.dp))
-                        ExpressiveIconButton(onClick = onCloseSearch) {
-                            Icon(Icons.Filled.Close, contentDescription = tr("Закрыть поиск"))
-                        }
-                    } else if (selectionCount > 0) {
-                        ExpressiveIconButton(onClick = onClearSelection) {
-                            Icon(Icons.Filled.Close, contentDescription = tr("Отменить выбор"))
-                        }
-                        Text(selectionCount.toString(), style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.padding(start = 8.dp))
-                        Spacer(Modifier.weight(1f))
-                        ExpressiveIconButton(onClick = onMuteSelected) {
-                            Icon(
-                                if (selectionAllMuted) Icons.Filled.Notifications else Icons.Filled.NotificationsOff,
-                                contentDescription = if (selectionAllMuted) "Включить звук" else "Выключить звук",
-                            )
-                        }
-                        ExpressiveIconButton(onClick = onArchiveSelected) {
-                            Icon(Icons.Filled.Archive, contentDescription = tr("В архив"))
-                        }
-                        ExpressiveIconButton(onClick = onDeleteSelected) {
-                            Icon(Icons.Filled.Delete, contentDescription = tr("Удалить"))
-                        }
-                        var moreOpen by remember { mutableStateOf(false) }
-                        Box {
-                            ExpressiveIconButton(onClick = { moreOpen = true }) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = tr("Ещё"))
+                            Spacer(Modifier.width(4.dp))
+                            ExpressiveIconButton(onClick = onCloseSearch) {
+                                Icon(Icons.Filled.Close, contentDescription = tr("Закрыть поиск"))
                             }
-                            DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
-                                DropdownMenuItem(
-                                    text = { Text(if (selectionAllPinned) "Открепить" else "Закрепить") },
-                                    onClick = {
-                                        moreOpen = false
-                                        onPinSelected()
-                                    },
+                        } else if (selectionCount > 0) {
+                            ExpressiveIconButton(onClick = onClearSelection) {
+                                Icon(Icons.Filled.Close, contentDescription = tr("Отменить выбор"))
+                            }
+                            Text(selectionCount.toString(), style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.padding(start = 8.dp))
+                            Spacer(Modifier.weight(1f))
+                            ExpressiveIconButton(onClick = onMuteSelected) {
+                                Icon(
+                                    if (selectionAllMuted) Icons.Filled.Notifications else Icons.Filled.NotificationsOff,
+                                    contentDescription = if (selectionAllMuted) "Включить звук" else "Выключить звук",
                                 )
-                                DropdownMenuItem(
-                                    text = { Text(if (selectionAllUnread) "Отметить прочитанным" else "Отметить непрочитанным") },
-                                    onClick = {
-                                        moreOpen = false
-                                        onToggleUnreadSelected()
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(tr("Скрыть чат")) },
-                                    onClick = {
-                                        moreOpen = false
-                                        onHideSelected()
-                                    },
-                                )
-                                if (plateAvailable) {
+                            }
+                            ExpressiveIconButton(onClick = onArchiveSelected) {
+                                Icon(Icons.Filled.Archive, contentDescription = tr("В архив"))
+                            }
+                            ExpressiveIconButton(onClick = onDeleteSelected) {
+                                Icon(Icons.Filled.Delete, contentDescription = tr("Удалить"))
+                            }
+                            var moreOpen by remember { mutableStateOf(false) }
+                            Box {
+                                ExpressiveIconButton(onClick = { moreOpen = true }) {
+                                    Icon(Icons.Filled.MoreVert, contentDescription = tr("Ещё"))
+                                }
+                                DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
                                     DropdownMenuItem(
-                                        text = { Text("Картинка на плашку") },
+                                        text = { Text(if (selectionAllPinned) "Открепить" else "Закрепить") },
                                         onClick = {
                                             moreOpen = false
-                                            onPickPlate()
+                                            onPinSelected()
                                         },
                                     )
-                                    if (plateHasImage) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (selectionAllUnread) "Отметить прочитанным" else "Отметить непрочитанным") },
+                                        onClick = {
+                                            moreOpen = false
+                                            onToggleUnreadSelected()
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(tr("Скрыть чат")) },
+                                        onClick = {
+                                            moreOpen = false
+                                            onHideSelected()
+                                        },
+                                    )
+                                    if (plateAvailable) {
                                         DropdownMenuItem(
-                                            text = { Text("Убрать картинку") },
+                                            text = { Text("Картинка на плашку") },
                                             onClick = {
                                                 moreOpen = false
-                                                onRemovePlate()
+                                                onPickPlate()
                                             },
                                         )
+                                        if (plateHasImage) {
+                                            DropdownMenuItem(
+                                                text = { Text("Убрать картинку") },
+                                                onClick = {
+                                                    moreOpen = false
+                                                    onRemovePlate()
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
-                    } else {
-                        if (onBack != null) {
-                            ExpressiveIconButton(
-                                onClick = onBack,
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(),
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Назад"))
+                        } else {
+                            if (onBack != null) {
+                                ExpressiveIconButton(
+                                    onClick = onBack,
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(),
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Назад"))
+                                }
+                                Spacer(Modifier.width(16.dp))
                             }
-                            Spacer(Modifier.width(16.dp))
-                        }
-                        AnimatedContent(
-                            targetState = title,
-                            modifier = Modifier.weight(1f),
-                            transitionSpec = {
-                                (fadeIn(tween(320, delayMillis = 60)) togetherWith fadeOut(tween(220)))
-                                    .using(SizeTransform(clip = false))
-                            },
-                            label = "topBarTitle",
-                        ) { shownTitle ->
-                            // Старая надпись размывается и тает, новая проявляется из размытия.
-                            val titleBlur by transition.animateDp(
-                                transitionSpec = { tween(320) },
-                                label = "topBarTitleBlur",
-                            ) { state -> if (state == EnterExitState.Visible) 0.dp else 14.dp }
-                            Text(
-                                shownTitle,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.blur(titleBlur, BlurredEdgeTreatment.Rectangle),
-                                style = MaterialTheme.typography.titleLargeEmphasized.let {
-                                    if (roundedTitle) it.copy(fontFamily = app.yougram.core.ui.theme.roundedFamilyFor(tr(shownTitle))) else it
+                            AnimatedContent(
+                                targetState = title,
+                                modifier = Modifier.weight(1f),
+                                transitionSpec = {
+                                    (fadeIn(tween(320, delayMillis = 60)) togetherWith fadeOut(tween(220)))
+                                        .using(SizeTransform(clip = false))
                                 },
-                            )
-                        }
-                        if (canReadAll && onBack == null) {
-                            ExpressiveIconButton(onClick = onReadAll) {
-                                Icon(Icons.Filled.DoneAll, contentDescription = tr("Прочитать всё"))
+                                label = "topBarTitle",
+                            ) { shownTitle ->
+                                // Старая надпись размывается и тает, новая проявляется из размытия.
+                                val titleBlur by transition.animateDp(
+                                    transitionSpec = { tween(320) },
+                                    label = "topBarTitleBlur",
+                                ) { state -> if (state == EnterExitState.Visible) 0.dp else 14.dp }
+                                Text(
+                                    shownTitle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.blur(titleBlur, BlurredEdgeTreatment.Rectangle),
+                                    style = MaterialTheme.typography.titleLargeEmphasized.let {
+                                        if (roundedTitle) it.copy(fontFamily = app.yougram.core.ui.theme.roundedFamilyFor(tr(shownTitle))) else it
+                                    },
+                                )
                             }
-                        }
-                        if (searchOnTop && onBack == null) {
-                            ExpressiveIconButton(onClick = onSearch) {
-                                Icon(Icons.Filled.Search, contentDescription = tr("Поиск"))
+                            if (canReadAll && onBack == null) {
+                                ExpressiveIconButton(onClick = onReadAll) {
+                                    Icon(Icons.Filled.DoneAll, contentDescription = tr("Прочитать всё"))
+                                }
+                            }
+                            if (searchOnTop && onBack == null) {
+                                ExpressiveIconButton(onClick = onSearch) {
+                                    Icon(Icons.Filled.Search, contentDescription = tr("Поиск"))
+                                }
                             }
                         }
                     }
                 }
             }
-        }
-        // Истории — между заголовком и папками; прячутся вместе с заголовком.
-        if (stories.isNotEmpty()) {
-            StoriesBar(
-                stories = stories,
-                onOpen = onOpenStory,
-                onAdd = onAddStory,
-                modifier = Modifier
-                    .padding(top = topInset + TopBarContentHeight)
-                    .height(StoriesBarHeight)
-                    .graphicsLayer { alpha = progress() },
-            )
-        }
-        if (folders.isNotEmpty()) {
-            FolderTabs(
-                folders = folders,
-                unread = folderUnread,
-                selected = selectedFolder,
-                onSelect = onSelectFolder,
-                modifier = Modifier.align(Alignment.BottomStart),
-            )
-        }
-        // Магазин плагинов: поиск и категории под заголовком.
-        if (storeContent != null) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .height(storeBarHeight)
-                    .graphicsLayer { alpha = progress() },
-            ) { storeContent() }
+            // Истории — строго под заголовком; прячутся вместе с ним и никогда не перекрывают текст «Чаты».
+            if (stories.isNotEmpty()) {
+                StoriesBar(
+                    stories = stories,
+                    onOpen = onOpenStory,
+                    onAdd = onAddStory,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(StoriesBarHeight)
+                        .graphicsLayer { alpha = progress() },
+                )
+            }
+            if (folders.isNotEmpty()) {
+                FolderTabs(
+                    folders = folders,
+                    unread = folderUnread,
+                    selected = selectedFolder,
+                    onSelect = onSelectFolder,
+                    modifier = Modifier.fillMaxWidth().height(FolderBarHeight),
+                )
+            }
+            // Магазин плагинов: поиск и категории под заголовком.
+            if (storeContent != null) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(storeBarHeight)
+                        .graphicsLayer { alpha = progress() },
+                ) { storeContent() }
+            }
         }
     }
 }

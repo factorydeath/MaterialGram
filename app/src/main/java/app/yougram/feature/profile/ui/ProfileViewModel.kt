@@ -13,10 +13,13 @@ import app.yougram.feature.chat.data.ImportMusicResult
 import app.yougram.feature.chat.data.MediaItem
 import app.yougram.feature.chat.data.MessageItem
 import app.yougram.feature.chat.data.ProfileDetails
+import app.yougram.feature.chat.data.ProfileKind
 import app.yougram.feature.chat.data.ReceivedGiftItem
 import app.yougram.feature.chat.data.StickerSetFull
 import app.yougram.feature.chat.data.UserDossier
 import app.yougram.feature.chat.data.UsernameCheck
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -56,25 +59,27 @@ class ProfileViewModel(
     val state: StateFlow<ProfileUiState> = _state.asStateFlow()
 
     init {
-        reload()
         viewModelScope.launch {
-            val items = runCatching { repository.deletedMessages(chatId) }.getOrDefault(emptyList())
-            _state.update { it.copy(deleted = items) }
-        }
-        viewModelScope.launch {
-            val avatars = runCatching { repository.avatarHistory(chatId) }.getOrDefault(emptyList())
-            _state.update { it.copy(avatars = avatars) }
-        }
-        viewModelScope.launch {
-            val music = repository.profileAudios(chatId)
-            _state.update { it.copy(profileMusic = music) }
-        }
-        viewModelScope.launch {
-            loadGifts()
-        }
-        viewModelScope.launch {
-            val items = runCatching { repository.sharedMessages(chatId) }.getOrDefault(emptyList())
-            _state.update { it.copy(shared = items, sharedLoading = false) }
+            reloadBlocking()
+            launch {
+                val items = runCatching { repository.deletedMessages(chatId) }.getOrDefault(emptyList())
+                _state.update { it.copy(deleted = items) }
+            }
+            launch {
+                val avatars = runCatching { repository.avatarHistory(chatId) }.getOrDefault(emptyList())
+                _state.update { it.copy(avatars = avatars) }
+            }
+            launch {
+                val music = repository.profileAudios(chatId)
+                _state.update { it.copy(profileMusic = music) }
+            }
+            launch {
+                loadGifts()
+            }
+            launch {
+                val items = runCatching { repository.sharedMessages(chatId, limit = 100) }.getOrDefault(emptyList())
+                _state.update { it.copy(shared = items, sharedLoading = false) }
+            }
         }
     }
 
@@ -162,13 +167,21 @@ class ProfileViewModel(
     }
 
     fun reload() {
-        viewModelScope.launch {
-            try {
-                val details = repository.loadProfileDetails(chatId)
-                _state.update { it.copy(loading = false, details = details) }
-            } catch (e: Exception) {
-                _state.update { it.copy(loading = false, error = e.message) }
+        viewModelScope.launch { reloadBlocking() }
+    }
+
+    private suspend fun reloadBlocking() {
+        try {
+            coroutineScope {
+                val detailsDef = async { repository.loadProfileDetails(chatId) }
+                val blockedDef = async { runCatching { repository.blockedUserIds() }.getOrDefault(emptySet()) }
+                val details = detailsDef.await()
+                val blockedIds = blockedDef.await()
+                val isBlocked = details.kind == ProfileKind.USER && !details.isSelf && details.id in blockedIds
+                _state.update { it.copy(loading = false, details = details, isBlocked = isBlocked) }
             }
+        } catch (e: Exception) {
+            _state.update { it.copy(loading = false, error = e.message) }
         }
     }
 

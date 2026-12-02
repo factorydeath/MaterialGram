@@ -23,6 +23,8 @@ import app.yougram.feature.chat.data.StickerSetFull
 import app.yougram.feature.chat.data.StickerSetItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -600,61 +602,104 @@ class ChatViewModel(
         }
         viewModelScope.launch {
             try {
-                val chatInfo = repository.getChatInfo(chatId, viaThread = threadId != 0L)
-                val quick = repository.defaultQuickReaction()
-                // Без таймаута зависший запрос истории (нет сети, TDLib ждёт ответа) оставлял пустой чат
-                // с бесконечным спиннером и без заголовка.
-                // Первая попытка могла упереться в сеть: TDLib к этому моменту уже подгрузил часть истории, повтор обычно быстрее.
-                val history = (withTimeoutOrNull(HISTORY_TIMEOUT_MS) { runCatching { repository.loadHistory(chatId) }.getOrNull() }
-                    ?: withTimeoutOrNull(HISTORY_TIMEOUT_MS * 2) { repository.loadHistory(chatId) }) // от старых к новым
-                    ?: run {
-                        _state.update { it.copy(title = chatInfo.title, loading = false, error = tr("Не удалось загрузить историю")) }
-                        return@launch
+                coroutineScope {
+                    val infoDef = async { repository.getChatInfo(chatId, viaThread = threadId != 0L) }
+                    val quickDef = async { repository.defaultQuickReaction() }
+                    val localDef = async { runCatching { repository.loadLocalHistory(chatId) }.getOrDefault(emptyList()) }
+                    val remoteDef = async {
+                        withTimeoutOrNull(HISTORY_TIMEOUT_MS) { runCatching { repository.loadHistory(chatId) }.getOrNull() }
+                            ?: withTimeoutOrNull(HISTORY_TIMEOUT_MS * 2) { repository.loadHistory(chatId) }
                     }
-                val snapshot = repository.spySnapshot(chatId)
-                val lastRead = repository.getLastReadOutboxMessageId(chatId)
-                deletedStore = snapshot.deleted
-                // Если история короткая, она загружена целиком — показываем все сохранённые удалённые.
-                val low = if (history.size < 50) 0L else history.minOf { it.id }
-                val initialReadAt = snapshot.readAt + if (lastRead > 0L) {
-                    history.filter { it.isOutgoing && it.id <= lastRead }.associate { it.id to it.date }
-                } else emptyMap()
-                _state.update { s ->
-                    val merged = (history.asReversed() + s.messages + deletedFrom(low)).distinctBy { it.id }.sortedByDescending { it.id }
-                    s.copy(
-                        title = chatInfo.title,
-                        messages = merged,
-                        loading = false,
-                        canSendMessages = chatInfo.canSendMessages,
-                        isChannel = chatInfo.isChannel,
-                        isGroup = chatInfo.isGroup,
-                        isBot = chatInfo.isBot,
-                        isSecret = chatInfo.isSecret,
-                        avatarFileId = chatInfo.avatarFileId,
-                        canJoin = chatInfo.canJoin,
-                        canDeleteForAll = chatInfo.canDeleteForAll,
-                        paidMessageStars = chatInfo.paidMessageStars,
-                        emojiStatusId = chatInfo.emojiStatusId,
-                        quickReaction = quick,
-                        deletedIds = s.deletedIds + deletedFrom(low).map { it.id },
-                        edits = snapshot.edits + s.edits,
-                        readAt = initialReadAt + s.readAt,
-                    )
-                }
-                repository.markRead(chatId, history.filter { !it.isOutgoing }.map { it.id })
-                runCatching { repository.loadProfileDetails(chatId) }.onSuccess { details ->
-                    _state.update {
-                        it.copy(
-                            subtitle = details.subtitle,
-                            isOnline = details.subtitle.contains(tr("в сети")),
-                        )
+                    val lastReadDef = async { repository.getLastReadOutboxMessageId(chatId) }
+
+                    val chatInfo = infoDef.await()
+                    val quick = quickDef.await()
+                    val localHistory = localDef.await()
+                    val lastRead = lastReadDef.await()
+                    val snapshot = repository.spySnapshot(chatId)
+                    deletedStore = snapshot.deleted
+
+                    fun applySnapshot(history: List<MessageItem>, finishLoading: Boolean) {
+                        val low = if (history.size < 50) 0L else history.minOf { it.id }
+                        val initialReadAt = snapshot.readAt + if (lastRead > 0L) {
+                            history.filter { it.isOutgoing && it.id <= lastRead }.associate { it.id to it.date }
+                        } else emptyMap()
+                        _state.update { s ->
+                            val merged = (history.asReversed() + s.messages + deletedFrom(low)).distinctBy { it.id }.sortedByDescending { it.id }
+                            s.copy(
+                                title = chatInfo.title,
+                                messages = merged,
+                                loading = if (finishLoading) false else s.loading,
+                                canSendMessages = chatInfo.canSendMessages,
+                                isChannel = chatInfo.isChannel,
+                                isGroup = chatInfo.isGroup,
+                                isBot = chatInfo.isBot,
+                                isSecret = chatInfo.isSecret,
+                                avatarFileId = chatInfo.avatarFileId,
+                                canJoin = chatInfo.canJoin,
+                                canDeleteForAll = chatInfo.canDeleteForAll,
+                                paidMessageStars = chatInfo.paidMessageStars,
+                                emojiStatusId = chatInfo.emojiStatusId,
+                                quickReaction = quick,
+                                deletedIds = s.deletedIds + deletedFrom(low).map { it.id },
+                                edits = snapshot.edits + s.edits,
+                                readAt = initialReadAt + s.readAt,
+                            )
+                        }
+                    }
+
+                    // Если локальный кеш TDLib уже содержит сообщения, показываем их сразу без спиннера.
+                    if (localHistory.isNotEmpty()) {
+                        applySnapshot(localHistory, finishLoading = true)
+                    } else {
+                        _state.update { s ->
+                            s.copy(
+                                title = chatInfo.title,
+                                canSendMessages = chatInfo.canSendMessages,
+                                isChannel = chatInfo.isChannel,
+                                isGroup = chatInfo.isGroup,
+                                isBot = chatInfo.isBot,
+                                isSecret = chatInfo.isSecret,
+                                avatarFileId = chatInfo.avatarFileId,
+                                canJoin = chatInfo.canJoin,
+                                canDeleteForAll = chatInfo.canDeleteForAll,
+                                paidMessageStars = chatInfo.paidMessageStars,
+                                emojiStatusId = chatInfo.emojiStatusId,
+                                quickReaction = quick,
+                            )
+                        }
+                    }
+
+                    // Статус/число участников подгружаем параллельно, не задерживая вывод ленты сообщений.
+                    launch {
+                        runCatching { repository.loadProfileDetails(chatId) }.onSuccess { details ->
+                            _state.update {
+                                it.copy(
+                                    subtitle = details.subtitle,
+                                    isOnline = details.subtitle.contains(tr("в сети")),
+                                )
+                            }
+                        }
+                    }
+
+                    val remoteHistory = remoteDef.await()
+                    if (remoteHistory == null) {
+                        if (localHistory.isEmpty()) {
+                            _state.update { it.copy(title = chatInfo.title, loading = false, error = tr("Не удалось загрузить историю")) }
+                        }
+                        return@coroutineScope
+                    }
+
+                    applySnapshot(remoteHistory, finishLoading = true)
+                    repository.markRead(chatId, remoteHistory.filter { !it.isOutgoing }.map { it.id })
+                    if (initialMessageId != 0L) {
+                        // Даём списку примениться и закончить стартовую прокрутку вниз.
+                        delay(250)
+                        jumpTo(initialMessageId)
                     }
                 }
-                if (initialMessageId != 0L) {
-                    // Даём списку примениться и закончить стартовую прокрутку вниз.
-                    delay(250)
-                    jumpTo(initialMessageId)
-                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.update { it.copy(loading = false, error = e.message) }
             }
