@@ -6,6 +6,7 @@ import java.io.IOException
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -20,6 +21,8 @@ sealed interface AiModelState {
         val progress: Float get() = if (total > 0) (downloaded.toFloat() / total).coerceIn(0f, 1f) else 0f
     }
     data class Ready(val file: File) : AiModelState
+    /** Облачная модель: файла нет, запросы идут по сети. */
+    data object CloudReady : AiModelState
     data class Error(val message: String) : AiModelState
 }
 
@@ -50,11 +53,28 @@ class AiModelManager(context: Context) {
 
     private fun sizeOk(m: AiModel, len: Long) = len > 0 && (m.expectedSize <= 0 || len == m.expectedSize)
 
-    private fun initialState(m: AiModel): AiModelState =
-        if (m.configured && target(m).isFile && sizeOk(m, target(m).length())) AiModelState.Ready(target(m))
-        else AiModelState.Missing
+    private fun sha256(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
 
-    fun isDownloaded(m: AiModel): Boolean = initialState(m) is AiModelState.Ready
+    private fun initialState(m: AiModel): AiModelState = when {
+        m.remote && m.configured -> AiModelState.CloudReady
+        m.remote -> AiModelState.Error("Ключ NVIDIA API не задан. Проверьте AI_CLOUD_API_KEY в сборке.")
+        m.configured && target(m).isFile && sizeOk(m, target(m).length()) -> AiModelState.Ready(target(m))
+        else -> AiModelState.Missing
+    }
+
+    fun isDownloaded(m: AiModel): Boolean =
+        if (m.remote) m.configured else initialState(m) is AiModelState.Ready
 
     /** Переключает модель. Активную загрузку/генерацию отменяет вызывающий (см. AiAssistant.select). */
     fun select(model: AiModel) {
@@ -70,6 +90,10 @@ class AiModelManager(context: Context) {
 
     suspend fun download() = withContext(Dispatchers.IO) {
         val model = _selected.value
+        if (model.remote) {
+            publish(model, initialState(model))
+            return@withContext
+        }
         if (!model.configured) {
             publish(model, AiModelState.Error("Ссылка на модель «${model.title}» не задана в local.properties"))
             return@withContext
@@ -122,6 +146,16 @@ class AiModelManager(context: Context) {
                 part.delete()
                 throw IOException("Размер файла не совпадает (${part.length()} байт), загрузите заново")
             }
+            // Проверяем содержимое, а не только длину: подменённый файл исполнялся бы в MediaPipe.
+            if (model.sha256.length != 64) {
+                part.delete()
+                throw IOException("Для модели «${model.title}» не задана SHA-256 в сборке")
+            }
+            val actual = sha256(part)
+            if (!actual.equals(model.sha256, ignoreCase = true)) {
+                part.delete()
+                throw IOException("Контрольная сумма модели не совпала — файл повреждён или подменён")
+            }
             target.delete()
             if (!part.renameTo(target)) throw IOException("Не удалось сохранить модель")
             publish(model, AiModelState.Ready(target))
@@ -136,8 +170,10 @@ class AiModelManager(context: Context) {
     /** Удаляет файлы выбранной модели. */
     fun delete() {
         val m = _selected.value
-        target(m).delete()
-        part(m).delete()
-        _state.value = AiModelState.Missing
+        if (!m.remote) {
+            target(m).delete()
+            part(m).delete()
+        }
+        _state.value = initialState(m)
     }
 }

@@ -16,6 +16,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
+import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.VibrationEffect
@@ -101,9 +102,9 @@ class CallService : Service() {
         val withCamera = withMic or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
         val isVideo = call?.isVideo == true && hasCamera()
         val attempts = when {
-            isVideo -> listOf(withCamera, withMic, phone)
-            hasMic() -> listOf(withMic, phone)
-            else -> listOf(phone)
+            isVideo -> listOf(withCamera, withMic, phone, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            hasMic() -> listOf(withMic, phone, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            else -> listOf(phone, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         }
         for (type in attempts) {
             try {
@@ -140,7 +141,9 @@ class CallService : Service() {
             val answer = if (hasMic()) servicePi(ACTION_ACCEPT) else open
             builder
                 .setStyle(Notification.CallStyle.forIncomingCall(person, servicePi(ACTION_DECLINE), answer))
-                .setFullScreenIntent(open, true)
+            // Android 14+ может запретить full-screen intent приложениям не из категории звонков.
+            // Тогда остаётся heads-up уведомление — не роняем службу из-за SecurityException.
+            if (canUseFullScreenIntent()) builder.setFullScreenIntent(open, true)
         } else {
             builder.setStyle(Notification.CallStyle.forOngoingCall(person, servicePi(ACTION_HANGUP)))
             val started = call.startedAtMillis
@@ -160,6 +163,11 @@ class CallService : Service() {
     )
 
     private fun hasMic() = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    /** На Android 14+ full-screen intent может быть запрещён пользователем или политикой. */
+    private fun canUseFullScreenIntent(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+            getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
 
     private fun startRinger() {
         if (ringing) return

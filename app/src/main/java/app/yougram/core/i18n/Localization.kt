@@ -9,6 +9,11 @@ import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Язык интерфейса. [custom] — созданный пользователем, [base] — язык, на котором он основан. */
 data class AppLanguage(val code: String, val name: String, val custom: Boolean, val base: String?)
@@ -33,6 +38,9 @@ object Localization {
 
     private lateinit var appContext: Context
 
+    /** Фоновая загрузка таблицы перевода: чтение JSON на главном потоке задерживает первый кадр. */
+    private val loader = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     private var currentCode by mutableStateOf(SOURCE)
     private var table by mutableStateOf<Map<String, String>>(emptyMap())
 
@@ -55,7 +63,17 @@ object Localization {
             saved == null && languages.any { it.code == system } -> system
             else -> SOURCE
         }
-        apply(start)
+        // Таблицу перевода читаем в фоне: до её загрузки tr() отдаёт русский оригинал,
+        // а после — Compose перерисует экран, потому что table — это mutableStateOf.
+        currentCode = start
+        if (start != SOURCE) {
+            loader.launch {
+                val loaded = resolve(start, 0)
+                withContext(Dispatchers.Main.immediate) {
+                    if (currentCode == start) table = loaded
+                }
+            }
+        }
     }
 
     fun tr(text: String): String {

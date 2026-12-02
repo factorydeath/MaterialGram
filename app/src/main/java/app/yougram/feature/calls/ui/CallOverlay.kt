@@ -4,6 +4,7 @@ import app.yougram.core.i18n.tr
 import android.Manifest
 import android.content.pm.PackageManager
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -39,12 +40,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -53,8 +56,10 @@ import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
@@ -73,9 +78,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,9 +91,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -164,6 +173,20 @@ fun CallOverlay(manager: CallManager, chats: ChatRepository, backdrop: BackdropS
         GlassSettings(blurRadius = maxOf(base.blurRadius, 40f), opacity = 0.55f)
     }
 
+    // Свёрнутый звонок — это плавающая панель поверх любого экрана: чаты остаются доступны,
+    // звук живёт в CallManager и не зависит от навигации.
+    var minimized by rememberSaveable { mutableStateOf(false) }
+    var minimizedCallId by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(call?.id) {
+        val id = call?.id ?: return@LaunchedEffect
+        if (minimizedCallId != id) {
+            minimizedCallId = id
+            minimized = false
+        }
+    }
+    LaunchedEffect(minimized) { manager.uiMinimized = minimized }
+    BackHandler(enabled = call != null && !minimized) { minimized = true }
+
     MaterialExpressiveTheme(motionScheme = MotionScheme.expressive()) {
         AnimatedVisibility(
             visible = call != null,
@@ -171,17 +194,152 @@ fun CallOverlay(manager: CallManager, chats: ChatRepository, backdrop: BackdropS
             exit = fadeOut(tween(200)) + slideOutVertically(tween(220)) { it / 10 },
         ) {
             val c = lastCall ?: return@AnimatedVisibility
-            CallContent(
-                c = c,
-                manager = manager,
-                chats = chats,
-                backdrop = backdrop,
-                glass = overlayGlass,
-                route = route,
-                remoteVideo = remoteVideo,
-                frontCamera = frontCamera,
-                onAccept = requestPermissions,
+            if (minimized) {
+                Box(Modifier.fillMaxSize()) {
+                    MiniCallBar(
+                        c = c,
+                        manager = manager,
+                        chats = chats,
+                        onExpand = { minimized = false },
+                        onAccept = requestPermissions,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            } else {
+                CallContent(
+                    c = c,
+                    manager = manager,
+                    chats = chats,
+                    backdrop = backdrop,
+                    glass = overlayGlass,
+                    route = route,
+                    remoteVideo = remoteVideo,
+                    frontCamera = frontCamera,
+                    onAccept = requestPermissions,
+                    onMinimize = { minimized = true },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniCallBar(
+    c: ActiveCall,
+    manager: CallManager,
+    chats: ChatRepository,
+    onExpand: () -> Unit,
+    onAccept: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val green = Color(0xFF2EB85C)
+    val incoming = !c.isOutgoing && c.phase == CallPhase.RINGING
+
+    var elapsed by remember(c.startedAtMillis) { mutableStateOf(0) }
+    LaunchedEffect(c.startedAtMillis, c.phase) {
+        val start = c.startedAtMillis ?: return@LaunchedEffect
+        while (c.phase == CallPhase.ACTIVE) {
+            elapsed = ((System.currentTimeMillis() - start) / 1000).toInt()
+            delay(500)
+        }
+    }
+    val status = when {
+        c.phase == CallPhase.ACTIVE -> "%d:%02d".format(elapsed / 60, elapsed % 60)
+        incoming -> if (c.isVideo) tr("Входящий видеозвонок") else tr("Входящий звонок")
+        c.phase == CallPhase.CONNECTING -> c.message ?: tr("Соединение…")
+        else -> c.message ?: tr("Звонок")
+    }
+
+    Surface(
+        onClick = onExpand,
+        shape = RoundedCornerShape(30.dp),
+        color = scheme.surfaceContainerHigh.copy(alpha = 0.97f),
+        contentColor = scheme.onSurface,
+        tonalElevation = 4.dp,
+        shadowElevation = 10.dp,
+        modifier = modifier.widthIn(max = 560.dp).fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.heightIn(min = 58.dp).padding(start = 9.dp, end = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FileAvatar(
+                title = c.title,
+                fileId = c.avatarFileId,
+                fileState = { id -> chats.fileState(id) },
+                size = 40.dp,
+                shape = CircleShape,
             )
+            Spacer(Modifier.width(9.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    c.title.ifBlank { tr("Звонок") },
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (c.phase == CallPhase.ACTIVE) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(green))
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(
+                        status,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (incoming) {
+                    MiniCallButton(Icons.Filled.CallEnd, tr("Отклонить"), scheme.error, scheme.onError) { manager.hangUp() }
+                    MiniCallButton(Icons.Filled.Call, tr("Ответить"), green, Color.White) { onAccept(c.isVideo) }
+                } else {
+                    MiniCallButton(
+                        icon = if (c.muted) Icons.Filled.MicOff else Icons.Filled.Mic,
+                        label = if (c.muted) tr("Включить микрофон") else tr("Выключить микрофон"),
+                        container = if (c.muted) scheme.primary else scheme.surfaceContainerHighest,
+                        content = if (c.muted) scheme.onPrimary else scheme.onSurface,
+                    ) { manager.setMuted(!c.muted) }
+                    MiniCallButton(Icons.Filled.CallEnd, tr("Завершить"), scheme.error, scheme.onError) { manager.hangUp() }
+                    MiniCallButton(
+                        Icons.Filled.OpenInFull,
+                        tr("Развернуть звонок"),
+                        scheme.secondaryContainer,
+                        scheme.onSecondaryContainer,
+                    ) { onExpand() }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniCallButton(
+    icon: ImageVector,
+    label: String,
+    container: Color,
+    content: Color,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = container,
+        contentColor = content,
+        modifier = Modifier.size(42.dp),
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -197,6 +355,7 @@ private fun CallContent(
     remoteVideo: Boolean,
     frontCamera: Boolean,
     onAccept: (Boolean) -> Unit,
+    onMinimize: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     var elapsed by remember(c.startedAtMillis) { mutableStateOf(0) }
@@ -237,6 +396,23 @@ private fun CallContent(
         }
 
         Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            // Свернуть звонок в плавающую панель, чтобы вернуться в чаты.
+            Surface(
+                onClick = onMinimize,
+                shape = CircleShape,
+                color = scheme.surfaceContainerHigh.copy(alpha = 0.9f),
+                contentColor = scheme.onSurface,
+                modifier = Modifier.align(Alignment.TopStart).padding(12.dp).size(44.dp),
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Filled.CloseFullscreen,
+                        contentDescription = tr("Свернуть звонок"),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+
             // 2. Аватар, имя и статус: при видео плавно уходят, пока нет кадра — на экране.
             AnimatedVisibility(
                 visible = !showRemote,

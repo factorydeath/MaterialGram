@@ -54,7 +54,7 @@ private fun mapBlocks(blocks: Iterable<PageBlock?>?): List<IvBlock> = blocks.ite
 
 private fun photoBlock(photo: Photo?, caption: PageBlockCaption?): List<IvBlock> {
     val best = photo?.sizes.items().maxByOrNull { it.width * it.height } ?: return emptyList()
-    val file = best.photo ?: return emptyList()
+    val file = best.photo
     return listOf(
         IvBlock.Photo(
             fileId = file.id,

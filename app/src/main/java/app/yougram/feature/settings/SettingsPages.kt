@@ -53,6 +53,7 @@ import app.yougram.feature.settings.hub.AppearanceChatsScreen
 import app.yougram.feature.settings.hub.CreateHubScreen
 import app.yougram.feature.settings.hub.SecurityPrivacyScreen
 import app.yougram.feature.settings.hub.SystemHubScreen
+import app.yougram.feature.settings.player.MusicScreen
 import app.yougram.feature.settings.privacy.BlockedScreen
 import app.yougram.feature.settings.privacy.DevicesScreen
 import app.yougram.feature.settings.privacy.WebsitesScreen
@@ -111,13 +112,20 @@ fun SettingsPageContent(
             onGift = { showGift = true },
         )
         SettingsPage.Appearance -> AppearanceChatsScreen(container.settings, container.plates, details, contentPadding, onNavigate)
+        SettingsPage.Music -> MusicScreen(container.chatRepository, contentPadding)
         SettingsPage.Account -> AccountScreen(details, container.accountManager, contentPadding, container.giftRepository)
         SettingsPage.Privacy -> SecurityPrivacyScreen(details, container.appLock, container.settings, contentPadding, onNavigate)
         SettingsPage.Blocked -> BlockedScreen(details, contentPadding)
         SettingsPage.Websites -> WebsitesScreen(details, contentPadding)
         SettingsPage.Notifications -> NotificationsScreen(container.settings, contentPadding, onNavigate)
         SettingsPage.NotificationExceptions -> NotificationExceptionsScreen(container.chatRepository, container.telegram.client, contentPadding, onOpenChat)
-        SettingsPage.DataStorage -> DataStorageScreen(details, container.settings, contentPadding)
+        SettingsPage.DataStorage -> DataStorageScreen(
+            details,
+            container.settings,
+            container.telegram.proxyError,
+            container.telegram::clearProxyError,
+            contentPadding,
+        )
         SettingsPage.Stickers -> StickersScreen(container.telegram.client, contentPadding)
         SettingsPage.NetworkUsage -> NetworkUsageScreen(container.telegram.client, contentPadding)
         SettingsPage.Plugins -> PluginStoreScreen(container.plugins, contentPadding)

@@ -26,6 +26,7 @@ import dev.g000sha256.tdl.dto.GiftResaleResultOk
 import dev.g000sha256.tdl.dto.GiftResaleResultPriceIncreased
 import dev.g000sha256.tdl.dto.GiftSettings
 import dev.g000sha256.tdl.dto.MessageSenderUser
+import dev.g000sha256.tdl.dto.ReceivedGift
 import dev.g000sha256.tdl.dto.SentGiftRegular
 import dev.g000sha256.tdl.dto.SentGiftUpgraded
 import dev.g000sha256.tdl.dto.StarTransaction
@@ -140,6 +141,10 @@ data class ProfileGiftUi(
     val exportDate: Int,
     val date: Int,
     val collectionIds: List<Int>,
+    /** Цвета фона подарка из TDLib (RGB без альфы); 0 у обоих — фон по умолчанию. */
+    val backdropCenter: Int = 0,
+    val backdropEdge: Int = 0,
+    val backdropText: Int = 0,
     val upgraded: UpgradedGiftDetails? = null,
 )
 
@@ -338,8 +343,8 @@ class GiftRepository(
                     resaleCount = item.resaleCount,
                     minResaleStarCount = item.minResaleStarCount,
                     auctionId = g.auctionInfo?.id?.takeIf { it.isNotBlank() },
-                    bgCenterColor = g.background?.centerColor ?: 0,
-                    bgEdgeColor = g.background?.edgeColor ?: 0,
+                    bgCenterColor = g.background.centerColor,
+                    bgEdgeColor = g.background.edgeColor,
                 )
             }
     }
@@ -351,24 +356,43 @@ class GiftRepository(
         sortByPrice: Boolean = false,
     ): List<ProfileGiftUi> = withContext(Dispatchers.IO) {
         val owner = chatRepository.giftOwnerForChat(chatId)
-        val raw = client.getReceivedGifts(
-            businessConnectionId = "",
-            ownerId = owner,
-            collectionId = collectionId,
-            excludeUnsaved = false,
-            excludeSaved = false,
-            excludeUnlimited = false,
-            excludeUpgradable = false,
-            excludeNonUpgradable = false,
-            excludeUpgraded = false,
-            excludeWithoutColors = false,
-            excludeHosted = false,
-            sortByPrice = sortByPrice,
-            offset = "",
-            limit = 100,
-        ).getOrThrow().gifts.orEmpty().filterNotNull()
+        // TDLib отдаёт подарки страницами. Раньше запрашивались только первые 100,
+        // поэтому у коллекционеров «терялись» все NFT после сотого подарка.
+        val raw = mutableListOf<ReceivedGift>()
+        var offset = ""
+        var page = 0
+        val seenOffsets = HashSet<String>()
+        try {
+            while (page < 50 && seenOffsets.add(offset)) {
+                val response = client.getReceivedGifts(
+                    businessConnectionId = "",
+                    ownerId = owner,
+                    collectionId = collectionId,
+                    excludeUnsaved = false,
+                    excludeSaved = false,
+                    excludeUnlimited = false,
+                    excludeUpgradable = false,
+                    excludeNonUpgradable = false,
+                    excludeUpgraded = false,
+                    excludeWithoutColors = false,
+                    excludeHosted = false,
+                    sortByPrice = sortByPrice,
+                    offset = offset,
+                    limit = 100,
+                ).getOrThrow()
+                raw += response.gifts.orEmpty().filterNotNull()
+                offset = response.nextOffset
+                page++
+                if (offset.isBlank()) break
+            }
+        } catch (e: Exception) {
+            // Первую страницу без данных показывать нечем — ошибку отдаём наверх.
+            // Уже загруженные страницы лучше показать, чем спрятать весь профиль подарков.
+            if (raw.isEmpty()) throw e
+            android.util.Log.w("YougramGifts", "getReceivedGifts stopped at page $page", e)
+        }
 
-        raw.mapNotNull { entry ->
+        raw.distinctBy { it.receivedGiftId }.mapNotNull { entry ->
             val senderLabel = if (entry.isPrivate) null else chatRepository.giftSenderLabel(entry.senderId)
             when (val g = entry.gift) {
                 is SentGiftRegular -> ProfileGiftUi(
@@ -396,6 +420,9 @@ class GiftRepository(
                     exportDate = entry.exportDate,
                     date = entry.date,
                     collectionIds = entry.collectionIds.toList(),
+                    backdropCenter = g.gift.background.centerColor,
+                    backdropEdge = g.gift.background.edgeColor,
+                    backdropText = g.gift.background.textColor,
                 )
                 is SentGiftUpgraded -> {
                     val details = mapUpgraded(g.gift)
@@ -424,10 +451,12 @@ class GiftRepository(
                         exportDate = entry.exportDate,
                         date = entry.date,
                         collectionIds = entry.collectionIds.toList(),
+                        backdropCenter = details.backdrop.centerColor,
+                        backdropEdge = details.backdrop.edgeColor,
+                        backdropText = details.backdrop.textColor,
                         upgraded = details,
                     )
                 }
-                else -> null
             }
         }
     }
@@ -548,11 +577,9 @@ class GiftRepository(
                 val label = when (p) {
                     is GiftResalePriceStar -> "${p.starCount} ⭐"
                     is GiftResalePriceTon -> String.format("%.2f TON", p.toncoinCentCount / 100.0)
-                    else -> ""
                 }
                 error(tr("Цена изменилась ({0}). Обновите карточку подарка и попробуйте снова.", label))
             }
-            else -> error(tr("Не удалось завершить покупку подарка"))
         }
     }
 
@@ -598,7 +625,6 @@ class GiftRepository(
                 error(tr("Облачный пароль установлен недавно. Повторите через {0} ч.", (check.retryAfter / 3600).coerceAtLeast(1)))
             is CanTransferOwnershipResultSessionTooFresh ->
                 error(tr("Сеанс слишком новый для передачи NFT. Повторите через {0} ч.", (check.retryAfter / 3600).coerceAtLeast(1)))
-            else -> Unit
         }
         val recipient = chatRepository.giftOwnerForChat(targetChatId)
         client.transferGift(
@@ -696,7 +722,6 @@ class GiftRepository(
                 endDate = st.endDate,
                 fragmentUrl = st.fragmentUrl,
             )
-            else -> null
         }
     }
 
@@ -811,6 +836,5 @@ class GiftRepository(
         is UpgradedGiftAttributeRarityRare -> tr("Редкий")
         is UpgradedGiftAttributeRarityEpic -> tr("Эпический")
         is UpgradedGiftAttributeRarityLegendary -> tr("Легендарный")
-        else -> ""
     }
 }

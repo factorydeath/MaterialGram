@@ -48,8 +48,6 @@
             android:launchMode="singleTop"
             android:resizeableActivity="true"
             android:supportsPictureInPicture="true"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -142,7 +140,11 @@
         <service
             android:name=".feature.calls.data.CallService"
             android:exported="false"
-            android:foregroundServiceType="phoneCall|microphone|camera" />
+            android:foregroundServiceType="phoneCall|microphone|camera|specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Уведомление и удержание процесса во время звонка, если тип phoneCall недоступен" />
+        </service>
 
         <service
             android:name=".feature.notifications.ConnectionService"

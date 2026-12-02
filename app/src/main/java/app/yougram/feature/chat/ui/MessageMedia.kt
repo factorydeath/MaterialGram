@@ -65,14 +65,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import app.yougram.core.ui.component.rememberFileBitmap
 import app.yougram.core.util.ApkInstaller
+import app.yougram.core.util.SharedFiles
 import app.yougram.feature.chat.data.FileState
 import app.yougram.feature.chat.data.MediaItem
 import app.yougram.feature.chat.data.MediaKind
@@ -91,10 +92,16 @@ fun MessageMedia(
     onOpenPhoto: (MediaItem) -> Unit,
     /** Плитка альбома: заполняет выданное место, без собственных размеров и скруглений. */
     tile: Boolean = false,
+    /** Нажатие на ещё не купленное платное медиа: открывает подтверждение покупки. */
+    onLockedClick: (() -> Unit)? = null,
+    /** Показывать цену на плитке (в альбоме цена одна — на первой плитке). */
+    showPaidPrice: Boolean = true,
+    /** Время сообщения для кружка: в Telegram оно рисуется поверх видео, а не в пузыре. */
+    timeLabel: String? = null,
 ) {
     // Платное медиа, которое ещё не куплено: файлов нет, показываем размытую заглушку с ценой.
     if (media.locked) {
-        LockedPaidMedia(media)
+        LockedPaidMedia(media, tile = tile, showPrice = showPaidPrice, onClick = onLockedClick)
         return
     }
     val context = LocalContext.current
@@ -134,7 +141,7 @@ fun MessageMedia(
             path != null && media.kind == MediaKind.DOCUMENT && ApkInstaller.isApk(media.name, media.mimeType) ->
                 ApkInstaller.install(context, path)
             path != null && playable -> viewer = true
-            path != null -> openFile(context, path, media.mimeType)
+            path != null -> scope.launch { openFile(context, path, media.mimeType) }
             full.active -> viewModel.pauseDownload(media.fileId)
             else -> viewModel.download(media.fileId, 16)
         }
@@ -143,7 +150,7 @@ fun MessageMedia(
         MediaKind.DOCUMENT -> DocumentRow(media, full, onClick)
         MediaKind.VOICE -> VoiceNoteRow(media, viewModel, full)
         MediaKind.AUDIO -> AudioFileRow(media, full) { viewModel.download(media.fileId, 16) }
-        MediaKind.VIDEO_NOTE -> VideoNoteView(media, viewModel, full)
+        MediaKind.VIDEO_NOTE -> VideoNoteView(media, viewModel, full, timeLabel)
         MediaKind.STICKER -> Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable { stickerSetOpen = true }) {
             StickerView(media, viewModel, full)
         }
@@ -177,7 +184,7 @@ fun MessageMedia(
             // Кодек не поддержан встроенным плеером — отдаём файл внешнему приложению.
             onError = {
                 viewer = false
-                openFile(context, viewerPath, media.mimeType)
+                scope.launch { openFile(context, viewerPath, media.mimeType) }
             },
         )
     }
@@ -197,7 +204,12 @@ internal fun isInAppPlayable(media: MediaItem): Boolean {
 
 /** Заглушка платного медиа: размытое превью, замок и цена в звёздах. */
 @Composable
-private fun LockedPaidMedia(media: MediaItem) {
+private fun LockedPaidMedia(
+    media: MediaItem,
+    tile: Boolean,
+    showPrice: Boolean,
+    onClick: (() -> Unit)?,
+) {
     val lowTier = app.yougram.core.ui.rememberDeviceTier() == app.yougram.core.ui.DeviceTier.Low
     val mini = remember(media.miniThumb) {
         media.miniThumb?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
@@ -205,36 +217,96 @@ private fun LockedPaidMedia(media: MediaItem) {
     val ratio = if (media.width > 0 && media.height > 0) {
         (media.width.toFloat() / media.height).coerceIn(0.6f, 1.8f)
     } else 1f
+    val shape = if (tile) RectangleShape else RoundedCornerShape(16.dp)
     Box(
         Modifier
-            .widthIn(max = 300.dp)
-            .fillMaxWidth()
-            .aspectRatio(ratio)
-            .clip(RoundedCornerShape(16.dp))
+            .let { if (tile) it.fillMaxSize() else it.widthIn(max = 300.dp).fillMaxWidth().aspectRatio(ratio) }
+            .clip(shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         contentAlignment = Alignment.Center,
     ) {
         mini?.let { Image(it, null, Modifier.fillMaxSize().then(if (lowTier) Modifier else Modifier.blur(24.dp)), contentScale = ContentScale.Crop) }
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (tile) 0.42f else 0.35f)))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Filled.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
-            Spacer(Modifier.height(6.dp))
-            Row(
-                Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Filled.Star, contentDescription = null, tint = Color(0xFFFFC107), modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("${media.paidStars}", color = Color.White, style = MaterialTheme.typography.labelLarge)
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                if (media.kind == MediaKind.VIDEO) "Платное видео" else "Платное фото",
-                color = Color.White,
-                style = MaterialTheme.typography.labelMedium,
+            Icon(
+                Icons.Filled.Lock,
+                contentDescription = if (onClick != null) tr("Купить платное медиа") else tr("Платное медиа"),
+                tint = Color.White,
+                modifier = Modifier.size(if (tile) 20.dp else 28.dp),
             )
+            if (showPrice) {
+                Spacer(Modifier.height(if (tile) 4.dp else 6.dp))
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.55f))
+                        .padding(horizontal = if (tile) 8.dp else 12.dp, vertical = if (tile) 3.dp else 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.Star, contentDescription = null, tint = Color(0xFFFFC107), modifier = Modifier.size(if (tile) 13.dp else 16.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text(
+                        "${media.paidStars}",
+                        color = Color.White,
+                        style = if (tile) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+            if (!tile) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    if (media.kind == MediaKind.VIDEO) "Платное видео" else "Платное фото",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
         }
     }
+}
+
+/** Подтверждение покупки платного медиа за звёзды Telegram. */
+@Composable
+fun PaidMediaPurchaseDialog(
+    media: MediaItem,
+    buying: Boolean,
+    error: String?,
+    onBuy: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val isVideo = media.kind == MediaKind.VIDEO
+    AlertDialog(
+        onDismissRequest = { if (!buying) onDismiss() },
+        icon = { Icon(Icons.Filled.Lock, contentDescription = null) },
+        title = { Text(if (isVideo) "Платное видео" else "Платное фото") },
+        text = {
+            Column {
+                Text("Доступ откроется после оплаты. Звёзды спишутся с баланса Telegram.")
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Star, contentDescription = null, tint = Color(0xFFFFC107), modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Стоимость: ${media.paidStars} ⭐", style = MaterialTheme.typography.titleMedium)
+                }
+                if (error != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onBuy, enabled = !buying) {
+                if (buying) {
+                    LoadingIndicator(Modifier.size(18.dp))
+                } else {
+                    Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (media.paidStars > 0) "Купить за ${media.paidStars} ⭐" else "Купить")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !buying) { Text("Отмена") }
+        },
+    )
 }
 
 @Composable
@@ -450,9 +522,13 @@ private fun DownloadProgress(state: FileState, modifier: Modifier, color: Color)
     }
 }
 
-internal fun openFile(context: Context, path: String, mimeType: String) {
+/**
+ * Открывает файл внешним приложением. FileProvider отдаёт только cache/shared,
+ * поэтому файл TDLib сначала копируется туда (SharedFiles), а уже копия уходит по content://.
+ */
+internal suspend fun openFile(context: Context, path: String, mimeType: String) {
     try {
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", File(path))
+        val uri = SharedFiles.uri(context, File(path))
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, mimeType.ifEmpty { "*/*" })
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

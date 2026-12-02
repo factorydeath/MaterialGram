@@ -1,0 +1,1156 @@
+# Yougram — task plan
+
+Отмечай `- [ ]` → `- [x]` по мере выполнения. IDs стабильны, чтобы ссылаться на них.
+
+Источники: `session-43b…md` (аудит), `docs/AUDIT_FIXES.md`, `docs/TDLIB_COVERAGE.md`.
+
+Сборка: `JAVA_HOME=~/jdk-25 ~/gradle-9.3.1/bin/gradle :app:compileDebugKotlin --console=plain`
+
+## 0. Выполнено — 2026-12-02 (не переделывать)
+- [x] П001 Импорт проекта с сервера `root@91.102.165.39:/root/Yougram` без build/.gradle/.kotlin/.cxx/.idea кэшей, с `.git`, keystore и обоими session-*.md.
+- [x] П002 Локальная сборка: Gradle 9.3.1 + JDK 25 (`~/jdk-25`), `sdk.dir=/home/sxd/android-sdk`, `:app:compileDebugKotlin` — BUILD SUCCESSFUL.
+- [x] П003 Восстановлена компиляция незавершённых правок: `paidStarsCache`, импорт `clickable`, состояние/импорты `VideoNoteRecorder`.
+- [x] П004 Уникальный `sendingId` и `stableKey` из `MessageSendingStatePending`: параллельные отправки не слипаются по `id=0`, pending не уезжают в начало списка, edit/delete не попадают не в то сообщение.
+- [x] П005 `applySnapshot`: живые обновления перебивают подгруженную историю; `sentIdMap` ограничен 4096 записями.
+- [x] П006 Поиск: `total` берётся из ответа TDLib, а не из числа уникальных id.
+- [x] П007 `paidStarsCache` инвалидируется сообщением `MessagePaidMessagePriceChanged`; кэши `fileFlows`/`senderCache`/`customEmojiCache` ограничены.
+- [x] П008 VideoNoteRecorder: нет зависания «Отправка кружка…», `start()` не роняет процесс, recording не теряется при перевороте камеры, диалог нельзя закрыть во время отправки, отправка живёт в scope экрана.
+- [x] П009 Убраны лишний `viewModel.state.collectAsState()` в `MessageList` и `collectAsState()` внутри каждого пересланного сообщения.
+- [x] П010 Точный `atBottom`, индикатор `loadingOlder`, jump-to-message не рестартует на каждом изменении списка.
+- [x] П011 Стикер из `StickerSetSheet` отправляется по тапу; отложенная отправка сохраняет премиум-эмодзи.
+- [x] П012 `AudioPlayback.prepareAsync()` вместо блокирующего `prepare()`.
+- [x] П013 `TelegramClient.close()` закрывает нативный клиент и после `AuthorizationStateClosed` (после logOut).
+- [x] П014 Пересборка контейнера и удаление данных аккаунта на IO; удаление отложено до `shutdown()` старого TDLib.
+- [x] П015 Гонка отмены в `AuthViewModel.run` устранена (identity check + LAZY).
+- [x] П016 `WaitRegistration`/`WaitEmail*` дают человекочитаемое сообщение вместо имени класса.
+- [x] П017 Удалены статические `showWhenLocked`/`turnScreenOn` из манифеста (включаются только на звонок).
+- [x] П018 `intent://` очищает `component`, `selector`, `package`, флаги.
+- [x] П019 Видео из галереи отправляется нативным `InputMessageVideo` (`sendVideoFile`/`sendVideo`).
+- [x] П020 Плагин, запретивший отправку, показывает ошибку; мини-приложение получает корректный `botUserId`.
+- [x] П021 Мост `tdlib_raw_call` (`tdlib.raw`) через `sendCustomRequest` — доступ ко всем методам TDLib по имени и JSON.
+- [x] П022 Инвентарь TDLib: `docs/TDLIB_COVERAGE.md`, отчёт правок: `docs/AUDIT_FIXES.md`.
+
+## 0.1 Выполнено — 2026-12-02 (подарки, кружки, звонки)
+- [x] П023 Профиль подарков: `getReceivedGifts` листается по `nextOffset` до конца (лимит 50 страниц, дедупликация), поэтому видны все NFT, а не первые 100.
+- [x] П024 Сетка подарков: скрим под номером, метка `NFT`, читаемые закреплённые подарки, фильтр «Только NFT» без повторного запроса.
+- [x] П025 Кружки: убрана плашка-пузырь, время поверх видео, длительность в углу; подпись/реплай/реакции по-прежнему получают обычный пузырь.
+- [x] П026 Звонки: сворачивание в плавающую панель, работа из любого чата, «Назад» сворачивает звонок, приём/отклонение из панели, PiP только из полного экрана.
+
+## 1. P0 — блокеры, крахи, реальные дыры (делать первыми)
+- [x] T-001 Сериализовать обработку TDLib-обновлений: сейчас каждый repository использует `Dispatchers.Default` и отдельный корутин на тип обновления, поэтому `updateNewChat`/`updateChatLastMessage` приходят не по порядку и часть дропсается (`?: return@collect`). Ввести один последовательный коллектор или `Dispatchers.Default.limitedParallelism(1)`; буферизовать обновления для ещё неизвестных чатов.
+- [x] T-002 Убрать двойную отправку `setTdlibParameters`: коллектор `authorizationStateUpdates` и fallback `getAuthorizationState()` оба шлют параметры. Проверять `TdlResult`, при ошибке показывать `AuthStep.Error` с ретраем вместо вечного спиннера.
+- [x] T-003 Проверять результат `getAuthorizationState()` при старте: сейчас не-Success молча игнорируется и UX застревает на `Loading`.
+- [x] T-004 `AccountRepository.logOut()`: `withTimeoutOrNull(10_000)` результат выбрасывается; передавать исход в UI и удалять папку/перезапускаться только после подтверждённого `Closed`.
+- [x] T-005 Шифрование базы TDLib: `databaseEncryptionKey = byteArrayOf()` в `TelegramClient.kt:225`. Нужны генерация ключа в Android Keystore/EncryptedSharedPreferences и миграция существующих баз (иначе потеря истории).
+- [x] T-006 Секреты в открытом SharedPreferences: `AuthTokenStore` (токены дают вход без SMS), `d_proxy_pass` (+дубль в `proxy_list`), `custom_tg_api_hash`, телефоны в `yougram_accounts`. Перевести на `EncryptedSharedPreferences` + KeySet в Keystore, мигрировать существующие значения.
+- [x] T-007 WebView мини-приложений: `addJavascriptInterface` доступен всем фреймам. Ограничить мост главным фреймом/ожидаемым origin (`evaluateJavascript` проверка `window.top === window` + origin из TDLib), иначе أي iframe бота читает буфер обмена и вызывает `web_app_open_link`/`web_app_invoke_custom_method`.
+- [x] T-008 `collectSafe` ловит любое исключение и дропает обновление без ресинхронизации. Добавить счётчик/флаг «нужен полный рефреш» и перезагрузку состояния после серии ошибок.
+- [x] T-009 Проверить: `applyProxy` игнорирует все `TdlResult`: неверный секрет/порт показывают прокси включённым. Проверять результат, откатывать добавление, показывать ошибку в настройках/авторизации.
+- [x] T-010 Убрать из git приватный keystore `yougram.jks` (уже в истории) и пароли в `local.properties`; перейти на `keystore.properties`/переменные окружения и ротацию ключа. Сделано: ключ снят с учёта, подпись через `keystore.properties`/env, история чистится `scripts/purge-leaked-keystore.sh` (требует чистый каталог и force-push).
+
+## 2. P1 — важные логические/UX-дефекты
+- [x] T-011 Персистентность черновиков: `draftValue` — обычный `remember`, и нет repo-level store. `rememberSaveable` (Saver для `TextFieldValue`) + per-chat хранилище, включая `pendingEmojis` и режим reply/edit; восстановление после поворота/смерти процесса.
+- [x] T-012 Драфт очищается до подтверждения отправки (`ChatScreen.kt:1002-1041`): при ошибке текст теряется. Сохранять до успеха или восстанавливать в error-ветке; пустой edit не должен выходить из режима без сообщения.
+- [x] T-013 Альбомы: `ChatEntry.ids` вычисляется, но не используется — forward/save/select/delete работают по одному сообщению. Передавать весь набор id; удалять `deleteBatch(entry.ids)`, выбирать/пересылать все.
+- [x] T-014 Paid media: заблокированный пузырь не кликабелен, покупки нет. Добавить `openMessageContent`/invoice-флоу или хотя бы явное сообщение о неподдержке; PaidMedia-альбомы сейчас показывают только первый элемент (`ChatRepository.kt:5074`).
+- [x] T-015 Видео внутри смешанного альбома открываются через `PhotoViewer` без видео-ветки. Маршрутизировать по `media.kind`: фото → PhotoViewer, видео → VideoViewerDialog.
+- [x] T-016 Комментарии: `limit=50`, нет пагинации (`fromMessageId`), заголовок показывает `state.comments.size` вместо `info.replyCount`; после отправки список пересобирается из первой страницы и свежий комментарий может исчезнуть.
+- [x] T-017 Emoji-спаны: `pendingEmojis` не пересчитываются при вставке текста перед эмодзи и не чистятся при `onCancelMode`. Хранить `(emojiId, anchorText)` и резолвить позиции при отправке; очищать при каждом сбросе композера.
+- [x] T-018 `SavedTopicsScreen`: `viewModel(key=...)` создаёт по VM на тему, каждая держит ~15 коллекторов; `onCleared` сбрасывает общее состояние чата у другой открытой темы. Ключевать по чату, параметры темы передавать который аргументами.
+- [x] T-019 `CallPermissionGate`: `remember(context)` + обычное поле — pending-номер теряется при recreation. `rememberSaveable` или возврат номера через контракт.
+- [x] T-020 `SettingsDetailsViewModel`: после каждого сеттера `account.loadAccount()` = 6+ TDLib-вызовов + синхронный `commit()`. Обновлять поле локально, писать в `AccountManager` только при реальном изменении identity.
+- [x] T-021 `web_app_read_text_from_clipboard` вызывается без жеста/индикации. Показывать системный toast Android о чтении буфера и требовать gesture.
+- [x] T-022 `openExternally()` в `Links.kt` и мини-приложениях не фильтрует схему: `intent:`, `file:`, произвольные схемы. Ввести allowlist (`https`, `tel`, `mailto`, `geo`, `tg`) и проверку перед `startActivity`.
+- [x] T-023 Ограничить `FileProvider`: сейчас `files-path`/`cache-path`/`external-path` целиком. Выделить отдельные каталоги `shared`/`updates`/`logs`.
+- [x] T-024 OTA: `ApkVerifier` пропускает проверку SHA, если его нет; конфиг может быть stale. Требовать sha256 + подпись,.fail-closed при отсутствии.
+- [x] T-025 AI-модели скачиваются с GitHub с проверкой только размера. Добавить SHA-256 из `local.properties`/конфига и откат при несовпадении.
+- [x] T-026 `exportLogs` через `logcat -d` может оказаться в лог-файле, которым пользователь делится, вместе с личными данными. Фильтровать теги/токены и предупреждать пользователя.
+- [x] T-027 Уведомления: `POST_NOTIFICATIONS` запрашивается при каждом запуске. Запрашивать один раз с сохранением флага «пrompted».
+- [x] T-028 Блокировка в multi-window: `onStop` может наступить при невидимом окне, но приложение остаётся на экране. Проверять `isVisible` и корректно снимать/ставить лок.
+- [x] T-029 Dependency injection/`AppContainer`: `runCatching { telegram.applyProxy }` и `runCatching { accountRepository.loadAccount }` молча глотают ошибки при старте/смене аккаунта — показывать состояние с ретраем.
+- [x] T-030 JVM-тесты отсутствуют. Юнит-тесты для ключевой логики: разбор/formatted text, pending id/sendingId, merge истории, kэш цены, OTA-проверка, plugin scanner.
+
+## 3. P2 —optimization, кэширование, технический долг
+- [ ] T-031 LRU-кэш изображений/аватаров с ограничением по памяти и переиспользованием при прокрутке; проверить, что нет декодирования на главном потоке.
+- [ ] T-032 Стабильные ключи и `contentType` для всех Lazy-списков (чат, чатлист, стикеры, подарки); устранить recomposition при прокрутке.
+- [ ] T-033 `panelPx` измеряется, но не используется (`ChatScreen.kt:627`). Либо реализовать движение списка за панелью, либо удалить переменную и комментарий.
+- [ ] T-034 Снизить размеры/разбить файлы: `ChatScreen.kt` ~3.6k строк, `ChatRepository.kt` ~4.9k, `ChatViewModel.kt` ~1.1k — разнести по feature-подпакетам без изменения поведения.
+- [ ] T-035 Локализация: ~328 хардкодных `Text("...")`. Вынести в strings/i18n, сохранить русский/английский.
+- [x] T-036 Добавить `gradlew` + wrapper-скрипты (дистрибутив уже описан в `gradle/wrapper/gradle-wrapper.properties`).
+- [x] T-037 Убрать из git 637 трекнутых файлов `*/build/` и `.kotlin/`; добавить в `.gitignore`, оставить только исходники.
+- [x] T-038 `compileSdk=37` (предпросмотр) при `targetSdk=36`: зафиксировать стабильную версию и проверять CI.
+- [x] T-039 Release signing: сейчас при отсутствии `local.properties` release может собраться неподписанным. Явно требовать конфиг и падать с понятным сообщением.
+- [x] T-040 ABI: только `arm64-v8a`/`armeabi-v7a`; добавить x86_64 для эмулятора/тестов (или явно задокументировать ограничение).
+- [x] T-041 ProGuard/R8: проверить keep-правила для JNI-плагинов и `PluginApi.call` (вызовы из нативного кода могут быть переименованы).
+- [x] T-042 Плагины: `BLOCKED_SHA256` пуст, сканирование первых 24 МБ, `allowSuspicious=true` при установке — усилить проверки и сделать понятный экран риска.
+- [x] T-043 Плагины: нативный код обходит модель разрешений (`PluginPermission` проверяется только в Kotlin-мосте). Ограничить возможности с помощью отдельного процесса/песочницы или честно документировать модель доверия.
+- [x] T-044 `PluginApi.call` использует `runBlocking(Dispatchers.IO)` из JNI-потока — по дизайну, но нужно задокументировать лимиты и защитить от вложенных вызовов.
+- [x] T-045 `ConnectionService` fallback для звонков: проверить и реализовать путь без self-managed permissions.
+- [x] T-046 `AboutScreen`: «Сбросить настройки» чистит только `yougram_settings`; остаются скрытые чаты, черновики, лок, аккаунты. Полный сброс или уточнить формулировку.
+- [x] T-047 `AppLock`: слабый биометрический флаг не снимается при `disable`; lockout на `System.currentTimeMillis` обходится сдвигом часов. Перейти на `elapsedRealtime` и чистить все флаги.
+- [x] T-048 Перенос предупреждений Material3 (`rememberModalBottomSheetState`, `Slider`, `ListItem`, AutoMirrored icons) на новые API — без изменения внешнего вида.
+- [x] T-049 Убрать `else ->` в исчерпывающих `when` и `"condition always true"`/`?:` на non-null (≈20 предупреждений компилятора).
+- [x] T-050 Проверить и оптимизировать startup: ленивая загрузка плагинов/OTA/AI/LOCALIZATION, снятие тяжёлой работы с `onCreate`.
+
+## 4. P3 — polish / позже
+- [ ] T-051 Построить APK и прогнать на реальном устройстве (ARM64), проверить latency списка и отсутствие «съехавших» элементов на разных font scale/insets.
+- [ ] T-052 Проверить UI на планшете/multi-window и при скролле с клавиатурой (imePadding/navigationBarsPadding).
+- [ ] T-053 Добавить инструментальные тесты Compose-навигации и критичных экранов.
+- [ ] T-054 Настроить CI: `compileDebugKotlin` + detekt/lint + проверку, что в git нет build-артефактов и секретов.
+- [ ] T-055 Обновить README: актуальные требования к SDK/JDK/NDK, способ сборки и матрицу поддерживаемых возможностей TDLib.
+
+## 5. TDLib API — покрытие
+
+- [x] T-056 Инвентарь API: 225 методов используется, 776 не используется; 776 пунктов ниже.
+
+- [ ] T-057 Для каждого неподдерживаемого метода принять решение: реализовать UI/обёртку или явно пометить «неприменимо к этому клиенту».
+
+
+### 5.1 Используются (уже реализованы)
+
+- [x] `acceptCall`
+- [x] `addChatToList`
+- [x] `addMessageReaction`
+- [x] `addProfileAudio`
+- [x] `addProxy`
+- [x] `allowBotToSendMessages`
+- [x] `canTransferOwnership`
+- [x] `cancelDownloadFile`
+- [x] `changeStickerSet`
+- [x] `checkAuthenticationCode`
+- [x] `checkAuthenticationPassword`
+- [x] `checkChatInviteLink`
+- [x] `checkChatUsername`
+- [x] `checkLoginEmailAddressCode`
+- [x] `checkPhoneNumberCode`
+- [x] `clearAllDraftMessages`
+- [x] `clearImportedContacts`
+- [x] `close`
+- [x] `closeChat`
+- [x] `closeStory`
+- [x] `closeWebApp`
+- [x] `confirmQrCodeAuthentication`
+- [x] `createCall`
+- [x] `createChatFolder`
+- [x] `createChatInviteLink`
+- [x] `createNewBasicGroupChat`
+- [x] `createNewSecretChat`
+- [x] `createNewSupergroupChat`
+- [x] `createPrivateChat`
+- [x] `deleteChat`
+- [x] `deleteChatFolder`
+- [x] `deleteChatHistory`
+- [x] `deleteChatReplyMarkup`
+- [x] `deleteDefaultBackground`
+- [x] `deleteMessages`
+- [x] `deleteProfilePhoto`
+- [x] `deleteRevokedChatInviteLink`
+- [x] `deleteSavedCredentials`
+- [x] `deleteSavedOrderInfo`
+- [x] `deleteStory`
+- [x] `disableProxy`
+- [x] `discardCall`
+- [x] `disconnectAllWebsites`
+- [x] `disconnectWebsite`
+- [x] `downloadFile`
+- [x] `editChatFolder`
+- [x] `editMessageLiveLocation`
+- [x] `editMessageSchedulingState`
+- [x] `editMessageText`
+- [x] `forwardMessages`
+- [x] `getAccountTtl`
+- [x] `getActiveSessions`
+- [x] `getArchivedStickerSets`
+- [x] `getAuthorizationState`
+- [x] `getAvailableGifts`
+- [x] `getBasicGroup`
+- [x] `getBasicGroupFullInfo`
+- [x] `getBlockedMessageSenders`
+- [x] `getCallbackQueryAnswer`
+- [x] `getChat`
+- [x] `getChatActiveStories`
+- [x] `getChatBoostStatus`
+- [x] `getChatEventLog`
+- [x] `getChatFolder`
+- [x] `getChatHistory`
+- [x] `getChatInviteLinks`
+- [x] `getChatJoinRequests`
+- [x] `getChatNotificationSettingsExceptions`
+- [x] `getChatScheduledMessages`
+- [x] `getChatStatistics`
+- [x] `getCollectibleItemInfo`
+- [x] `getConnectedWebsites`
+- [x] `getContacts`
+- [x] `getCustomEmojiStickers`
+- [x] `getDefaultMessageAutoDeleteTime`
+- [x] `getFavoriteStickers`
+- [x] `getForumTopic`
+- [x] `getForumTopicHistory`
+- [x] `getForumTopics`
+- [x] `getGiftAuctionState`
+- [x] `getGiftCollections`
+- [x] `getGroupsInCommon`
+- [x] `getInstalledStickerSets`
+- [x] `getInternalLinkType`
+- [x] `getLoginPasskeys`
+- [x] `getMainWebApp`
+- [x] `getMe`
+- [x] `getMessage`
+- [x] `getMessageAvailableReactions`
+- [x] `getMessageLink`
+- [x] `getMessageLinkInfo`
+- [x] `getMessageReadDate`
+- [x] `getMessageThread`
+- [x] `getMessageThreadHistory`
+- [x] `getMessageViewers`
+- [x] `getNetworkStatistics`
+- [x] `getOption`
+- [x] `getPasswordState`
+- [x] `getPhoneNumberInfo`
+- [x] `getProxies`
+- [x] `getReceivedGifts`
+- [x] `getRecentStickers`
+- [x] `getSavedAnimations`
+- [x] `getSavedMessagesTags`
+- [x] `getSavedMessagesTopicHistory`
+- [x] `getStarTransactions`
+- [x] `getStickerSet`
+- [x] `getStickers`
+- [x] `getStorageStatistics`
+- [x] `getStorageStatisticsFast`
+- [x] `getStory`
+- [x] `getStoryInteractions`
+- [x] `getSuitablePersonalChats`
+- [x] `getSupergroup`
+- [x] `getSupergroupFullInfo`
+- [x] `getSupportUser`
+- [x] `getTrendingStickerSets`
+- [x] `getUpgradedGift`
+- [x] `getUpgradedGiftValueInfo`
+- [x] `getUser`
+- [x] `getUserFullInfo`
+- [x] `getUserPrivacySettingRules`
+- [x] `getUserProfileAudios`
+- [x] `getUserProfilePhotos`
+- [x] `getWebAppLinkUrl`
+- [x] `getWebPageInstantView`
+- [x] `importContacts`
+- [x] `joinChat`
+- [x] `joinChatByInviteLink`
+- [x] `leaveChat`
+- [x] `loadActiveStories`
+- [x] `loadChats`
+- [x] `loadSavedMessagesTopics`
+- [x] `logOut`
+- [x] `openChat`
+- [x] `openStory`
+- [x] `openWebApp`
+- [x] `optimizeStorage`
+- [x] `pinChatMessage`
+- [x] `placeGiftAuctionBid`
+- [x] `postStory`
+- [x] `processChatJoinRequest`
+- [x] `removeMessageReaction`
+- [x] `removeNotificationGroup`
+- [x] `removeProfileAudio`
+- [x] `removeProxy`
+- [x] `removeRecentHashtag`
+- [x] `reorderActiveUsernames`
+- [x] `reorderInstalledStickerSets`
+- [x] `replacePrimaryChatInviteLink`
+- [x] `reportChat`
+- [x] `requestQrCodeAuthentication`
+- [x] `resendAuthenticationCode`
+- [x] `resetNetworkStatistics`
+- [x] `revokeChatInviteLink`
+- [x] `searchCallMessages`
+- [x] `searchChatMembers`
+- [x] `searchChatMessages`
+- [x] `searchChats`
+- [x] `searchChatsOnServer`
+- [x] `searchContacts`
+- [x] `searchGiftsForResale`
+- [x] `searchHashtags`
+- [x] `searchMessages`
+- [x] `searchPublicChat`
+- [x] `searchPublicChats`
+- [x] `searchSavedMessages`
+- [x] `searchUserByPhoneNumber`
+- [x] `sellGift`
+- [x] `sendCallSignalingData`
+- [x] `sendGift`
+- [x] `sendMessage`
+- [x] `sendMessageAlbum`
+- [x] `sendPhoneNumberCode`
+- [x] `sendResoldGift`
+- [x] `sendWebAppCustomRequest`
+- [x] `sendWebAppData`
+- [x] `setAccountTtl`
+- [x] `setAuthenticationPhoneNumber`
+- [x] `setBio`
+- [x] `setBirthdate`
+- [x] `setChatDescription`
+- [x] `setChatMessageAutoDeleteTime`
+- [x] `setChatNotificationSettings`
+- [x] `setChatPermissions`
+- [x] `setChatPhoto`
+- [x] `setChatSlowModeDelay`
+- [x] `setChatTitle`
+- [x] `setDefaultBackground`
+- [x] `setDefaultMessageAutoDeleteTime`
+- [x] `setDefaultReactionType`
+- [x] `setEmojiStatus`
+- [x] `setGiftResalePrice`
+- [x] `setGiftSettings`
+- [x] `setLoginEmailAddress`
+- [x] `setMessageSenderBlockList`
+- [x] `setName`
+- [x] `setNetworkType`
+- [x] `setOption`
+- [x] `setPassword`
+- [x] `setPersonalChat`
+- [x] `setPinnedGifts`
+- [x] `setPollAnswer`
+- [x] `setProfilePhoto`
+- [x] `setStoryReaction`
+- [x] `setSupergroupUsername`
+- [x] `setTdlibParameters`
+- [x] `setUpgradedGiftColors`
+- [x] `setUserPrivacySettingRules`
+- [x] `setUsername`
+- [x] `stopPoll`
+- [x] `terminateAllOtherSessions`
+- [x] `terminateSession`
+- [x] `toggleChatIsMarkedAsUnread`
+- [x] `toggleChatIsPinned`
+- [x] `toggleGiftIsSaved`
+- [x] `toggleSavedMessagesTopicIsPinned`
+- [x] `toggleSupergroupUsernameIsActive`
+- [x] `toggleUsernameIsActive`
+- [x] `transferGift`
+- [x] `translateText`
+- [x] `unpinAllChatMessages`
+- [x] `unpinChatMessage`
+- [x] `upgradeGift`
+- [x] `viewMessages`
+
+### 5.2 Не реализовано (полный список, сгруппирован)
+
+
+#### Боты, inline, WebApp (44)
+
+- [ ] `addWebBrowserSettingsException`
+- [ ] `answerCustomQuery`
+- [ ] `answerGuestQuery`
+- [ ] `answerInlineQuery`
+- [ ] `answerPreCheckoutQuery`
+- [ ] `answerShippingQuery`
+- [ ] `answerWebAppQuery`
+- [ ] `changeWebBrowserSettings`
+- [ ] `confirmBusinessConnectedBot`
+- [ ] `createBot`
+- [ ] `getAttachmentMenuBot`
+- [ ] `getBotInfoDescription`
+- [ ] `getBotInfoShortDescription`
+- [ ] `getBotName`
+- [ ] `getBotSimilarBotCount`
+- [ ] `getBotSimilarBots`
+- [ ] `getBusinessConnectedBot`
+- [ ] `getCommands`
+- [ ] `getGameHighScores`
+- [ ] `getGrossingWebAppBots`
+- [ ] `getInlineGameHighScores`
+- [ ] `getInlineQueryResults`
+- [ ] `getLinkWebBrowserType`
+- [ ] `getManagedBotAccessSettings`
+- [ ] `getManagedBotToken`
+- [ ] `getOwnedBots`
+- [ ] `getPreparedKeyboardButton`
+- [ ] `getRecentInlineBots`
+- [ ] `getWebAppPlaceholder`
+- [ ] `getWebAppUrl`
+- [ ] `openBotSimilarBot`
+- [ ] `removeAllWebBrowserSettingsExceptions`
+- [ ] `removeWebBrowserSettingsException`
+- [ ] `savePreparedKeyboardButton`
+- [ ] `setBotInfoDescription`
+- [ ] `setBotInfoShortDescription`
+- [ ] `setBotName`
+- [ ] `setBotUpdatesStatus`
+- [ ] `setBusinessConnectedBot`
+- [ ] `setCommands`
+- [ ] `setGameScore`
+- [ ] `setInlineGameScore`
+- [ ] `setManagedBotAccessSettings`
+- [ ] `toggleBotIsAddedToAttachmentMenu`
+
+#### Геолокация (1)
+
+- [ ] `getTonRevenueStatistics`
+
+#### Группы, каналы, администрирование (16)
+
+- [ ] `getBankCardInfo`
+- [ ] `getSupergroupMembers`
+- [ ] `reportSupergroupAntiSpamFalsePositive`
+- [ ] `reportSupergroupSpam`
+- [ ] `setDefaultChannelAdministratorRights`
+- [ ] `setSupergroupCustomEmojiStickerSet`
+- [ ] `setSupergroupMainProfileTab`
+- [ ] `setSupergroupStickerSet`
+- [ ] `setSupergroupUnrestrictBoostCount`
+- [ ] `toggleSupergroupHasAggressiveAntiSpamEnabled`
+- [ ] `toggleSupergroupHasAutomaticTranslation`
+- [ ] `toggleSupergroupHasHiddenMembers`
+- [ ] `toggleSupergroupIsAllHistoryAvailable`
+- [ ] `toggleSupergroupIsBroadcastGroup`
+- [ ] `toggleSupergroupIsForum`
+- [ ] `toggleSupergroupJoinByRequest`
+
+#### Звонки и VoIP (46)
+
+- [ ] `answerCallbackQuery`
+- [ ] `banGroupCallParticipants`
+- [ ] `createGroupCall`
+- [ ] `declineGroupCallInvitation`
+- [ ] `decryptGroupCallData`
+- [ ] `deleteAllCallMessages`
+- [ ] `deleteGroupCallMessages`
+- [ ] `deleteGroupCallMessagesBySender`
+- [ ] `encryptGroupCallData`
+- [ ] `endGroupCall`
+- [ ] `endGroupCallRecording`
+- [ ] `endGroupCallScreenSharing`
+- [ ] `getCallbackQueryMessage`
+- [ ] `getGroupCall`
+- [ ] `getGroupCallParticipants`
+- [ ] `getGroupCallStreamSegment`
+- [ ] `getGroupCallStreams`
+- [ ] `getMessageLocally`
+- [ ] `inviteGroupCallParticipant`
+- [ ] `joinGroupCall`
+- [ ] `leaveGroupCall`
+- [ ] `loadGroupCallParticipants`
+- [ ] `revokeGroupCallInviteLink`
+- [ ] `sendCallDebugInformation`
+- [ ] `sendCallLog`
+- [ ] `sendCallRating`
+- [ ] `sendGroupCallMessage`
+- [ ] `setGroupCallPaidMessageStarCount`
+- [ ] `setGroupCallParticipantIsSpeaking`
+- [ ] `setGroupCallParticipantVolumeLevel`
+- [ ] `startGroupCallRecording`
+- [ ] `startGroupCallScreenSharing`
+- [ ] `testCallBytes`
+- [ ] `testCallEmpty`
+- [ ] `testCallString`
+- [ ] `testCallVectorInt`
+- [ ] `testCallVectorIntObject`
+- [ ] `testCallVectorString`
+- [ ] `testCallVectorStringObject`
+- [ ] `toggleGroupCallAreMessagesAllowed`
+- [ ] `toggleGroupCallIsMyVideoEnabled`
+- [ ] `toggleGroupCallIsMyVideoPaused`
+- [ ] `toggleGroupCallParticipantIsHandRaised`
+- [ ] `toggleGroupCallParticipantIsMuted`
+- [ ] `toggleGroupCallScreenSharingIsPaused`
+- [ ] `toggleSessionCanAcceptCalls`
+
+#### Истории (18)
+
+- [ ] `activateStoryStealthMode`
+- [ ] `addStoryAlbumStories`
+- [ ] `canPostStory`
+- [ ] `createStoryAlbum`
+- [ ] `getLiveStoryRtmpUrl`
+- [ ] `getLiveStoryStreamer`
+- [ ] `getLiveStoryTopDonors`
+- [ ] `getStoryAlbumStories`
+- [ ] `getStoryNotificationSettingsExceptions`
+- [ ] `getStoryStatistics`
+- [ ] `joinLiveStory`
+- [ ] `removeStoryAlbumStories`
+- [ ] `reorderStoryAlbumStories`
+- [ ] `reorderStoryAlbums`
+- [ ] `replaceLiveStoryRtmpUrl`
+- [ ] `reportStory`
+- [ ] `setStoryAlbumName`
+- [ ] `setStoryPrivacySettings`
+
+#### Настройки, приватность, сеть (22)
+
+- [ ] `addCustomServerLanguagePack`
+- [ ] `addNetworkStatistics`
+- [ ] `clearAutosaveSettingsExceptions`
+- [ ] `enableProxy`
+- [ ] `getAutosaveSettings`
+- [ ] `getBackgroundUrl`
+- [ ] `getInstalledBackgrounds`
+- [ ] `getLanguagePackInfo`
+- [ ] `getLanguagePackString`
+- [ ] `getLanguagePackStrings`
+- [ ] `getPreferredCountryLanguage`
+- [ ] `getThemeParametersJsonString`
+- [ ] `getTimeZones`
+- [ ] `pingProxy`
+- [ ] `removeInstalledBackground`
+- [ ] `resetInstalledBackgrounds`
+- [ ] `setAutosaveSettings`
+- [ ] `setCustomLanguagePack`
+- [ ] `setCustomLanguagePackString`
+- [ ] `synchronizeLanguagePack`
+- [ ] `testNetwork`
+- [ ] `testProxy`
+
+#### Платежи и бизнес (12)
+
+- [ ] `assignStoreTransaction`
+- [ ] `createInvoiceLink`
+- [ ] `getBusinessConnection`
+- [ ] `getBusinessFeatures`
+- [ ] `getPaymentForm`
+- [ ] `getPaymentReceipt`
+- [ ] `getSavedOrderInfo`
+- [ ] `getTonTransactions`
+- [ ] `reorderQuickReplyShortcuts`
+- [ ] `setBusinessLocation`
+- [ ] `setBusinessOpeningHours`
+- [ ] `validateOrderInfo`
+
+#### Пользователи, аккаунт, авторизация (64)
+
+- [ ] `acceptOauthRequest`
+- [ ] `addContact`
+- [ ] `cancelPasswordReset`
+- [ ] `cancelRecoveryEmailAddressVerification`
+- [ ] `checkAuthenticationBotToken`
+- [ ] `checkAuthenticationEmailCode`
+- [ ] `checkAuthenticationPasskey`
+- [ ] `checkAuthenticationPasswordRecoveryCode`
+- [ ] `checkAuthenticationPremiumPurchase`
+- [ ] `checkAuthenticationWebToken`
+- [ ] `checkBotUsername`
+- [ ] `checkEmailAddressVerificationCode`
+- [ ] `checkOauthRequestMatchCode`
+- [ ] `checkPasswordRecoveryCode`
+- [ ] `checkRecoveryEmailAddressCode`
+- [ ] `confirmSession`
+- [ ] `createTemporaryPassword`
+- [ ] `declineOauthRequest`
+- [ ] `disableAllSupergroupUsernames`
+- [ ] `getAuthenticationPasskeyParameters`
+- [ ] `getBusinessAccountStarAmount`
+- [ ] `getOauthLinkInfo`
+- [ ] `getPassportAuthorizationForm`
+- [ ] `getPassportAuthorizationFormAvailableElements`
+- [ ] `getPhoneNumberInfoSync`
+- [ ] `getRecoveryEmailAddress`
+- [ ] `getStarAdAccountUrl`
+- [ ] `getTemporaryPasswordState`
+- [ ] `getUserLink`
+- [ ] `getUserSupportInfo`
+- [ ] `hideContactCloseBirthdays`
+- [ ] `isLoginEmailAddressRequired`
+- [ ] `recoverAuthenticationPassword`
+- [ ] `recoverPassword`
+- [ ] `registerDevice`
+- [ ] `registerUser`
+- [ ] `removeContacts`
+- [ ] `reorderBotActiveUsernames`
+- [ ] `reorderSupergroupActiveUsernames`
+- [ ] `reportAuthenticationCodeMissing`
+- [ ] `reportPhoneNumberCodeMissing`
+- [ ] `requestAuthenticationPasswordRecovery`
+- [ ] `requestPasswordRecovery`
+- [ ] `resetAuthenticationEmailAddress`
+- [ ] `resetPassword`
+- [ ] `setAuthenticationEmailAddress`
+- [ ] `setAuthenticationPremiumPurchaseTransaction`
+- [ ] `setBusinessAccountBio`
+- [ ] `setBusinessAccountGiftSettings`
+- [ ] `setBusinessAccountName`
+- [ ] `setBusinessAccountProfilePhoto`
+- [ ] `setBusinessAccountUsername`
+- [ ] `setInactiveSessionTtl`
+- [ ] `setRecoveryEmailAddress`
+- [ ] `setUserEmojiStatus`
+- [ ] `setUserNote`
+- [ ] `setUserPersonalProfilePhoto`
+- [ ] `setUserSupportInfo`
+- [ ] `sharePhoneNumber`
+- [ ] `shareUsersWithBot`
+- [ ] `suggestUserBirthdate`
+- [ ] `suggestUserProfilePhoto`
+- [ ] `toggleBotUsernameIsActive`
+- [ ] `transferBusinessAccountStars`
+
+#### Сообщения и отправка (219)
+
+- [ ] `addLocalMessage`
+- [ ] `addLogMessage`
+- [ ] `addPendingLiveStoryReaction`
+- [ ] `addPendingPaidMessageReaction`
+- [ ] `addPollOption`
+- [ ] `addQuickReplyShortcutInlineQueryResultMessage`
+- [ ] `addQuickReplyShortcutMessage`
+- [ ] `addQuickReplyShortcutMessageAlbum`
+- [ ] `allowUnpaidMessagesFromUser`
+- [ ] `blockMessageSenderFromReplies`
+- [ ] `canBotSendMessages`
+- [ ] `canSendGift`
+- [ ] `canSendMessageToUser`
+- [ ] `changeImportedContacts`
+- [ ] `clearRecentReactions`
+- [ ] `clearSearchedForTags`
+- [ ] `clickAnimatedEmojiMessage`
+- [ ] `clickChatSponsoredMessage`
+- [ ] `clickVideoMessageAdvertisement`
+- [ ] `commitPendingLiveStoryReactions`
+- [ ] `commitPendingPaidMessageReactions`
+- [ ] `deleteAccount`
+- [ ] `deleteAllRecentMessageReactionsFromSender`
+- [ ] `deleteAllRevokedChatInviteLinks`
+- [ ] `deleteBotMediaPreviews`
+- [ ] `deleteBusinessChatLink`
+- [ ] `deleteBusinessConnectedBot`
+- [ ] `deleteBusinessMessages`
+- [ ] `deleteBusinessStory`
+- [ ] `deleteChatBackground`
+- [ ] `deleteChatFolderInviteLink`
+- [ ] `deleteChatMessagesByDate`
+- [ ] `deleteChatMessagesBySender`
+- [ ] `deleteCommands`
+- [ ] `deleteDirectMessagesChatTopicHistory`
+- [ ] `deleteDirectMessagesChatTopicMessagesByDate`
+- [ ] `deleteFile`
+- [ ] `deleteForumTopic`
+- [ ] `deleteGiftCollection`
+- [ ] `deleteLanguagePack`
+- [ ] `deleteMessageReactionsFromSender`
+- [ ] `deletePassportElement`
+- [ ] `deletePollOption`
+- [ ] `deleteQuickReplyShortcut`
+- [ ] `deleteQuickReplyShortcutMessages`
+- [ ] `deleteSavedMessagesTopicHistory`
+- [ ] `deleteSavedMessagesTopicMessagesByDate`
+- [ ] `deleteStickerSet`
+- [ ] `deleteStoryAlbum`
+- [ ] `deleteTextCompositionStyle`
+- [ ] `editBotMediaPreview`
+- [ ] `editBusinessChatLink`
+- [ ] `editBusinessMessageCaption`
+- [ ] `editBusinessMessageChecklist`
+- [ ] `editBusinessMessageLiveLocation`
+- [ ] `editBusinessMessageMedia`
+- [ ] `editBusinessMessageReplyMarkup`
+- [ ] `editBusinessMessageText`
+- [ ] `editBusinessStory`
+- [ ] `editChatFolderInviteLink`
+- [ ] `editChatInviteLink`
+- [ ] `editChatSubscriptionInviteLink`
+- [ ] `editCustomLanguagePackInfo`
+- [ ] `editForumTopic`
+- [ ] `editInlineMessageCaption`
+- [ ] `editInlineMessageLiveLocation`
+- [ ] `editInlineMessageMedia`
+- [ ] `editInlineMessageReplyMarkup`
+- [ ] `editInlineMessageText`
+- [ ] `editMessageCaption`
+- [ ] `editMessageChecklist`
+- [ ] `editMessageMedia`
+- [ ] `editMessageReplyMarkup`
+- [ ] `editProxy`
+- [ ] `editQuickReplyMessage`
+- [ ] `editStarSubscription`
+- [ ] `editStory`
+- [ ] `editStoryCover`
+- [ ] `editTextCompositionStyle`
+- [ ] `editUserStarSubscription`
+- [ ] `getChatAvailableMessageSenders`
+- [ ] `getChatAvailablePaidMessageReactionSenders`
+- [ ] `getChatMessageByDate`
+- [ ] `getChatMessageCalendar`
+- [ ] `getChatMessageCount`
+- [ ] `getChatMessagePosition`
+- [ ] `getChatPinnedMessage`
+- [ ] `getChatSparseMessagePositions`
+- [ ] `getChatSponsoredMessages`
+- [ ] `getCustomEmojiReactionAnimations`
+- [ ] `getDirectMessagesChatTopic`
+- [ ] `getDirectMessagesChatTopicHistory`
+- [ ] `getDirectMessagesChatTopicMessageByDate`
+- [ ] `getDirectMessagesChatTopicRevenue`
+- [ ] `getEmojiReaction`
+- [ ] `getFullRichMessage`
+- [ ] `getImportedContactCount`
+- [ ] `getLiveStoryAvailableMessageSenders`
+- [ ] `getMessageAddedReactions`
+- [ ] `getMessageAuthor`
+- [ ] `getMessageEffect`
+- [ ] `getMessageEmbeddingCode`
+- [ ] `getMessageFileType`
+- [ ] `getMessageImportConfirmationText`
+- [ ] `getMessageProperties`
+- [ ] `getMessagePublicForwards`
+- [ ] `getMessageStatistics`
+- [ ] `getMessages`
+- [ ] `getPaidMessageRevenue`
+- [ ] `getPollOptionProperties`
+- [ ] `getPollVoteStatistics`
+- [ ] `getPollVoters`
+- [ ] `getPreparedInlineMessage`
+- [ ] `getPublicPostSearchLimits`
+- [ ] `getReadDatePrivacySettings`
+- [ ] `getRepliedMessage`
+- [ ] `getSavedMessagesTopicMessageByDate`
+- [ ] `getSearchSponsoredChats`
+- [ ] `getSearchedForTags`
+- [ ] `getStoryAvailableReactions`
+- [ ] `getStoryPublicForwards`
+- [ ] `getVideoMessageAdvertisements`
+- [ ] `importMessages`
+- [ ] `loadDirectMessagesChatTopics`
+- [ ] `loadQuickReplyShortcutMessages`
+- [ ] `openMessageContent`
+- [ ] `readAllChatMentions`
+- [ ] `readAllChatPollVotes`
+- [ ] `readAllChatReactions`
+- [ ] `readAllDirectMessagesChatTopicReactions`
+- [ ] `readAllForumTopicMentions`
+- [ ] `readAllForumTopicPollVotes`
+- [ ] `readAllForumTopicReactions`
+- [ ] `readBusinessMessage`
+- [ ] `readChatList`
+- [ ] `readFilePart`
+- [ ] `readdQuickReplyShortcutMessages`
+- [ ] `removeMessageSenderBotVerification`
+- [ ] `removePendingLiveStoryReactions`
+- [ ] `removePendingPaidMessageReactions`
+- [ ] `removeSearchedForTag`
+- [ ] `reportChatSponsoredMessage`
+- [ ] `reportMessageReactions`
+- [ ] `reportVideoMessageAdvertisement`
+- [ ] `resendEmailAddressVerificationCode`
+- [ ] `resendLoginEmailAddressCode`
+- [ ] `resendMessages`
+- [ ] `resendPhoneNumberCode`
+- [ ] `resendRecoveryEmailAddressCode`
+- [ ] `savePreparedInlineMessage`
+- [ ] `searchAffiliatePrograms`
+- [ ] `searchBackground`
+- [ ] `searchChatAffiliateProgram`
+- [ ] `searchChatRecentLocationMessages`
+- [ ] `searchEmojis`
+- [ ] `searchFileDownloads`
+- [ ] `searchInstalledStickerSets`
+- [ ] `searchOutgoingDocumentMessages`
+- [ ] `searchPublicMessagesByTag`
+- [ ] `searchPublicPosts`
+- [ ] `searchPublicStoriesByLocation`
+- [ ] `searchPublicStoriesByTag`
+- [ ] `searchPublicStoriesByVenue`
+- [ ] `searchQuote`
+- [ ] `searchRecentlyFoundChats`
+- [ ] `searchSecretMessages`
+- [ ] `searchStickerSet`
+- [ ] `searchStickerSets`
+- [ ] `searchStickers`
+- [ ] `searchStringsByPrefix`
+- [ ] `searchTextCompositionStyle`
+- [ ] `searchUserByToken`
+- [ ] `searchWebApp`
+- [ ] `sendAuthenticationFirebaseSms`
+- [ ] `sendBotStartMessage`
+- [ ] `sendBusinessMessage`
+- [ ] `sendBusinessMessageAlbum`
+- [ ] `sendChatAction`
+- [ ] `sendCustomRequest`
+- [ ] `sendEmailAddressVerificationCode`
+- [ ] `sendGiftPurchaseOffer`
+- [ ] `sendInlineQueryResultMessage`
+- [ ] `sendMessageViewMetrics`
+- [ ] `sendPassportAuthorizationForm`
+- [ ] `sendPaymentForm`
+- [ ] `sendPhoneNumberFirebaseSms`
+- [ ] `sendQuickReplyShortcutMessages`
+- [ ] `sendRichMessageDraft`
+- [ ] `sendTextMessageDraft`
+- [ ] `setBusinessAwayMessageSettings`
+- [ ] `setBusinessGreetingMessageSettings`
+- [ ] `setBusinessMessageIsPinned`
+- [ ] `setChatAvailableReactions`
+- [ ] `setChatDirectMessagesGroup`
+- [ ] `setChatDraftMessage`
+- [ ] `setChatMessageSender`
+- [ ] `setChatPaidMessageStarCount`
+- [ ] `setDirectMessagesChatTopicIsMarkedAsUnread`
+- [ ] `setLiveStoryMessageSender`
+- [ ] `setMessageFactCheck`
+- [ ] `setMessageReactions`
+- [ ] `setMessageSenderBotVerification`
+- [ ] `setPaidMessageReactionType`
+- [ ] `setPinnedSavedMessagesTopics`
+- [ ] `setReactionNotificationSettings`
+- [ ] `setReadDatePrivacySettings`
+- [ ] `setSavedMessagesTagLabel`
+- [ ] `startScheduledVideoChat`
+- [ ] `stopBusinessPoll`
+- [ ] `summarizeMessage`
+- [ ] `toggleDirectMessagesChatTopicCanSendUnpaidMessages`
+- [ ] `toggleHasSponsoredMessagesEnabled`
+- [ ] `toggleSupergroupCanHaveSponsoredMessages`
+- [ ] `toggleSupergroupJoinToSendMessages`
+- [ ] `toggleSupergroupSignMessages`
+- [ ] `translateMessageText`
+- [ ] `unpinAllDirectMessagesChatTopicMessages`
+- [ ] `unpinAllForumTopicMessages`
+- [ ] `viewVideoMessageAdvertisement`
+
+#### Стикеры, эмодзи, подарки, premium (82)
+
+- [ ] `addFavoriteSticker`
+- [ ] `addGiftCollectionGifts`
+- [ ] `addRecentSticker`
+- [ ] `addStickerToSet`
+- [ ] `applyPremiumGiftCode`
+- [ ] `buyGiftUpgrade`
+- [ ] `checkPremiumGiftCode`
+- [ ] `checkStickerSetName`
+- [ ] `clearRecentEmojiStatuses`
+- [ ] `clearRecentStickers`
+- [ ] `clickPremiumSubscriptionButton`
+- [ ] `closeGiftAuction`
+- [ ] `craftGift`
+- [ ] `createGiftCollection`
+- [ ] `createNewStickerSet`
+- [ ] `dropGiftOriginalDetails`
+- [ ] `getAllStickerEmojis`
+- [ ] `getAnimatedEmoji`
+- [ ] `getAttachedStickerSets`
+- [ ] `getCountryFlagEmoji`
+- [ ] `getDefaultBackgroundCustomEmojiStickers`
+- [ ] `getDefaultEmojiStatuses`
+- [ ] `getEmojiCategories`
+- [ ] `getEmojiSuggestionsUrl`
+- [ ] `getGiftAuctionAcquiredGifts`
+- [ ] `getGiftUpgradePreview`
+- [ ] `getGiftsForCrafting`
+- [ ] `getGiveawayInfo`
+- [ ] `getGreetingStickers`
+- [ ] `getKeywordEmojis`
+- [ ] `getOwnedStickerSets`
+- [ ] `getPremiumFeatures`
+- [ ] `getPremiumGiftPaymentOptions`
+- [ ] `getPremiumGiveawayPaymentOptions`
+- [ ] `getPremiumInfoSticker`
+- [ ] `getPremiumLimit`
+- [ ] `getPremiumState`
+- [ ] `getPremiumStickerExamples`
+- [ ] `getPremiumStickers`
+- [ ] `getReceivedGift`
+- [ ] `getRecentEmojiStatuses`
+- [ ] `getStarGiftPaymentOptions`
+- [ ] `getStarGiveawayPaymentOptions`
+- [ ] `getStarPaymentOptions`
+- [ ] `getStarRevenueStatistics`
+- [ ] `getStarSubscriptions`
+- [ ] `getStarWithdrawalUrl`
+- [ ] `getStickerEmojis`
+- [ ] `getStickerOutline`
+- [ ] `getStickerOutlineSvgPath`
+- [ ] `getStickerSetName`
+- [ ] `getSuggestedStickerSetName`
+- [ ] `getThemedEmojiStatuses`
+- [ ] `getUpgradedGiftEmojiStatuses`
+- [ ] `getUpgradedGiftVariants`
+- [ ] `getUpgradedGiftWithdrawalUrl`
+- [ ] `getUpgradedGiftsPromotionalAnimation`
+- [ ] `giftPremiumWithStars`
+- [ ] `increaseGiftAuctionBid`
+- [ ] `launchPrepaidGiveaway`
+- [ ] `openGiftAuction`
+- [ ] `processGiftPurchaseOffer`
+- [ ] `refundStarPayment`
+- [ ] `removeFavoriteSticker`
+- [ ] `removeGiftCollectionGifts`
+- [ ] `removeRecentSticker`
+- [ ] `removeStickerFromSet`
+- [ ] `reorderGiftCollectionGifts`
+- [ ] `reorderGiftCollections`
+- [ ] `replaceStickerInSet`
+- [ ] `reuseStarSubscription`
+- [ ] `setBusinessStartPage`
+- [ ] `setGiftCollectionName`
+- [ ] `setStickerEmojis`
+- [ ] `setStickerKeywords`
+- [ ] `setStickerMaskPosition`
+- [ ] `setStickerPositionInSet`
+- [ ] `setStickerSetTitle`
+- [ ] `startLiveStory`
+- [ ] `toggleBotCanManageEmojiStatus`
+- [ ] `viewPremiumFeature`
+- [ ] `viewTrendingStickerSets`
+
+#### Уведомления и push (18)
+
+- [ ] `addLoginPasskey`
+- [ ] `getLogStream`
+- [ ] `getLogTagVerbosityLevel`
+- [ ] `getLogTags`
+- [ ] `getLogVerbosityLevel`
+- [ ] `getLoginUrl`
+- [ ] `getLoginUrlInfo`
+- [ ] `getPushReceiverId`
+- [ ] `getScopeNotificationSettings`
+- [ ] `processPushNotification`
+- [ ] `removeLoginPasskey`
+- [ ] `removeNotification`
+- [ ] `resetAllNotificationSettings`
+- [ ] `saveApplicationLogEvent`
+- [ ] `setLogStream`
+- [ ] `setLogTagVerbosityLevel`
+- [ ] `setLogVerbosityLevel`
+- [ ] `setScopeNotificationSettings`
+
+#### Файлы, загрузки, медиа (40)
+
+- [ ] `addBotMediaPreview`
+- [ ] `addFileToDownloads`
+- [ ] `addSavedNotificationSound`
+- [ ] `cancelPreliminaryUploadFile`
+- [ ] `checkWebAppFileDownload`
+- [ ] `cleanFileName`
+- [ ] `finishFileGeneration`
+- [ ] `getApplicationDownloadLink`
+- [ ] `getAutoDownloadSettingsPresets`
+- [ ] `getBotMediaPreviewInfo`
+- [ ] `getBotMediaPreviews`
+- [ ] `getDefaultProfilePhotoCustomEmojiStickers`
+- [ ] `getFile`
+- [ ] `getFileDownloadedPrefixSize`
+- [ ] `getFileExtension`
+- [ ] `getFileMimeType`
+- [ ] `getMapThumbnailFile`
+- [ ] `getRemoteFile`
+- [ ] `getSavedNotificationSound`
+- [ ] `getSavedNotificationSounds`
+- [ ] `getSuggestedFileName`
+- [ ] `isProfileAudio`
+- [ ] `listenToAudio`
+- [ ] `preliminaryUploadFile`
+- [ ] `removeAllFilesFromDownloads`
+- [ ] `removeFileFromDownloads`
+- [ ] `removeSavedNotificationSound`
+- [ ] `reorderBotMediaPreviews`
+- [ ] `setAutoDownloadSettings`
+- [ ] `setBotProfilePhoto`
+- [ ] `setCustomEmojiStickerSetThumbnail`
+- [ ] `setFileGenerationProgress`
+- [ ] `setMainProfileTab`
+- [ ] `setProfileAccentColor`
+- [ ] `setProfileAudioPosition`
+- [ ] `setStickerSetThumbnail`
+- [ ] `toggleAllDownloadsArePaused`
+- [ ] `toggleDownloadIsPaused`
+- [ ] `uploadStickerFile`
+- [ ] `writeGeneratedFilePart`
+
+#### Чаты, папки, темы (126)
+
+- [ ] `addChatFolderByInviteLink`
+- [ ] `addChatMember`
+- [ ] `addChatMembers`
+- [ ] `addRecentlyFoundChat`
+- [ ] `answerChatJoinRequestQuery`
+- [ ] `banChatMember`
+- [ ] `boostChat`
+- [ ] `checkChatFolderInviteLink`
+- [ ] `checkCreatedPublicChatsLimit`
+- [ ] `clearRecentlyFoundChats`
+- [ ] `closeSecretChat`
+- [ ] `createBasicGroupChat`
+- [ ] `createBusinessChatLink`
+- [ ] `createChatFolderInviteLink`
+- [ ] `createChatSubscriptionInviteLink`
+- [ ] `createForumTopic`
+- [ ] `createSecretChat`
+- [ ] `createSupergroupChat`
+- [ ] `createVideoChat`
+- [ ] `getArchiveChatListSettings`
+- [ ] `getAvailableChatBoostSlots`
+- [ ] `getBusinessChatLinkInfo`
+- [ ] `getBusinessChatLinks`
+- [ ] `getChatAdministrators`
+- [ ] `getChatArchivedStories`
+- [ ] `getChatBoostFeatures`
+- [ ] `getChatBoostLevelFeatures`
+- [ ] `getChatBoostLink`
+- [ ] `getChatBoostLinkInfo`
+- [ ] `getChatBoosts`
+- [ ] `getChatFolderChatCount`
+- [ ] `getChatFolderChatsToLeave`
+- [ ] `getChatFolderDefaultIconName`
+- [ ] `getChatFolderInviteLinks`
+- [ ] `getChatFolderNewChats`
+- [ ] `getChatInviteLink`
+- [ ] `getChatInviteLinkCounts`
+- [ ] `getChatInviteLinkMembers`
+- [ ] `getChatListsToAddChat`
+- [ ] `getChatMember`
+- [ ] `getChatOwnerAfterLeaving`
+- [ ] `getChatPostedToChatPageStories`
+- [ ] `getChatRevenueStatistics`
+- [ ] `getChatRevenueTransactions`
+- [ ] `getChatRevenueWithdrawalUrl`
+- [ ] `getChatSimilarChatCount`
+- [ ] `getChatSimilarChats`
+- [ ] `getChatStoryAlbums`
+- [ ] `getChatStoryInteractions`
+- [ ] `getChats`
+- [ ] `getChatsForChatFolderInviteLink`
+- [ ] `getChatsToPostStories`
+- [ ] `getCreatedPublicChats`
+- [ ] `getDefaultChatEmojiStatuses`
+- [ ] `getDefaultChatPhotoCustomEmojiStickers`
+- [ ] `getDisallowedChatEmojiStatuses`
+- [ ] `getForumTopicDefaultIcons`
+- [ ] `getForumTopicLink`
+- [ ] `getGiftChatThemes`
+- [ ] `getInactiveSupergroupChats`
+- [ ] `getNewChatPrivacySettings`
+- [ ] `getPersonalChatHistory`
+- [ ] `getRecentlyOpenedChats`
+- [ ] `getRecommendedChatFolders`
+- [ ] `getRecommendedChats`
+- [ ] `getSecretChat`
+- [ ] `getSuitableDiscussionChats`
+- [ ] `getThemedChatEmojiStatuses`
+- [ ] `getTopChats`
+- [ ] `getUserChatBoosts`
+- [ ] `getVideoChatAvailableParticipants`
+- [ ] `getVideoChatInviteLink`
+- [ ] `getVideoChatRtmpUrl`
+- [ ] `inviteVideoChatParticipants`
+- [ ] `joinVideoChat`
+- [ ] `openChatSimilarChat`
+- [ ] `openSponsoredChat`
+- [ ] `processChatFolderNewChats`
+- [ ] `processChatHasProtectedContentDisableRequest`
+- [ ] `processChatJoinRequests`
+- [ ] `removeBusinessConnectedBotFromChat`
+- [ ] `removeChatActionBar`
+- [ ] `removeRecentlyFoundChat`
+- [ ] `removeTopChat`
+- [ ] `reorderChatFolders`
+- [ ] `replaceVideoChatRtmpUrl`
+- [ ] `reportChatPhoto`
+- [ ] `reportSponsoredChat`
+- [ ] `setArchiveChatListSettings`
+- [ ] `setChatAccentColor`
+- [ ] `setChatActiveStoriesList`
+- [ ] `setChatAffiliateProgram`
+- [ ] `setChatBackground`
+- [ ] `setChatClientData`
+- [ ] `setChatDiscussionGroup`
+- [ ] `setChatEmojiStatus`
+- [ ] `setChatLocation`
+- [ ] `setChatMemberStatus`
+- [ ] `setChatMemberTag`
+- [ ] `setChatPinnedStories`
+- [ ] `setChatProfileAccentColor`
+- [ ] `setChatTheme`
+- [ ] `setForumTopicNotificationSettings`
+- [ ] `setNewChatPrivacySettings`
+- [ ] `setPinnedChats`
+- [ ] `setPinnedForumTopics`
+- [ ] `setVideoChatDefaultParticipant`
+- [ ] `setVideoChatTitle`
+- [ ] `shareChatWithBot`
+- [ ] `toggleBusinessConnectedBotChatIsPaused`
+- [ ] `toggleChatDefaultDisableNotification`
+- [ ] `toggleChatFolderTags`
+- [ ] `toggleChatGiftNotifications`
+- [ ] `toggleChatHasProtectedContent`
+- [ ] `toggleChatIsTranslatable`
+- [ ] `toggleChatViewAsTopics`
+- [ ] `toggleForumTopicIsClosed`
+- [ ] `toggleForumTopicIsPinned`
+- [ ] `toggleGeneralForumTopicIsHidden`
+- [ ] `toggleSessionCanAcceptSecretChats`
+- [ ] `toggleStoryIsPostedToChatPage`
+- [ ] `toggleVideoChatEnabledStartNotification`
+- [ ] `toggleVideoChatMuteNewParticipants`
+- [ ] `transferChatOwnership`
+- [ ] `upgradeBasicGroupChatToSupergroupChat`
+- [ ] `viewSponsoredChat`
+
+#### Прочее (68)
+
+- [ ] `acceptTermsOfService`
+- [ ] `addChecklistTasks`
+- [ ] `addOffer`
+- [ ] `addSavedAnimation`
+- [ ] `addTextCompositionStyle`
+- [ ] `approveSuggestedPost`
+- [ ] `canPurchaseFromStore`
+- [ ] `checkQuickReplyShortcutName`
+- [ ] `composeTextWithAi`
+- [ ] `connectAffiliateProgram`
+- [ ] `createTextCompositionStyle`
+- [ ] `declineSuggestedPost`
+- [ ] `destroy`
+- [ ] `disconnectAffiliateProgram`
+- [ ] `fixTextWithAi`
+- [ ] `getAllPassportElements`
+- [ ] `getApplicationConfig`
+- [ ] `getCloseFriends`
+- [ ] `getConnectedAffiliateProgram`
+- [ ] `getConnectedAffiliatePrograms`
+- [ ] `getCountries`
+- [ ] `getCountry`
+- [ ] `getCountryCode`
+- [ ] `getCurrentState`
+- [ ] `getCurrentWeather`
+- [ ] `getDatabaseStatistics`
+- [ ] `getDeepLinkInfo`
+- [ ] `getExternalLink`
+- [ ] `getExternalLinkInfo`
+- [ ] `getInternalLink`
+- [ ] `getJsonString`
+- [ ] `getJsonValue`
+- [ ] `getLinkPreview`
+- [ ] `getLocalizationTargetInfo`
+- [ ] `getMarkdownText`
+- [ ] `getMenuButton`
+- [ ] `getPasskeyParameters`
+- [ ] `getPassportElement`
+- [ ] `getRecentlyVisitedTMeUrls`
+- [ ] `getStakeDiceState`
+- [ ] `getStatisticalGraph`
+- [ ] `getSupportName`
+- [ ] `getTextCompositionStyleExample`
+- [ ] `getTextEntities`
+- [ ] `getTonWithdrawalUrl`
+- [ ] `hideSuggestedAction`
+- [ ] `loadQuickReplyShortcuts`
+- [ ] `markChecklistTasksAsDone`
+- [ ] `parseMarkdown`
+- [ ] `parseTextEntities`
+- [ ] `rateSpeechRecognition`
+- [ ] `recognizeSpeech`
+- [ ] `removeSavedAnimation`
+- [ ] `removeTextCompositionStyle`
+- [ ] `setAccentColor`
+- [ ] `setAlarm`
+- [ ] `setApplicationVerificationToken`
+- [ ] `setCloseFriends`
+- [ ] `setDatabaseEncryptionKey`
+- [ ] `setDefaultGroupAdministratorRights`
+- [ ] `setMenuButton`
+- [ ] `setPassportElement`
+- [ ] `setPassportElementErrors`
+- [ ] `setQuickReplyShortcutName`
+- [ ] `testGetDifference`
+- [ ] `testReturnError`
+- [ ] `testSquareInt`
+- [ ] `testUseUpdate`

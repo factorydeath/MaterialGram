@@ -8,5 +8,7 @@ object PluginPermission {
     const val HOOKS = "hooks"
     const val UI = "ui"
     const val IPC = "ipc"
-    val ALL = listOf(CHAT_READ, CHAT_SEND, CHAT_MODIFY, NETWORK, HOOKS, UI, IPC)
+    /** Прямой вызов любого метода TDLib (sendCustomRequest). Отдельное разрешение: обходит модель прав. */
+    const val TDLIB_RAW = "tdlib.raw"
+    val ALL = listOf(CHAT_READ, CHAT_SEND, CHAT_MODIFY, NETWORK, HOOKS, UI, IPC, TDLIB_RAW)
 }

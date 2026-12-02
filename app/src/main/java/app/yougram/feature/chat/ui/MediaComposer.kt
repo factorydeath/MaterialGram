@@ -31,7 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Crop
-import androidx.compose.material.icons.filled.RotateRight
+import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -140,7 +140,7 @@ fun MediaComposerDialog(
                 Spacer(Modifier.weight(1f))
                 if (editable) {
                     IconButton(onClick = { turns = (turns + 1) % 4; crop = FullCrop }, enabled = !busy) {
-                        Icon(Icons.Filled.RotateRight, tr("Повернуть"), tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.RotateRight, tr("Повернуть"), tint = Color.White)
                     }
                     IconButton(onClick = { cropMode = !cropMode }, enabled = !busy) {
                         Icon(
@@ -341,7 +341,6 @@ private fun applyDrag(r: Rect, handle: Handle, dx: Float, dy: Float, lock: Float
         Handle.TR -> { rr += dx; t += dy }
         Handle.BL -> { l += dx; b += dy }
         Handle.BR -> { rr += dx; b += dy }
-        else -> Unit
     }
     l = l.coerceIn(0f, rr - MinCrop)
     rr = rr.coerceIn(l + MinCrop, 1f)

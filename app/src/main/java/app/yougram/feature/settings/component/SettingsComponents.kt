@@ -35,6 +35,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -468,7 +470,7 @@ private val AutoIcons: List<Pair<List<String>, ImageVector>> = listOf(
     listOf("перезапуск") to Icons.Filled.Refresh,
     listOf("повтор") to Icons.Filled.Repeat,
     listOf("вибро") to Icons.Filled.Vibration,
-    listOf("рингтон", "звук", "аудио") to Icons.Filled.VolumeUp,
+    listOf("рингтон", "звук", "аудио") to Icons.AutoMirrored.Filled.VolumeUp,
     listOf("всплыва", "уведомлен", "счётчик", "счетчик") to Icons.Filled.Notifications,
     listOf("личные") to Icons.Filled.Person,
     listOf("групп") to Icons.Filled.Group,
@@ -504,7 +506,7 @@ private val AutoIcons: List<Pair<List<String>, ImageVector>> = listOf(
     listOf("язык") to Icons.Filled.Language,
     listOf("верси", "обновлен", "update") to Icons.Filled.SystemUpdate,
     listOf("устройств", "сеанс") to Icons.Filled.Laptop,
-    listOf("помощь", "faq", "вопрос") to Icons.Filled.HelpOutline,
+    listOf("помощь", "faq", "вопрос") to Icons.AutoMirrored.Filled.HelpOutline,
     listOf("подарк") to Icons.Filled.CardGiftcard,
     listOf("звёзд", "premium", "премиум") to Icons.Filled.Star,
     listOf("бизнес") to Icons.Filled.Storefront,

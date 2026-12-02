@@ -52,6 +52,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -149,13 +151,16 @@ import app.yougram.feature.chat.data.MessageItem
 import app.yougram.feature.chat.data.ProfileDetails
 import app.yougram.feature.chat.data.ProfileKind
 import app.yougram.feature.chat.data.ReceivedGiftItem
+import app.yougram.feature.chat.data.SimilarChatItem
 import app.yougram.feature.chat.data.StickerFmt
 import app.yougram.feature.chat.data.StickerItem
 import app.yougram.feature.settings.component.SectionLabel
 import app.yougram.feature.settings.component.SettingGroup
 import app.yougram.feature.settings.component.SettingRow
 import java.text.DateFormat
+import java.text.NumberFormat
 import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -391,6 +396,10 @@ fun ProfileScreen(
                     .distinctBy { it.fileId }
             }
             val links = remember(state.shared) { state.shared.filter { UrlRegex.containsMatchIn(it.text) } }
+            val nftCount = remember(state.gifts) { state.gifts.count { it.isUpgraded } }
+            val shownGifts = remember(state.gifts, state.onlyNftGifts) {
+                if (state.onlyNftGifts) state.gifts.filter { it.isUpgraded } else state.gifts
+            }
             val supportsGifts = details.kind == ProfileKind.USER || details.kind == ProfileKind.CHANNEL
             val visibleTabs = remember(supportsGifts) {
                 ProfileTab.entries.filter { it != ProfileTab.GIFTS || supportsGifts }
@@ -429,6 +438,20 @@ fun ProfileScreen(
                                 onDossier = { viewModel.loadDossier(); showDossier = true },
                                 onCollectibleUsername = { uname -> openCollectible(uname, null) },
                                 onCollectiblePhone = { phone -> openCollectible(null, phone) },
+                            )
+                        }
+                    }
+                }
+                val similar = state.similar
+                if (!similar.isNullOrEmpty() && onOpenChatId != null &&
+                    (details.kind == ProfileKind.GROUP || details.kind == ProfileKind.CHANNEL)
+                ) {
+                    item(key = "similar") {
+                        Appear(2, entered.value) {
+                            SimilarChatsSection(
+                                items = similar,
+                                viewModel = viewModel,
+                                onOpenChatId = onOpenChatId,
                             )
                         }
                     }
@@ -564,6 +587,16 @@ fun ProfileScreen(
                                             onClick = { viewModel.toggleGiftSortByPrice() },
                                             label = { Text("Сначала дорогие") },
                                         )
+                                        if (nftCount > 0) {
+                                            FilterChip(
+                                                selected = state.onlyNftGifts,
+                                                onClick = { viewModel.toggleOnlyNftGifts() },
+                                                label = { Text("Только NFT ($nftCount)") },
+                                                leadingIcon = {
+                                                    Icon(Icons.Filled.Diamond, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -573,10 +606,15 @@ fun ProfileScreen(
                                         LoadingIndicator(Modifier.size(28.dp))
                                     }
                                 }
-                            } else if (state.gifts.isEmpty()) {
-                                item(key = "empty-gifts") { EmptyHint(Modifier.animateItem()) }
+                            } else if (shownGifts.isEmpty()) {
+                                item(key = "empty-gifts") {
+                                    EmptyHint(
+                                        Modifier.animateItem(),
+                                        title = if (state.onlyNftGifts) "Нет NFT-подарков" else "Пока ничего нет",
+                                    )
+                                }
                             } else {
-                                val giftRows = state.gifts.chunked(3)
+                                val giftRows = shownGifts.chunked(3)
                                 items(giftRows.size, key = { "gr$it" }) { rowIdx ->
                                     val row = giftRows[rowIdx]
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1111,6 +1149,19 @@ private fun InfoGroup(
         if (details.description.isNotEmpty()) {
             add(InfoRowData(details.description, if (isUser) "О себе" else "Описание", null, null))
         }
+        if (isUser) {
+            details.rating?.let { r ->
+                val label = buildString {
+                    append(tr("Рейтинг · уровень {0}", r.level))
+                    if (r.maximumLevelReached) {
+                        append(tr(" · максимум"))
+                    } else if (r.nextLevelRating > r.rating) {
+                        append(tr(" · до следующего {0}", formatCount(r.nextLevelRating - r.rating)))
+                    }
+                }
+                add(InfoRowData(formatCount(r.rating), label, Icons.Filled.Star, null))
+            }
+        }
         details.phone?.let { phone ->
             if (hideOwn) {
                 add(InfoRowData(app.yougram.core.ui.OWN_PHONE_MASK, "Телефон", null, null))
@@ -1221,7 +1272,7 @@ private fun TabSwitcher(options: List<ProfileTab>, selected: ProfileTab, onSelec
 }
 
 @Composable
-private fun EmptyHint(modifier: Modifier = Modifier) {
+private fun EmptyHint(modifier: Modifier = Modifier, title: String = "Пока ничего нет") {
     Column(
         modifier.fillMaxWidth().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1241,7 +1292,7 @@ private fun EmptyHint(modifier: Modifier = Modifier) {
                 modifier = Modifier.size(32.dp),
             )
         }
-        Text("Пока ничего нет", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -1324,10 +1375,11 @@ private fun FileRow(media: MediaItem, context: Context, viewModel: ProfileViewMo
     val full by remember(media.fileId) { viewModel.fileState(media.fileId) }.collectAsState(FileState())
     var pendingOpen by remember { mutableStateOf(false) }
     var playerPath by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val inApp = app.yougram.feature.chat.ui.isInAppPlayable(media)
     fun open(path: String) {
         if (inApp) playerPath = path
-        else app.yougram.feature.chat.ui.openFile(context, path, media.mimeType)
+        else scope.launch { app.yougram.feature.chat.ui.openFile(context, path, media.mimeType) }
     }
     LaunchedEffect(pendingOpen, full.path) {
         val path = full.path
@@ -1342,7 +1394,7 @@ private fun FileRow(media: MediaItem, context: Context, viewModel: ProfileViewMo
             onDismiss = { playerPath = null },
             onError = {
                 playerPath = null
-                app.yougram.feature.chat.ui.openFile(context, p, media.mimeType)
+                scope.launch { app.yougram.feature.chat.ui.openFile(context, p, media.mimeType) }
             },
         )
     }
@@ -1519,9 +1571,9 @@ private fun GiftStickerThumb(
         } else if (!showTgs && !showWebm && sticker.emoji.isNotEmpty()) {
             Text(sticker.emoji, fontSize = 36.sp)
         }
-        if (showTgs && path != null) {
+        if (showTgs) {
             app.yougram.feature.chat.ui.TgsSticker(path, Modifier.fillMaxSize(), animate = animated)
-        } else if (showWebm && path != null) {
+        } else if (showWebm) {
             app.yougram.feature.chat.ui.LoopingVideo(path, Modifier.fillMaxSize(), crop = false)
         }
     }
@@ -1798,4 +1850,58 @@ private fun GiftDetailsDialog(
             TextButton(onClick = onDismiss) { Text("Закрыть") }
         },
     )
+}
+
+/** Число с разделителями разрядов: 12 345. */
+private fun formatCount(value: Long): String =
+    NumberFormat.getIntegerInstance(Locale.getDefault()).format(value)
+
+/** Горизонтальная карусель похожих каналов и групп; тап открывает чат. */
+@Composable
+private fun SimilarChatsSection(
+    items: List<SimilarChatItem>,
+    viewModel: ProfileViewModel,
+    onOpenChatId: (Long) -> Unit,
+) {
+    SectionLabel(tr("Похожие"))
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(items, key = { it.chatId }) { item ->
+            Surface(
+                onClick = { onOpenChatId(item.chatId) },
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.width(132.dp),
+            ) {
+                Column(
+                    Modifier.padding(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    FileAvatar(
+                        title = item.title,
+                        fileId = item.photoFileId,
+                        fileState = viewModel.chatRepository::fileState,
+                        size = 56.dp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        item.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        item.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
 }

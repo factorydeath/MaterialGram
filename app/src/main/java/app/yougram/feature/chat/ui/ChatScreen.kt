@@ -58,6 +58,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -93,6 +94,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.filled.AddReaction
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Call
@@ -102,22 +104,32 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEmotions
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FormatQuote
+import androidx.compose.material.icons.filled.GifBox
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SmartButton
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Visibility
@@ -145,7 +157,8 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
@@ -165,6 +178,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.collectAsState
@@ -212,6 +227,11 @@ import app.yougram.core.ui.component.TextButton
 import app.yougram.core.ui.component.openExternally
 import app.yougram.core.ui.component.rememberLinkified
 import app.yougram.feature.chat.data.AvailableReactionsInfo
+import app.yougram.feature.chat.data.ChatDraft
+import app.yougram.feature.chat.data.ChatRepository.InlineQueryButton
+import app.yougram.feature.chat.data.ChatRepository.InlineResultItem
+import app.yougram.feature.chat.data.ChatRepository.InlineResultKind
+import app.yougram.feature.chat.data.DraftEmoji
 import app.yougram.feature.chat.data.ReplyKeyKind
 import app.yougram.feature.chat.data.ReplyKeyboardItem
 import app.yougram.core.ui.glass.LocalGlass
@@ -224,6 +244,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.foundation.lazy.LazyRow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.onSizeChanged
@@ -257,6 +278,52 @@ private sealed interface ComposerMode {
     data class Edit(val message: MessageItem) : ComposerMode
 }
 
+/** Сохраняет текст и выделение поля ввода при повороте/пересоздании Activity. */
+private val TextFieldValueSaver = listSaver<TextFieldValue, Any>(
+    save = { listOf(it.text, it.selection.start, it.selection.end) },
+    restore = { TextFieldValue(it[0] as String, TextRange(it[1] as Int, it[2] as Int)) },
+)
+
+/** Кастомные эмодзи хранятся тройками offset/length/id. */
+private val EmojiSpansSaver = listSaver<List<CustomEmojiSpan>, Any>(
+    save = { spans -> spans.flatMap { listOf(it.offset, it.length, it.id) } },
+    restore = { flat ->
+        flat.chunked(3).map { CustomEmojiSpan(it[0] as Int, it[1] as Int, it[2] as Long) }
+    },
+)
+
+/**
+ * Пересчитывает позиции премиум-эмодзи после правки текста.
+ * Находим общий префикс/суффикс: всё, что после вставки/удаления, сдвигается,
+ * а эмодзи, чей текст был изменён или удалён, убираем — отправлять битую сущность нельзя.
+ */
+private fun adjustEmojiSpans(
+    spans: List<CustomEmojiSpan>,
+    oldText: String,
+    newText: String,
+): List<CustomEmojiSpan> {
+    if (spans.isEmpty() || oldText == newText) return spans
+    val maxPrefix = minOf(oldText.length, newText.length)
+    var prefix = 0
+    while (prefix < maxPrefix && oldText[prefix] == newText[prefix]) prefix++
+    val maxSuffix = minOf(oldText.length - prefix, newText.length - prefix)
+    var suffix = 0
+    while (
+        suffix < maxSuffix &&
+        oldText[oldText.length - 1 - suffix] == newText[newText.length - 1 - suffix]
+    ) suffix++
+    val oldChangedEnd = oldText.length - suffix
+    val delta = newText.length - oldText.length
+    return spans.mapNotNull { span ->
+        val spanEnd = span.offset + span.length
+        when {
+            spanEnd <= prefix -> span
+            span.offset >= oldChangedEnd -> span.copy(offset = span.offset + delta)
+            else -> null
+        }
+    }
+}
+
 /**
  * Экран чата в Material 3 Expressive.
  *
@@ -275,6 +342,8 @@ fun ChatScreen(
     settings: SettingsRepository? = container?.settings,
     onCall: (Long, Boolean) -> Unit = { _, _ -> },
     onOpenComments: (Long, Long) -> Unit = { _, _ -> },
+    /** Открыть пост в другом канале из листа «Публикации». */
+    onOpenForward: (Long, Long) -> Unit = { _, _ -> },
     showBack: Boolean = true,
     /** Свой заголовок/подзаголовок (например, «Комментарии» и число ответов). */
     titleOverride: String? = null,
@@ -287,6 +356,8 @@ fun ChatScreen(
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
     val state by viewModel.state.collectAsState()
+    val inlineQuery by viewModel.inlineQuery.collectAsState()
+    val publicForwards by viewModel.publicForwards.collectAsState()
     // Секретный чат: пока он открыт, окна приложения защищены от скриншотов и записи экрана.
     val secretChat = state.isSecret
     DisposableEffect(secretChat) {
@@ -308,12 +379,104 @@ fun ChatScreen(
         }
     }
 
+    // Черновик из локального хранилища: переживает поворот, уход с экрана и смерть процесса.
+    val initialDraft = remember(viewModel.draftKey) { viewModel.loadDraft() }
     var mode by remember { mutableStateOf<ComposerMode>(ComposerMode.Idle) }
-    var draftValue by remember { mutableStateOf(TextFieldValue("")) }
-    var pendingEmojis by remember { mutableStateOf<List<CustomEmojiSpan>>(emptyList()) }
+    // Inline-подсказки живут только в обычном режиме композера.
+    LaunchedEffect(mode) {
+        if (mode !is ComposerMode.Idle) viewModel.dismissInlineQuery()
+    }
+    var draftValue by rememberSaveable(viewModel.draftKey, stateSaver = TextFieldValueSaver) {
+        val text = initialDraft?.text.orEmpty()
+        mutableStateOf(TextFieldValue(text, TextRange(text.length)))
+    }
+    var pendingEmojis by rememberSaveable(viewModel.draftKey, stateSaver = EmojiSpansSaver) {
+        mutableStateOf(initialDraft?.emojis?.map { CustomEmojiSpan(it.offset, it.length, it.id) }.orEmpty())
+    }
+    var restoredReplyId by rememberSaveable(viewModel.draftKey) { mutableStateOf(initialDraft?.replyToId) }
+    var restoredEditId by rememberSaveable(viewModel.draftKey) { mutableStateOf(initialDraft?.editMessageId) }
+    var restoredReplyQuote by rememberSaveable(viewModel.draftKey) { mutableStateOf(initialDraft?.replyQuote) }
     fun setDraftText(text: String) {
         draftValue = TextFieldValue(text, TextRange(text.length))
     }
+
+    // Восстанавливаем reply/edit, когда начальная история уже загружена и сообщение найдено.
+    LaunchedEffect(state.loading, state.messages, mode) {
+        if (state.loading) return@LaunchedEffect
+        if (restoredReplyId == null && restoredEditId == null) return@LaunchedEffect
+        if (mode !is ComposerMode.Idle) {
+            // Пользователь уже выбрал другое действие — сохранённую цель не навязываем.
+            restoredReplyId = null
+            restoredEditId = null
+            restoredReplyQuote = null
+            return@LaunchedEffect
+        }
+        val edit = restoredEditId?.let { id -> state.messages.firstOrNull { it.id == id } }
+        val reply = restoredReplyId?.let { id -> state.messages.firstOrNull { it.id == id } }
+        when {
+            edit != null -> {
+                mode = ComposerMode.Edit(edit)
+                restoredEditId = null
+                restoredReplyId = null
+            }
+            reply != null -> {
+                val author = if (reply.isOutgoing) {
+                    tr("Вы")
+                } else {
+                    reply.senderKey?.let { senders[it]?.name } ?: state.title
+                }
+                mode = ComposerMode.Reply(reply, quote = restoredReplyQuote, author = author)
+                restoredReplyId = null
+            }
+            else -> {
+                // Цель удалена или осталась за пределами загруженной истории: текст сохраняем.
+                restoredEditId = null
+                restoredReplyId = null
+                restoredReplyQuote = null
+            }
+        }
+    }
+
+    // Пишем на диск с задержкой: не шифруем и не трогаем SharedPreferences на каждый символ.
+    LaunchedEffect(draftValue.text, pendingEmojis, mode) {
+        val reply = mode as? ComposerMode.Reply
+        val edit = mode as? ComposerMode.Edit
+        if (draftValue.text.isBlank() && pendingEmojis.isEmpty() && reply == null && edit == null) {
+            viewModel.clearDraft()
+            return@LaunchedEffect
+        }
+        delay(350)
+        viewModel.saveDraft(
+            ChatDraft(
+                text = draftValue.text,
+                emojis = pendingEmojis.map { DraftEmoji(it.offset, it.length, it.id) },
+                replyToId = reply?.message?.id,
+                replyQuote = reply?.quote,
+                editMessageId = edit?.message?.id,
+            ),
+        )
+    }
+
+    val latestDraft by rememberUpdatedState(
+        ChatDraft(
+            text = draftValue.text,
+            emojis = pendingEmojis.map { DraftEmoji(it.offset, it.length, it.id) },
+            replyToId = (mode as? ComposerMode.Reply)?.message?.id,
+            replyQuote = (mode as? ComposerMode.Reply)?.quote,
+            editMessageId = (mode as? ComposerMode.Edit)?.message?.id,
+        ),
+    )
+    DisposableEffect(Unit) {
+        onDispose {
+            val draft = latestDraft
+            if (draft.text.isNotBlank() || draft.emojis.isNotEmpty() ||
+                draft.replyToId != null || draft.editMessageId != null
+            ) {
+                viewModel.saveDraft(draft)
+            }
+        }
+    }
+
     // Подсказки хэштегов: начало «#тег» в конце черновика (после пробела или в начале строки).
     var hashtagTick by remember { mutableStateOf(0) }
     val hashPrefix = remember(draftValue.text) { trailingHashtagPrefix(draftValue.text) }
@@ -327,6 +490,9 @@ fun ChatScreen(
     }
     val hashtagScope = rememberCoroutineScope()
     var menuFor by remember { mutableStateOf<ChatEntry?>(null) }
+    var paidMediaFor by remember { mutableStateOf<Pair<Long, MediaItem>?>(null) }
+    var paidMediaBuying by remember { mutableStateOf(false) }
+    var paidMediaError by remember { mutableStateOf<String?>(null) }
     var noteFor by remember { mutableStateOf<MessageItem?>(null) }
     var forwardForIds by remember { mutableStateOf<List<Long>?>(null) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
@@ -347,6 +513,21 @@ fun ChatScreen(
     val replyKb by viewModel.replyKeyboard.collectAsState()
     var replyKbOpen by remember { mutableStateOf(false) }
     var botCommandsOpen by remember { mutableStateOf(false) }
+
+    /**
+     * Очищает композер только после подтверждённой отправки и только если пользователь
+     * не успел изменить текст, пока запрос летел. Иначе введённое остаётся.
+     */
+    fun finishSend(ok: Boolean, sent: String) {
+        if (!ok || draftValue.text != sent) return
+        setDraftText("")
+        pendingEmojis = emptyList()
+        botCommandsOpen = false
+        mode = ComposerMode.Idle
+        restoredReplyId = null
+        restoredEditId = null
+        restoredReplyQuote = null
+    }
     var confirmSharePhone by remember { mutableStateOf(false) }
     LaunchedEffect(replyKb?.second) {
         if (replyKb != null) replyKbOpen = true else replyKbOpen = false
@@ -388,6 +569,8 @@ fun ChatScreen(
     LaunchedEffect(Unit) { viewModel.ensureLiveLocation(locationContext) }
     var overflowOpen by remember { mutableStateOf(false) }
     var viewer by remember { mutableStateOf<Pair<List<MediaItem>, Int>?>(null) }
+    // Видео из смешанного альбома: отдельный плеер, а не PhotoViewer.
+    var videoViewer by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingMedia by remember { mutableStateOf<PendingMedia?>(null) }
     var stickerSet by remember { mutableLongStateOf(0L) }
 
@@ -503,10 +686,14 @@ fun ChatScreen(
     }
 
     val isDirect = !threadMode && !state.isGroup && !state.isChannel && !state.isSecret && viewModel.chatId > 0L
-    val atBottom by remember { derivedStateOf { listState.firstVisibleItemIndex <= 1 } }
+    val atBottom by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 24
+        }
+    }
 
     // Прыжок к сообщению (из поиска, ответа, закрепа).
-    LaunchedEffect(pendingJump, entries) {
+    LaunchedEffect(pendingJump, entries.size) {
         val target = pendingJump ?: return@LaunchedEffect
         val index = entries.indexOfFirst { target in it.ids }
         if (index >= 0) {
@@ -690,25 +877,46 @@ fun ChatScreen(
                             senders = senders,
                             replies = replies,
                             selectedIds = selectedIds,
-                            onToggleSelect = { id ->
-                                selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+                            onToggleSelect = { ids ->
+                                // Альбом выбирается целиком: одно нажатие — все его сообщения.
+                                selectedIds = if (selectedIds.containsAll(ids)) selectedIds - ids else selectedIds + ids
                                 haptics(Haptics.Kind.Click)
                             },
                             onOpenMedia = { items, index ->
-                                if (items.size > 1) {
-                                    viewer = items to index
+                                val clicked = items.getOrNull(index)
+                                if (clicked != null && clicked.kind == MediaKind.VIDEO) {
+                                    scope.launch {
+                                        val existing = viewModel.fileState(clicked.fileId).first().path
+                                        val path = existing ?: run {
+                                            Toast.makeText(context, tr("Скачиваем видео…"), Toast.LENGTH_SHORT).show()
+                                            viewModel.download(clicked.fileId, 24)
+                                            withTimeoutOrNull(60_000L) {
+                                                viewModel.fileState(clicked.fileId).first { it.path != null }.path
+                                            }
+                                        }
+                                        if (path != null) videoViewer = path to clicked.mimeType
+                                        else Toast.makeText(context, tr("Не удалось открыть видео"), Toast.LENGTH_SHORT).show()
+                                    }
+                                } else if (items.size > 1) {
+                                    // В PhotoViewer не должно быть видео: он умеет только фото.
+                                    val photos = items.filter { it.kind != MediaKind.VIDEO }
+                                    val photoIndex = if (clicked != null) photos.indexOf(clicked) else index
+                                    viewer = if (photos.isNotEmpty()) photos to photoIndex.coerceAtLeast(0) else items to index
                                 } else {
-                                    val clicked = items.getOrNull(index)
                                     val idx = if (clicked != null) allPhotos.indexOfFirst { it.fileId == clicked.fileId } else -1
                                     viewer = if (idx >= 0 && allPhotos.isNotEmpty()) allPhotos to idx else items to index
                                 }
+                            },
+                            onBuyPaidMedia = { id, media ->
+                                paidMediaError = null
+                                paidMediaFor = id to media
                             },
                             // Автор-пользователь: сначала создаём личный чат, иначе кнопка «Чат» в профиле даёт «Chat not found».
                             onOpenProfile = { key -> viewModel.openSender(key, onOpenProfile) },
                             onOpenComments = onOpenComments,
                             onLongPress = { e, a ->
                                 if (selectedIds.isNotEmpty()) {
-                                    selectedIds = if (e.message.id in selectedIds) selectedIds - e.message.id else selectedIds + e.message.id
+                                    selectedIds = if (selectedIds.containsAll(e.ids)) selectedIds - e.ids else selectedIds + e.ids
                                 } else {
                                     menuAnchor = a
                                     menuFor = e
@@ -722,6 +930,7 @@ fun ChatScreen(
                                 haptics(Haptics.Kind.Tick)
                             },
                             onInsertDraft = { text ->
+                                pendingEmojis = adjustEmojiSpans(pendingEmojis, draftValue.text, text)
                                 setDraftText(text)
                                 pickerOpen = false
                                 attachOpen = false
@@ -900,20 +1109,74 @@ fun ChatScreen(
                     }
 
                     val openMiniApp = app.yougram.feature.miniapp.ui.LocalOpenMiniApp.current
+                    AnimatedVisibility(
+                        visible = inlineQuery != null,
+                        enter = fadeIn() + expandVertically(expandFrom = Alignment.Top),
+                        exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top),
+                    ) {
+                        inlineQuery?.let { iq ->
+                            InlineResultsBar(
+                                state = iq,
+                                fileState = viewModel.fileState,
+                                onPick = { item ->
+                                    val target = mode
+                                    val replyId = (target as? ComposerMode.Reply)?.message?.id
+                                    haptics(Haptics.Kind.Confirm)
+                                    scope.launch {
+                                        val ok = viewModel.sendInlineResultAwait(item, replyToId = replyId)
+                                        if (ok) {
+                                            setDraftText("")
+                                            pendingEmojis = emptyList()
+                                            mode = ComposerMode.Idle
+                                            restoredReplyId = null
+                                            restoredReplyQuote = null
+                                        }
+                                    }
+                                },
+                                onMore = viewModel::loadMoreInline,
+                                onButton = { button ->
+                                    val url = button.webAppUrl
+                                    if (url != null) {
+                                        openMiniApp(
+                                            app.yougram.feature.miniapp.ui.MiniAppRequest(
+                                                chatId = viewModel.chatId,
+                                                botUserId = iq.botUserId ?: viewModel.chatId,
+                                                url = url,
+                                                buttonText = button.text,
+                                            ),
+                                        )
+                                    } else {
+                                        scope.launch {
+                                            val target = viewModel.startInlineBotAwait(button.startParameter.orEmpty())
+                                            if (target != null) {
+                                                setDraftText("")
+                                                pendingEmojis = emptyList()
+                                            }
+                                        }
+                                    }
+                                },
+                                onClose = viewModel::dismissInlineQuery,
+                            )
+                        }
+                    }
+
                     Composer(
                         mode = mode,
                         draft = draftValue,
                         onDraft = { next ->
-                            if (next.text.length < draftValue.text.length) {
-                                pendingEmojis = pendingEmojis.filter { it.offset + it.length <= next.text.length }
-                            }
+                            pendingEmojis = adjustEmojiSpans(pendingEmojis, draftValue.text, next.text)
                             draftValue = next
+                            if (mode is ComposerMode.Idle) viewModel.onInlineQueryTextChanged(next.text)
                         },
                         enterToSend = prefs.enterToSend,
                         hashtags = hashtagSuggestions,
                         onPickHashtag = { tag ->
                             val i = draftValue.text.lastIndexOf('#')
-                            if (i >= 0) setDraftText(draftValue.text.substring(0, i) + "#" + tag + " ")
+                            if (i >= 0) {
+                                val next = draftValue.text.substring(0, i) + "#" + tag + " "
+                                pendingEmojis = adjustEmojiSpans(pendingEmojis, draftValue.text, next)
+                                setDraftText(next)
+                            }
                         },
                         onForgetHashtag = { tag ->
                             hashtagScope.launch {
@@ -922,8 +1185,16 @@ fun ChatScreen(
                             }
                         },
                         onCancelMode = {
-                            if (mode is ComposerMode.Edit) setDraftText("")
+                            // Отмена правки очищает и текст, и премиум-эмодзи вместе с ним.
+                            if (mode is ComposerMode.Edit) {
+                                setDraftText("")
+                                pendingEmojis = emptyList()
+                            }
+                            viewModel.dismissInlineQuery()
                             mode = ComposerMode.Idle
+                            restoredReplyId = null
+                            restoredEditId = null
+                            restoredReplyQuote = null
                         },
                         paidStars = state.paidMessageStars,
                         placeholderOverride = replyKb?.first?.placeholder?.takeIf { it.isNotBlank() },
@@ -1002,42 +1273,48 @@ fun ChatScreen(
                             val raw = draftValue.text
                             val text = raw.trim()
                             if (text.isEmpty()) return@Composer
-                            when (val m = mode) {
-                                is ComposerMode.Edit -> viewModel.edit(m.message.id, text)
-                                is ComposerMode.Reply -> viewModel.send(
-                                    raw,
-                                    replyToId = m.message.id,
-                                    customEmojis = pendingEmojis,
-                                    replyQuote = m.quote,
-                                )
-                                ComposerMode.Idle -> viewModel.send(raw, customEmojis = pendingEmojis)
-                            }
+                            viewModel.dismissInlineQuery()
+                            val target = mode
+                            val emojis = pendingEmojis
                             haptics(Haptics.Kind.Confirm)
-                            setDraftText("")
-                            pendingEmojis = emptyList()
-                            botCommandsOpen = false
-                            mode = ComposerMode.Idle
+                            // Композер очищается только по подтверждённому успеху: при ошибке
+                            // текст, эмодзи и режим ответа/правки остаются.
+                            scope.launch {
+                                val ok = when (target) {
+                                    is ComposerMode.Edit -> viewModel.editAwait(target.message.id, text)
+                                    is ComposerMode.Reply -> viewModel.sendAwait(
+                                        raw,
+                                        replyToId = target.message.id,
+                                        customEmojis = emojis,
+                                        replyQuote = target.quote,
+                                    )
+                                    ComposerMode.Idle -> viewModel.sendAwait(raw, customEmojis = emojis)
+                                }
+                                finishSend(ok, raw)
+                            }
                         },
                         onSendSilent = {
                             val raw = draftValue.text
                             val text = raw.trim()
                             if (text.isEmpty()) return@Composer
-                            when (val m = mode) {
-                                is ComposerMode.Edit -> viewModel.edit(m.message.id, text)
-                                is ComposerMode.Reply -> viewModel.send(
-                                    raw,
-                                    replyToId = m.message.id,
-                                    customEmojis = pendingEmojis,
-                                    replyQuote = m.quote,
-                                    silent = true,
-                                )
-                                ComposerMode.Idle -> viewModel.send(raw, customEmojis = pendingEmojis, silent = true)
-                            }
+                            viewModel.dismissInlineQuery()
+                            val target = mode
+                            val emojis = pendingEmojis
                             haptics(Haptics.Kind.Confirm)
-                            setDraftText("")
-                            pendingEmojis = emptyList()
-                            botCommandsOpen = false
-                            mode = ComposerMode.Idle
+                            scope.launch {
+                                val ok = when (target) {
+                                    is ComposerMode.Edit -> viewModel.editAwait(target.message.id, text)
+                                    is ComposerMode.Reply -> viewModel.sendAwait(
+                                        raw,
+                                        replyToId = target.message.id,
+                                        customEmojis = emojis,
+                                        replyQuote = target.quote,
+                                        silent = true,
+                                    )
+                                    ComposerMode.Idle -> viewModel.sendAwait(raw, customEmojis = emojis, silent = true)
+                                }
+                                finishSend(ok, raw)
+                            }
                         },
                         canSchedule = !state.isSecret,
                         onSendOptions = { if (!state.isSecret) scheduleOpen = true },
@@ -1060,7 +1337,7 @@ fun ChatScreen(
                                                     openMiniApp(
                                                         app.yougram.feature.miniapp.ui.MiniAppRequest(
                                                             chatId = viewModel.chatId,
-                                                            botUserId = viewModel.chatId,
+                                                            botUserId = state.botMenu?.botUserId ?: viewModel.chatId,
                                                             url = url,
                                                             buttonText = key.text,
                                                         ),
@@ -1211,6 +1488,7 @@ fun ChatScreen(
             autoStart = roundAuto,
             hold = roundHold,
             camera = cameraPrefs,
+            sendScope = scope,
         )
     }
 
@@ -1235,20 +1513,53 @@ fun ChatScreen(
         )
     }
 
+    paidMediaFor?.let { (messageId, media) ->
+        PaidMediaPurchaseDialog(
+            media = media,
+            buying = paidMediaBuying,
+            error = paidMediaError,
+            onBuy = {
+                if (!paidMediaBuying) {
+                    paidMediaBuying = true
+                    paidMediaError = null
+                    scope.launch {
+                        val ok = viewModel.buyPaidMedia(messageId)
+                        paidMediaBuying = false
+                        if (ok) {
+                            paidMediaFor = null
+                            Toast.makeText(context, tr("Медиа открыто"), Toast.LENGTH_SHORT).show()
+                        } else {
+                            paidMediaError = viewModel.state.value.error
+                            viewModel.dismissError()
+                        }
+                    }
+                }
+            },
+            onDismiss = { if (!paidMediaBuying) paidMediaFor = null },
+        )
+    }
+
     if (scheduleOpen) {
         ScheduleSendDialog(
             canWhenOnline = isDirect,
             onDismiss = { scheduleOpen = false },
             onConfirm = { schedule ->
                 scheduleOpen = false
-                val text = draftValue.text.trim()
+                val raw = draftValue.text
+                val text = raw.trim()
                 if (text.isNotEmpty()) {
-                    when (val m = mode) {
-                        is ComposerMode.Reply -> viewModel.sendScheduled(text, schedule, replyToId = m.message.id, replyQuote = m.quote)
-                        else -> viewModel.sendScheduled(text, schedule)
+                    val target = mode
+                    val emojis = pendingEmojis
+                    scope.launch {
+                        val ok = when (target) {
+                            is ComposerMode.Reply -> viewModel.sendScheduledAwait(
+                                text, schedule, replyToId = target.message.id,
+                                customEmojis = emojis, replyQuote = target.quote,
+                            )
+                            else -> viewModel.sendScheduledAwait(text, schedule, customEmojis = emojis)
+                        }
+                        finishSend(ok, raw)
                     }
-                    setDraftText("")
-                    mode = ComposerMode.Idle
                 }
             },
         )
@@ -1274,7 +1585,7 @@ fun ChatScreen(
                 when (pending.kind) {
                     PendingKind.PHOTO -> viewModel.sendPhoto(path, caption)
                     PendingKind.GIF -> viewModel.sendAnimation(path, caption = caption)
-                    PendingKind.VIDEO -> viewModel.sendDocument(path, caption)
+                    PendingKind.VIDEO -> viewModel.sendVideo(path, caption)
                 }
             },
         )
@@ -1290,6 +1601,17 @@ fun ChatScreen(
         )
     }
 
+    videoViewer?.let { (path, mime) ->
+        VideoViewerDialog(
+            path = path,
+            onDismiss = { videoViewer = null },
+            onError = {
+                videoViewer = null
+                scope.launch { openFile(context, path, mime) }
+            },
+        )
+    }
+
     if (stickerSet != 0L) StickerSetSheet(setId = stickerSet, viewModel = viewModel, onDismiss = { stickerSet = 0L })
 
     val menuMsgId = menuFor?.message?.id ?: 0L
@@ -1300,13 +1622,15 @@ fun ChatScreen(
 
     menuFor?.let { entry ->
         val m = entry.message
+        val albumIds = entry.ids
+        val albumMedia = entry.albumMedia.ifEmpty { listOfNotNull(m.media) }
         val pinned = state.pinned.any { it.id == m.id }
         val isTranslated = m.id in state.translations
         MessageMenu(
             message = m,
             isRead = (state.readAt[m.id] ?: 0) > 0,
             canEdit = m.isOutgoing && m.media == null && m.poll == null && m.location == null && !m.isService,
-            canSave = m.media != null && !m.media.locked,
+            canSave = albumMedia.any { !it.locked },
             canShadowBan = false,
             canWatchTyping = false,
             watchingTyping = false,
@@ -1320,37 +1644,54 @@ fun ChatScreen(
             },
             onReplyWithQuote = if (m.text.isNotBlank()) ({ quoteTarget = m; menuFor = null }) else null,
             onSave = {
-                val media = m.media
+                val medias = albumMedia.filter { !it.locked }
                 menuFor = null
-                if (media != null) {
+                if (medias.isNotEmpty()) {
                     scope.launch {
-                        val existing = viewModel.fileState(media.fileId).first().path
-                        val path = if (existing != null) existing else {
-                            Toast.makeText(context, tr("Скачиваем файл…"), Toast.LENGTH_SHORT).show()
-                            viewModel.download(media.fileId, 32)
-                            kotlinx.coroutines.withTimeoutOrNull(30_000L) {
-                                viewModel.fileState(media.fileId).first { it.path != null }.path
+                        var saved = 0
+                        var failed = 0
+                        if (medias.size > 1) {
+                            Toast.makeText(context, tr("Скачиваем файлы…"), Toast.LENGTH_SHORT).show()
+                        }
+                        for (media in medias) {
+                            val existing = viewModel.fileState(media.fileId).first().path
+                            val path = if (existing != null) existing else {
+                                if (medias.size == 1) {
+                                    Toast.makeText(context, tr("Скачиваем файл…"), Toast.LENGTH_SHORT).show()
+                                }
+                                viewModel.download(media.fileId, 32)
+                                kotlinx.coroutines.withTimeoutOrNull(30_000L) {
+                                    viewModel.fileState(media.fileId).first { it.path != null }.path
+                                }
+                            }
+                            if (path == null || !saveToGallery(context, path, media.name, media.mimeType, media.kind)) {
+                                failed++
+                            } else {
+                                saved++
                             }
                         }
-                        if (path == null) {
-                            Toast.makeText(context, tr("Не удалось скачать файл"), Toast.LENGTH_SHORT).show()
-                        } else {
-                            val ok = saveToGallery(context, path, media.name, media.mimeType, media.kind)
-                            Toast.makeText(
-                                context,
-                                if (ok) tr("Сохранено") else tr("Не удалось сохранить"),
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                        val message = when {
+                            failed == 0 && saved == 1 -> tr("Сохранено")
+                            failed == 0 -> tr("Сохранено файлов: {0}", saved)
+                            saved == 0 && medias.size == 1 -> tr("Не удалось сохранить")
+                            saved == 0 -> tr("Не удалось сохранить файлы")
+                            else -> tr("Сохранено: {0}, ошибок: {1}", saved, failed)
                         }
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                     }
                 }
             },
-            onForward = { forwardForIds = listOf(m.id); menuFor = null },
-            onSaveToSaved = { viewModel.forwardToSaved(listOf(m.id)); menuFor = null },
+            onForward = { forwardForIds = albumIds.toList(); menuFor = null },
+            onSaveToSaved = { viewModel.forwardToSaved(albumIds.toList()); menuFor = null },
             isPinned = pinned,
             onPin = { if (pinned) viewModel.unpin(m.id) else viewModel.pin(m.id); menuFor = null },
             onEdit = { mode = ComposerMode.Edit(m); setDraftText(m.text); pendingEmojis = m.emojis; menuFor = null },
-            onDelete = { confirmDeleteMsg = m; menuFor = null },
+            onDelete = {
+                menuFor = null
+                // Альбом удаляется целиком, как в Telegram, а не только сообщение с подписью.
+                val albumMessages = state.messages.filter { it.id in albumIds }
+                if (albumMessages.size > 1) confirmDeleteBatch = albumMessages else confirmDeleteMsg = m
+            },
             onShadowBan = { menuFor = null },
             onToggleTypingWatch = { menuFor = null },
             onCopy = if (m.text.isNotEmpty()) ({ copyToClipboard(context, m.text); menuFor = null }) else null,
@@ -1360,7 +1701,8 @@ fun ChatScreen(
                 menuFor = null
             }) else null,
             translated = isTranslated,
-            onSelect = { selectedIds = selectedIds + m.id; menuFor = null },
+            onResend = if (m.canRetry) ({ menuFor = null; viewModel.resend(m.id) }) else null,
+            onSelect = { selectedIds = selectedIds + albumIds; menuFor = null },
             onCopyLink = {
                 menuFor = null
                 scope.launch {
@@ -1369,6 +1711,7 @@ fun ChatScreen(
                     else Toast.makeText(context, tr("Ссылка недоступна"), Toast.LENGTH_SHORT).show()
                 }
             },
+            onPublicForwards = if (m.isChannelPost) ({ menuFor = null; viewModel.openPublicForwards(m.id) }) else null,
             onNote = { noteFor = m; menuFor = null },
             hasNote = app.yougram.feature.extras.MessageNotesStore.get(context).get(viewModel.chatId, m.id) != null,
             onReport = if (!m.isOutgoing && !m.isService) ({ viewModel.reportMessage(m.id); menuFor = null }) else null,
@@ -1390,6 +1733,20 @@ fun ChatScreen(
                 forwardForIds = null
             },
             onDismiss = { forwardForIds = null },
+        )
+    }
+
+    publicForwards?.let { forwards ->
+        PublicForwardsSheet(
+            state = forwards,
+            fileState = viewModel.fileState,
+            onLoadMore = viewModel::loadMorePublicForwards,
+            onRetry = { viewModel.openPublicForwards(forwards.messageId) },
+            onOpenPost = { forwardChatId, forwardMessageId ->
+                viewModel.dismissPublicForwards()
+                onOpenForward(forwardChatId, forwardMessageId)
+            },
+            onDismiss = viewModel::dismissPublicForwards,
         )
     }
 
@@ -1714,7 +2071,7 @@ private fun ChatTopBar(
             Modifier
                 .weight(1f)
                 .clip(RoundedCornerShape(14.dp))
-                .combinedClickable(onClick = onTitleClick)
+                .clickable(onClick = onTitleClick)
                 .padding(vertical = 3.dp, horizontal = if (showBack) 2.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1917,8 +2274,9 @@ private fun MessageList(
     senders: Map<Long, app.yougram.feature.chat.data.SenderInfo>,
     replies: Map<Long, app.yougram.feature.chat.data.ReplyPreview>,
     selectedIds: Set<Long>,
-    onToggleSelect: (Long) -> Unit,
+    onToggleSelect: (Set<Long>) -> Unit,
     onOpenMedia: (List<MediaItem>, Int) -> Unit,
+    onBuyPaidMedia: (Long, MediaItem) -> Unit,
     onOpenProfile: (Long) -> Unit,
     onOpenComments: (Long, Long) -> Unit,
     onLongPress: (ChatEntry, MessageAnchor) -> Unit,
@@ -1930,7 +2288,6 @@ private fun MessageList(
     val motion = MaterialTheme.motionScheme
     val lowTier = rememberDeviceTier() == DeviceTier.Low
     val listHaptics = rememberHaptics()
-    val stateSnapshot by viewModel.state.collectAsState()
     val selectionActive = selectedIds.isNotEmpty()
     LazyColumn(
         state = listState,
@@ -1985,12 +2342,14 @@ private fun MessageList(
                             sameDay(newer.message.date, m.date) && newer.message.date - m.date < 300
 
                     LaunchedEffect(m.senderKey) { m.senderKey?.let(viewModel::ensureSender) }
+                    LaunchedEffect(m.forward?.key) { m.forward?.key?.let(viewModel::ensureSender) }
                     LaunchedEffect(m.reply) { m.reply?.let(viewModel::ensureReply) }
 
                     MessageRow(
                         entry = entry,
                         showSender = state.isGroup && !m.isOutgoing && !groupedWithOlder,
                         sender = m.senderKey?.let { senders[it] },
+                        forwardSender = m.forward?.key?.let { senders[it] },
                         showAvatar = state.isGroup && !m.isOutgoing && !groupedWithNewer,
                         tailTop = groupedWithOlder,
                         tailBottom = groupedWithNewer,
@@ -1998,9 +2357,9 @@ private fun MessageList(
                         read = (state.readAt[m.id] ?: 0) > 0,
                         deleted = m.id in state.deletedIds,
                         vanishing = m.id in state.vanishingIds,
-                        selected = m.id in selectedIds,
+                        selected = entry.ids.all { it in selectedIds },
                         selectionActive = selectionActive,
-                        onToggleSelect = { onToggleSelect(m.id) },
+                        onToggleSelect = { onToggleSelect(entry.ids) },
                         textSize = prefs.textSize,
                         radius = prefs.bubbleRadius,
                         bubbleOpacity = prefs.bubbleOpacity,
@@ -2010,11 +2369,12 @@ private fun MessageList(
                         bubbleMaxWidthPercent = prefs.bubbleMaxWidthPercent,
                         showTimeSeconds = prefs.showTimeSeconds,
                         replyPreview = m.reply?.let { replies[it.messageId] },
-                        translation = stateSnapshot.translations[m.id],
-                        translating = m.id in stateSnapshot.translatingIds,
+                        translation = state.translations[m.id],
+                        translating = m.id in state.translatingIds,
                         onHideTranslation = { viewModel.hideTranslation(m.id) },
                         viewModel = viewModel,
                         onOpenMedia = onOpenMedia,
+                        onBuyPaidMedia = onBuyPaidMedia,
                         onOpenProfile = onOpenProfile,
                         onOpenComments = onOpenComments,
                         onLongPress = { a -> onLongPress(entry, a) },
@@ -2030,6 +2390,17 @@ private fun MessageList(
                 }
             }
         }
+        // В reverseLayout элемент в конце списка рисуется сверху — это индикатор подгрузки истории.
+        if (state.loadingOlder) {
+            item(key = "older-loading") {
+                Box(
+                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LoadingIndicator(Modifier.size(22.dp), contained = true)
+                }
+            }
+        }
     }
 }
 
@@ -2039,6 +2410,7 @@ private fun MessageRow(
     entry: ChatEntry,
     showSender: Boolean,
     sender: app.yougram.feature.chat.data.SenderInfo?,
+    forwardSender: app.yougram.feature.chat.data.SenderInfo?,
     showAvatar: Boolean,
     tailTop: Boolean,
     tailBottom: Boolean,
@@ -2063,6 +2435,7 @@ private fun MessageRow(
     onHideTranslation: () -> Unit = {},
     viewModel: ChatViewModel,
     onOpenMedia: (List<MediaItem>, Int) -> Unit,
+    onBuyPaidMedia: (Long, MediaItem) -> Unit,
     onOpenProfile: (Long) -> Unit,
     onOpenComments: (Long, Long) -> Unit,
     onLongPress: (MessageAnchor) -> Unit,
@@ -2079,6 +2452,17 @@ private fun MessageRow(
     val alphaFactor = (bubbleOpacity / 100f).coerceIn(0.3f, 1f)
     val baseContainer = if (customHex != 0L) Color(customHex.toInt()) else if (mine) scheme.primaryContainer else scheme.surfaceContainerHigh
     val container = baseContainer.copy(alpha = alphaFactor)
+    // Кружок-видеосообщение в Telegram живёт без пузыря: на фоне чата виден только сам круг.
+    // Плашку оставляем, если в сообщении есть текст, реплай, имя автора, реакции и т. п.
+    val roundVideoOnly = !deleted && m.media?.kind == MediaKind.VIDEO_NOTE &&
+            entry.albumMedia.size <= 1 && m.text.isBlank() && m.reply == null &&
+            !showSender && m.forward == null && m.reactions.isEmpty() && m.viewCount == 0 &&
+            m.buttons.isEmpty() && !m.hasComments && translation == null && !translating
+    val bubbleColor = when {
+        deleted -> scheme.errorContainer.copy(alpha = 0.6f)
+        roundVideoOnly -> Color.Transparent
+        else -> container
+    }
     val content = if (customHex != 0L) {
         if (baseContainer.luminance() > 0.52f) Color(0xFF1A1C1E) else Color.White
     } else if (mine) scheme.onPrimaryContainer else scheme.onSurface
@@ -2189,14 +2573,21 @@ private fun MessageRow(
                 modifier = Modifier.padding(end = 6.dp, bottom = 6.dp).size(20.dp),
             )
         }
-        if (!mine && showAvatar && sender != null) {
-            FileAvatar(
-                title = sender.name,
-                fileId = sender.avatarFileId,
-                fileState = { viewModel.fileState(it) },
-                size = chatAvatarSize.dp,
-                modifier = Modifier.clip(CircleShape).combinedClickable(onClick = { onOpenProfile(sender.key) }),
-            )
+        if (!mine && showAvatar && (sender != null || m.senderKey != null)) {
+            val targetKey = sender?.key ?: m.senderKey!!
+            Box(
+                Modifier
+                    .clip(CircleShape)
+                    .clickable(enabled = !selectionActive) { onOpenProfile(targetKey) },
+            ) {
+                FileAvatar(
+                    title = sender?.name ?: "",
+                    fileId = sender?.avatarFileId,
+                    fileState = { viewModel.fileState(it) },
+                    size = chatAvatarSize.dp,
+                    enablePressScale = false,
+                )
+            }
             Spacer(Modifier.size(8.dp))
         } else if (!mine && viewModel.state.value.isGroup) {
             Spacer(Modifier.size((chatAvatarSize + 8).dp))
@@ -2239,7 +2630,7 @@ private fun MessageRow(
                         },
                 )
                 Surface(
-                    color = if (deleted) scheme.errorContainer.copy(alpha = 0.6f) else container,
+                    color = bubbleColor,
                     contentColor = content,
                     shape = shape,
                     modifier = Modifier
@@ -2269,42 +2660,53 @@ private fun MessageRow(
                         },
                 ) {
                     Column(Modifier.padding(top = 6.dp, bottom = if (m.hasComments) 3.dp else 6.dp, start = 5.dp, end = 5.dp)) {
-                        if (showSender && sender != null) {
-                            val senderTitle = sender.name.ifBlank { sender.username?.let { "@$it" }.orEmpty() }
-                            if (senderTitle.isNotEmpty()) {
-                                val senderColor = senderColorFor(sender.key, scheme.primary)
-                                Row(
-                                    Modifier.padding(start = 9.dp, end = 9.dp, top = 2.dp, bottom = 3.dp).combinedClickable(onClick = { onOpenProfile(sender.key) }),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
+                        if (showSender && (sender != null || m.senderKey != null)) {
+                            val targetKey = sender?.key ?: m.senderKey!!
+                            val senderTitle = sender?.name?.ifBlank { sender.username?.let { "@$it" }.orEmpty() }
+                                ?: tr("Пользователь")
+                            val senderColor = senderColorFor(targetKey, scheme.primary)
+                            Row(
+                                Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(enabled = !selectionActive) { onOpenProfile(targetKey) }
+                                    .padding(start = 9.dp, end = 9.dp, top = 2.dp, bottom = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    senderTitle,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = senderColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                val uname = sender?.username
+                                if (!uname.isNullOrBlank() && !senderTitle.contains("@$uname", ignoreCase = true)) {
                                     Text(
-                                        senderTitle,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = senderColor,
+                                        "@$uname",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = senderColor.copy(alpha = 0.68f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false),
                                     )
-                                    val uname = sender.username
-                                    if (!uname.isNullOrBlank() && !senderTitle.contains("@$uname", ignoreCase = true)) {
-                                        Text(
-                                            "@$uname",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = senderColor.copy(alpha = 0.68f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
                                 }
                             }
                         }
 
                         m.forward?.let { f ->
+                            val forwardName = forwardSender?.name?.takeIf { it.isNotBlank() }
+                                ?: f.hiddenName.ifEmpty { f.signature.ifEmpty { tr("неизвестного") } }
                             Text(
-                                tr("Переслано от {0}", f.hiddenName.ifEmpty { f.signature.ifEmpty { tr("неизвестного") } }),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                tr("Переслано от {0}", forwardName),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .let { mod ->
+                                        val fk = f.key
+                                        if (fk != null) mod.clickable(enabled = !selectionActive) { onOpenProfile(fk) } else mod
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = scheme.tertiary,
                             )
@@ -2328,16 +2730,25 @@ private fun MessageRow(
                         // Медиа
                         if (entry.albumMedia.size > 1) {
                             Box(Modifier.padding(horizontal = 2.dp).clip(RoundedCornerShape(18.dp))) {
-                                AlbumMedia(entry.albumMedia, viewModel) { clicked ->
-                                    onOpenMedia(entry.albumMedia, entry.albumMedia.indexOf(clicked).coerceAtLeast(0))
-                                }
+                                AlbumMedia(
+                                    entry.albumMedia, viewModel,
+                                    onOpenPhoto = { clicked ->
+                                        onOpenMedia(entry.albumMedia, entry.albumMedia.indexOf(clicked).coerceAtLeast(0))
+                                    },
+                                    onLockedClick = { onBuyPaidMedia(m.id, it) },
+                                )
                             }
                         } else {
                             m.media?.let { media ->
                                 val rounded = media.kind == MediaKind.PHOTO || media.kind == MediaKind.VIDEO ||
                                         media.kind == MediaKind.ANIMATION
                                 Box(Modifier.padding(horizontal = 2.dp).let { if (rounded) it.clip(RoundedCornerShape(18.dp)) else it }) {
-                                    MessageMedia(media, viewModel, onOpenPhoto = { onOpenMedia(listOf(it), 0) })
+                                    MessageMedia(
+                                        media, viewModel,
+                                        onOpenPhoto = { onOpenMedia(listOf(it), 0) },
+                                        onLockedClick = if (media.locked) ({ onBuyPaidMedia(m.id, media) }) else null,
+                                        timeLabel = if (roundVideoOnly) timeOf(m.date, showTimeSeconds) else null,
+                                    )
                                 }
                             }
                         }
@@ -2439,7 +2850,8 @@ private fun MessageRow(
                         }
 
                         // Реакции слева и время/просмотры/галочки справа.
-                        Row(
+                        // У кружка время нарисовано поверх видео, отдельная строка ему не нужна.
+                        if (!roundVideoOnly) Row(
                             Modifier.fillMaxWidth().padding(end = 8.dp),
                             verticalAlignment = Alignment.Bottom,
                         ) {
@@ -2472,12 +2884,22 @@ private fun MessageRow(
                                 Text(timeOf(m.date, showTimeSeconds), style = MaterialTheme.typography.labelSmall, color = muted)
                                 if (mine) {
                                     Spacer(Modifier.size(4.dp))
-                                    Icon(
-                                        if (read) Icons.Filled.DoneAll else Icons.Filled.Done,
-                                        contentDescription = null,
-                                        tint = if (read) scheme.primary else muted,
-                                        modifier = Modifier.size(14.dp),
-                                    )
+                                    val sendError = m.sendError
+                                    if (sendError != null) {
+                                        Icon(
+                                            Icons.Filled.ErrorOutline,
+                                            contentDescription = sendError,
+                                            tint = scheme.error,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    } else {
+                                        Icon(
+                                            if (read) Icons.Filled.DoneAll else Icons.Filled.Done,
+                                            contentDescription = null,
+                                            tint = if (read) scheme.primary else muted,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2684,6 +3106,197 @@ private fun ServiceMessage(text: String) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
+        }
+    }
+}
+
+// ───────────────────────── Inline-боты ─────────────────────────
+
+/** Карусель результатов inline-бота над композером. */
+@Composable
+private fun InlineResultsBar(
+    state: InlineQueryUiState,
+    fileState: (Int) -> Flow<app.yougram.feature.chat.data.FileState>,
+    onPick: (InlineResultItem) -> Unit,
+    onMore: () -> Unit,
+    onButton: (InlineQueryButton) -> Unit,
+    onClose: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                Icons.Filled.SmartButton,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                "@" + state.username,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+            )
+            Text(
+                state.query.ifBlank { tr("inline-запрос") },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (state.loading) {
+                LoadingIndicator(Modifier.size(18.dp))
+            }
+            IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = tr("Закрыть"),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        val error = state.error
+        when {
+            error != null -> Text(
+                error,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+            !state.loading && state.items.isEmpty() -> Text(
+                tr("Ничего не найдено"),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            state.loading && state.items.isEmpty() -> Text(
+                tr("Ищем у бота…"),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            else -> LazyRow(
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(state.items, key = { it.queryId.toString() + ":" + it.id }) { item ->
+                    InlineResultCard(
+                        item = item,
+                        fileState = fileState,
+                        enabled = !state.sending,
+                        onClick = { onPick(item) },
+                    )
+                }
+                if (state.nextOffset.isNotEmpty()) {
+                    item("more") {
+                        InlineMoreCard(loading = state.loadingMore, onClick = onMore)
+                    }
+                }
+            }
+        }
+        state.button?.let { button ->
+            androidx.compose.material3.TextButton(
+                onClick = { onButton(button) },
+                modifier = Modifier.align(Alignment.End).padding(horizontal = 8.dp),
+            ) {
+                Text(button.text)
+            }
+        }
+    }
+}
+
+@Composable
+private fun InlineResultCard(
+    item: InlineResultItem,
+    fileState: (Int) -> Flow<app.yougram.feature.chat.data.FileState>,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .width(148.dp)
+            .alpha(if (enabled) 1f else 0.6f)
+            .clickable(enabled = enabled, onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(Modifier.padding(8.dp)) {
+            Box(Modifier.fillMaxWidth().height(64.dp), contentAlignment = Alignment.Center) {
+                if (item.thumbnailFileId != null) {
+                    FileAvatar(
+                        title = item.title,
+                        fileId = item.thumbnailFileId,
+                        fileState = fileState,
+                        size = 56.dp,
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                } else {
+                    InlineKindIcon(item.kind)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                item.title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (item.description.isNotBlank()) {
+                Text(
+                    item.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InlineKindIcon(kind: InlineResultKind) {
+    Icon(
+        when (kind) {
+            InlineResultKind.ARTICLE -> Icons.AutoMirrored.Filled.Article
+            InlineResultKind.PHOTO -> Icons.Filled.Image
+            InlineResultKind.ANIMATION -> Icons.Filled.GifBox
+            InlineResultKind.VIDEO -> Icons.Filled.Movie
+            InlineResultKind.DOCUMENT -> Icons.Filled.Description
+            InlineResultKind.AUDIO -> Icons.Filled.MusicNote
+            InlineResultKind.VOICE -> Icons.Filled.Mic
+            InlineResultKind.STICKER -> Icons.Filled.EmojiEmotions
+            InlineResultKind.LOCATION, InlineResultKind.VENUE -> Icons.Filled.Place
+            InlineResultKind.CONTACT -> Icons.Filled.Person
+            InlineResultKind.GAME -> Icons.Filled.SportsEsports
+        },
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.size(28.dp),
+    )
+}
+
+@Composable
+private fun InlineMoreCard(loading: Boolean, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.width(96.dp).clickable(enabled = !loading, onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Box(Modifier.height(118.dp), contentAlignment = Alignment.Center) {
+            if (loading) {
+                LoadingIndicator(Modifier.size(24.dp))
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.height(6.dp))
+                    Text(tr("Ещё"), style = MaterialTheme.typography.labelMedium)
+                }
+            }
         }
     }
 }
@@ -3450,7 +4063,10 @@ private fun PinnedMessagesSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        ),
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -3513,7 +4129,10 @@ private fun ForwardTargetSheet(
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        ),
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Text(

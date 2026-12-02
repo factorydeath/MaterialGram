@@ -1,6 +1,7 @@
 package app.yougram.feature.auth.data
 
 import android.content.Context
+import app.yougram.core.security.SecureValue
 import org.json.JSONArray
 
 /**
@@ -19,6 +20,14 @@ class AuthTokenStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("yougram_auth_tokens", Context.MODE_PRIVATE)
     private val lock = Any()
 
+    init {
+        // Старые токены лежали открытым текстом — перешифровываем при первом чтении после обновления.
+        val raw = prefs.getString(KEY_TOKENS, null)
+        if (raw != null && !SecureValue.isEncrypted(raw)) {
+            SecureValue.encode(raw)?.let { prefs.edit().putString(KEY_TOKENS, it).apply() }
+        }
+    }
+
     fun all(): List<String> = synchronized(lock) { read() }
 
     fun add(token: String) {
@@ -34,12 +43,15 @@ class AuthTokenStore(context: Context) {
     fun clear() = synchronized(lock) { prefs.edit().remove(KEY_TOKENS).apply() }
 
     private fun read(): List<String> = runCatching {
-        val array = JSONArray(prefs.getString(KEY_TOKENS, null) ?: "[]")
+        val stored = SecureValue.decode(prefs.getString(KEY_TOKENS, null)) ?: "[]"
+        val array = JSONArray(stored)
         List(array.length()) { array.getString(it) }
     }.getOrDefault(emptyList())
 
     private fun write(tokens: List<String>) {
-        prefs.edit().putString(KEY_TOKENS, JSONArray(tokens).toString()).apply()
+        val json = JSONArray(tokens).toString()
+        // Токены дают вход без кода из SMS — на диск только в зашифрованном виде.
+        prefs.edit().putString(KEY_TOKENS, SecureValue.encode(json) ?: json).apply()
     }
 
     private companion object {

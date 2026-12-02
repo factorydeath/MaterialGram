@@ -177,7 +177,8 @@ class NativePluginManager(private val context: Context) {
             resolveLibrary(staging, manifest.copy(bundled = false)) // есть ли .so под ABI устройства
 
             // Проверка на вредоносный код — до загрузки .so (загрузка уже исполняет код плагина).
-            val report = PluginScanner.scan(staging, manifest, PluginScanner.sha256(zipFile))
+            val blocked = PluginScanner.loadBlocklist(context)
+            val report = PluginScanner.scan(staging, manifest, PluginScanner.sha256(zipFile), blocked)
             Log.i(TAG, "scan ${manifest.id} sha256=${report.sha256} verdict=${report.verdict}")
             if (report.verdict == ScanVerdict.MALICIOUS) {
                 throw IllegalArgumentException("Установка заблокирована: найден вредоносный код.\n" + report.details())

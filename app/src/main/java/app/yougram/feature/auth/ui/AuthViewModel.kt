@@ -34,6 +34,9 @@ class AuthViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AuthStep.Loading)
     val connectionStatus: StateFlow<ConnectionStatus> = repository.connectionStatus
 
+    /** Ошибка прокси: показывается в диалоге настроек и под статусом соединения. */
+    val proxyError: StateFlow<String?> = repository.proxyError
+
     /** Сохранённые прокси и активный (то же хранилище, что и в «Данные и память»). */
     val proxies: StateFlow<List<ProxyEntry>> = settings.proxies
     val activeProxyId: StateFlow<String?> = settings.activeProxyId
@@ -63,6 +66,11 @@ class AuthViewModel(
     fun submitCode(code: String) = run { repository.sendCode(code) }
     fun resendCode() = run { repository.resendCode() }
     fun submitPassword(password: String) = run { repository.sendPassword(password) }
+
+    /** Повторная инициализация TDLib после ошибки запуска. */
+    fun retryStartup() = run { repository.retryStartup() }
+
+    fun clearProxyError() = repository.clearProxyError()
 
     fun cancelRequest() {
         activeJob?.cancel()
@@ -113,13 +121,15 @@ class AuthViewModel(
 
     private fun run(onDone: () -> Unit = {}, block: suspend () -> Unit) {
         activeJob?.cancel()
-        activeJob = viewModelScope.launch {
+        // LAZY + identity check: отменённая задача не должна сбрасывать busy/error новой.
+        val job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             _ui.update { Ui(busy = true) }
             try {
                 withTimeout(AUTH_REQUEST_TIMEOUT_MS) { block() }
                 _ui.update { Ui() }
                 onDone()
             } catch (e: CancellationException) {
+                if (activeJob !== kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]) return@launch
                 if (e is kotlinx.coroutines.TimeoutCancellationException) {
                     _ui.update {
                         Ui(error = tr("Сервер Telegram не отвечает. Проверьте интернет или включите прокси"))
@@ -129,9 +139,12 @@ class AuthViewModel(
                 }
             } catch (e: Exception) {
                 android.util.Log.w("YougramAuth", "auth request failed: ${e.message}")
+                if (activeJob !== kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]) return@launch
                 _ui.update { Ui(error = humanize(e.message)) }
             }
         }
+        activeJob = job
+        job.start()
     }
 
     private fun humanize(raw: String?): String {

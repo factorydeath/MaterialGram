@@ -72,6 +72,10 @@ class CallManager(
     @Volatile
     var engine: CallEngine = NoCallEngine
 
+    /** Экран звонка свёрнут в мини-панель: MainActivity не должна уходить в PiP с этой панелью. */
+    @Volatile
+    var uiMinimized: Boolean = false
+
     private val _call = MutableStateFlow<ActiveCall?>(null)
     val call: StateFlow<ActiveCall?> = _call.asStateFlow()
 
@@ -266,7 +270,6 @@ class CallManager(
                     CallLog.e(TAG, "call error code=${state.error.code} message=${state.error.message}")
                     finish(base, state.error.message.ifEmpty { tr("Ошибка звонка") }, CallEnd.FAILED)
                 }
-                else -> Unit
             }
 
             // Служба стартует после записи состояния, иначе она сама себя остановит.

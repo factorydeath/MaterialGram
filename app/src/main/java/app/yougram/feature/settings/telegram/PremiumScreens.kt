@@ -46,7 +46,8 @@ import androidx.compose.material3.ModalBottomSheet
 import app.yougram.core.ui.component.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import app.yougram.core.i18n.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
@@ -286,7 +287,13 @@ fun GiftSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        ),
+    ) {
         Text("Подарки и NFT", modifier = Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.titleLarge)
         if (giftRepository != null) {
             Button(

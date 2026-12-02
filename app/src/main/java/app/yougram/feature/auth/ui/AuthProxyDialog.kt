@@ -54,6 +54,8 @@ internal fun ProxyManagerDialog(
     onSave: (ProxyEntry) -> Unit,
     onDelete: (String) -> Unit,
     onDismiss: () -> Unit,
+    /** Текст ошибки TDLib, если прокси не удалось включить. */
+    error: String? = null,
 ) {
     var editing by remember { mutableStateOf<ProxyEntry?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -66,6 +68,14 @@ internal fun ProxyManagerDialog(
                 Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                if (!error.isNullOrBlank()) {
+                    Text(
+                        error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                    )
+                }
                 ProxyRow(
                     title = "Без прокси",
                     subtitle = null,

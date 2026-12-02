@@ -116,6 +116,12 @@ fun PluginsScreen(manager: NativePluginManager, contentPadding: PaddingValues) {
             }
         }
 
+        SettingsFootnote(
+            "Плагины выполняются внутри процесса Yougram и получают доступ к сети и файлам напрямую. " +
+                "Разрешения из manifest.json проверяет только мост приложения, поэтому устанавливайте " +
+                "только те плагины, которым доверяете.",
+        )
+
         SectionLabel("Установленные")
         if (plugins.isEmpty()) EmptyPluginsCard()
         // Больше двух плагинов — связанная группа (крайние углы крупные, внутренние малые, зазор 2dp);

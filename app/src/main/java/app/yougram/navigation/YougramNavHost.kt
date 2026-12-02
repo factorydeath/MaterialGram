@@ -471,6 +471,7 @@ fun YougramNavHost(container: AppContainer) {
                         onOpenProfile = { id -> navController.navigate("profile/$id") },
                         onCall = { userId, video -> container.callManager.startCall(userId, video) },
                         onOpenComments = { c, m -> navController.navigate("comments/$c/$m") },
+                        onOpenForward = { c, m -> navController.navigate("chat/$c?messageId=$m") },
                     )
                 }
 
@@ -583,12 +584,15 @@ fun YougramNavHost(container: AppContainer) {
                     val chatId = entry.arguments!!.getLong("chatId")
                     val vm: GroupAdminViewModel = viewModel(
                         key = "groupadmin-$chatId",
-                        factory = GroupAdminViewModel.factory(container.groupAdmin, chatId),
+                        factory = GroupAdminViewModel.factory(container.groupAdmin, container.chatRepository, chatId),
                     )
-                    GroupAdminScreen(viewModel = vm, onBack = goBackSafe)
+                    GroupAdminScreen(
+                        viewModel = vm,
+                        onBack = goBackSafe,
+                        onOpenProfile = { id -> navController.navigate("profile/$id") },
+                    )
                 }
             }
-            CallOverlay(container.callManager, container.chatRepository, callBackdrop)
             MiniAppHost(
                 request = miniApp,
                 repository = container.chatRepository,
@@ -604,6 +608,8 @@ fun YougramNavHost(container: AppContainer) {
                     onDismiss = { openedNftGift = null },
                 )
             }
+            // Звонок — самый верхний слой: свёрнутая панель должна быть видна и над мини-приложением.
+            CallOverlay(container.callManager, container.chatRepository, callBackdrop)
         }
     }
 }
@@ -655,6 +661,7 @@ private fun DetailPane(
                 onOpenProfile = { id -> setStack(stack + DetailRoute.Profile(id)) },
                 onCall = { userId, video -> container.callManager.startCall(userId, video) },
                 onOpenComments = { c, m -> navController.navigate("comments/$c/$m") },
+                onOpenForward = { c, m -> setStack(stack + DetailRoute.Chat(c, m)) },
             )
         }
         is DetailRoute.Profile -> {

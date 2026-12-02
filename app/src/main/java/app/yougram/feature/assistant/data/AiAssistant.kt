@@ -1,6 +1,7 @@
 package app.yougram.feature.assistant.data
 
 import android.content.Context
+import app.yougram.BuildConfig
 import app.yougram.core.settings.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -36,11 +37,15 @@ class AiAssistant(
     val error: StateFlow<String?> = _error.asStateFlow()
 
     private var engine: AiEngine? = null
+    private var cloud: AiCloudEngine? = null
     private var downloadJob: Job? = null
     private var genJob: Job? = null
 
-    /** MediaPipe GenAI собран только под 64-бит. */
+    /** MediaPipe GenAI собран только под 64-бит; облачной модели это ограничение не мешает. */
     val supported: Boolean get() = android.os.Build.SUPPORTED_64_BIT_ABIS.isNotEmpty()
+
+    /** Доступна ли выбранная модель на этом устройстве (облако не зависит от ABI). */
+    val usable: Boolean get() = models.selected.value.remote || supported
 
     fun download() {
         if (downloadJob?.isActive == true) return
@@ -68,12 +73,16 @@ class AiAssistant(
 
     fun clear() {
         genJob?.cancel()
+        cloud?.cancel()
         _messages.value = emptyList()
         _busy.value = false
         _error.value = null
     }
 
-    fun stop() { genJob?.cancel() }
+    fun stop() {
+        genJob?.cancel()
+        cloud?.cancel()
+    }
 
     /** Выполняет предложенное моделью изменение настройки — вызывается только по нажатию пользователя. */
     fun apply(action: AiAction.Set) {
@@ -86,8 +95,10 @@ class AiAssistant(
 
     fun send(text: String) {
         val q = text.trim()
-        val ready = models.state.value as? AiModelState.Ready ?: return
-        if (q.isEmpty() || _busy.value) return
+        val state = models.state.value
+        val model = models.selected.value
+        val ready = state is AiModelState.Ready || state is AiModelState.CloudReady
+        if (!ready || q.isEmpty() || _busy.value) return
         _error.value = null
         val intent = AiActions.fromUserText(q)
         if (intent.any { it is AiAction.ImportPlugin }) {
@@ -119,12 +130,22 @@ class AiAssistant(
         _busy.value = true
         genJob = scope.launch {
             try {
-                val m = models.selected.value
-                val eng = engine ?: AiEngine(appContext, ready.file, template = m.template, maxTokens = m.maxTokens)
-                    .also { engine = it }
-                // Контекст модели 1280 токенов на вход + ответ, поэтому история обрезается по символам.
-                val history = trimmed(_messages.value.dropLast(1), budgetChars = if (context.isEmpty()) 1000 else 600)
-                eng.stream(AiActions.systemPrompt + context, history).collect { raw ->
+                val remote = model.remote
+                val system = AiActions.systemPrompt + context
+                // Локальные модели крошечные — историю режем жёстко. Облако держит длинный контекст.
+                val history = trimmed(
+                    _messages.value.dropLast(1),
+                    budgetChars = if (remote) 12_000 else if (context.isEmpty()) 1000 else 600,
+                )
+                val stream = if (remote) {
+                    cloudEngine().stream(system, history)
+                } else {
+                    val file = (models.state.value as? AiModelState.Ready)?.file
+                        ?: throw IllegalStateException("Модель не готова")
+                    (engine ?: AiEngine(appContext, file, template = model.template, maxTokens = model.maxTokens)
+                        .also { engine = it }).stream(system, history)
+                }
+                stream.collect { raw ->
                     val (clean, actions) = AiActions.parse(raw)
                     setLast(AiMessage(false, clean, (intent + actions).distinct().take(3)))
                 }
@@ -134,7 +155,8 @@ class AiAssistant(
             } catch (t: Throwable) { // в т.ч. UnsatisfiedLinkError на неподдерживаемом устройстве
                 _error.value = t.message ?: t.javaClass.simpleName
                 _messages.update { list -> if (list.lastOrNull()?.let { !it.fromUser && it.text.isEmpty() } == true) list.dropLast(1) else list }
-                closeEngine()
+                // Облачный движок переиспользуем после сетевой ошибки; локальный выгружаем.
+                if (!model.remote) closeEngine()
             } finally {
                 _busy.value = false
             }
@@ -157,5 +179,16 @@ class AiAssistant(
         return out.toList()
     }
 
-    private fun closeEngine() { engine?.close(); engine = null }
+    private fun cloudEngine(): AiCloudEngine = cloud ?: AiCloudEngine(
+        baseUrl = BuildConfig.AI_CLOUD_BASE_URL,
+        apiKey = BuildConfig.AI_CLOUD_API_KEY,
+        model = BuildConfig.AI_CLOUD_MODEL,
+    ).also { cloud = it }
+
+    private fun closeEngine() {
+        engine?.close()
+        engine = null
+        cloud?.cancel()
+        cloud = null
+    }
 }

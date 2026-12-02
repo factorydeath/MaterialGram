@@ -162,7 +162,6 @@ class TgCallsEngine(context: Context) : CallEngine {
                         Instance.ENDPOINT_TYPE_UDP_RELAY,
                         null, type.supportsTurn, type.supportsStun, type.username, type.password, false,
                     )
-                    else -> error(tr("Неизвестный тип сервера звонка"))
                 }
             }.toTypedArray()
 

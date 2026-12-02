@@ -47,6 +47,8 @@ data class BirthdateInfo(val day: Int, val month: Int, val year: Int)
 data class PersonalChatOption(val id: Long, val title: String)
 
 data class AccountInfo(
+    /** id пользователя в Telegram; нужен для обновления кэша без повторного getMe(). */
+    val userId: Long = 0L,
     val firstName: String,
     val lastName: String,
     val username: String?,
@@ -60,6 +62,7 @@ data class AccountInfo(
     val bio: String,
     val personalChatId: Long,
     val personalChatTitle: String?,
+    val avatarFileId: Int? = null,
 )
 
 data class SessionItem(
@@ -142,6 +145,7 @@ class AccountRepository(
         )
 
         return AccountInfo(
+            userId = me.id,
             firstName = me.firstName,
             lastName = me.lastName,
             username = me.usernames?.activeUsernames?.firstOrNull(),
@@ -155,6 +159,22 @@ class AccountRepository(
             bio = full?.bio?.text.orEmpty(),
             personalChatId = personalId,
             personalChatTitle = personalTitle,
+            avatarFileId = avatarId,
+        )
+    }
+
+    /**
+     * Обновляет сохранённые имя/телефон/username/аватар в списке аккаунтов без запросов к TDLib.
+     * Вызывается после локальной правки профиля; [AccountManager] сам пропустит запись, если ничего не изменилось.
+     */
+    fun updateAccountCache(info: AccountInfo) {
+        accountManager?.updateAccountDetails(
+            id = telegram.accountDirName,
+            userId = info.userId,
+            name = "${info.firstName} ${info.lastName}".trim().ifEmpty { tr("Аккаунт") },
+            phone = info.phone,
+            username = info.username,
+            avatarFileId = info.avatarFileId,
         )
     }
 
@@ -193,9 +213,15 @@ class AccountRepository(
     }
 
     /** Выход: TDLib удаляет базу и закрывается; ждём закрытия, дальше UI перезапускает приложение. */
-    suspend fun logOut() {
+    /**
+     * Выходит из аккаунта. Возвращает true только после подтверждённого TDLib состояния Closed:
+     * пока клиент не закрыт, удалять его базу и перезапускаться нельзя.
+     */
+    suspend fun logOut(): Boolean {
         client.logOut().getOrThrow()
-        withTimeoutOrNull(10_000) { telegram.authState.first { it is AuthorizationStateClosed } }
+        return withTimeoutOrNull(10_000) {
+            telegram.authState.first { it is AuthorizationStateClosed }
+        } != null
     }
 
     suspend fun setName(firstName: String, lastName: String) {
@@ -379,7 +405,6 @@ class AccountRepository(
                         chatId = sender.chatId,
                         title = runCatching { client.getChat(chatId = sender.chatId).getOrThrow().title }.getOrDefault(tr("Чат")),
                     )
-                    else -> BlockedItem(0L, 0L, "")
                 }
             }.filter { it.userId != 0L || it.chatId != 0L }
 

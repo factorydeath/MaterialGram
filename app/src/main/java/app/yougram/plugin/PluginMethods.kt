@@ -43,6 +43,7 @@ object PluginMethods {
         "toast" to PluginPermission.UI,
         "copy_to_clipboard" to PluginPermission.UI,
         "send_to_plugin" to PluginPermission.IPC,
+        "tdlib_raw_call" to PluginPermission.TDLIB_RAW,
     )
 
     /** Методы, меняющие что-то в Telegram: на них действует лимит частоты, чтобы плагин не устроил флуд. */

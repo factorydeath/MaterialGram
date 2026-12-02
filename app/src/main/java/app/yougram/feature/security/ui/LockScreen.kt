@@ -4,6 +4,7 @@ package app.yougram.feature.security.ui
 
 import app.yougram.core.i18n.tr
 import android.app.Activity
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -101,14 +102,15 @@ private fun LockScreen(appLock: AppLock, promptEnabled: Boolean) {
     var message by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
     var autoTried by remember { mutableStateOf(false) }
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // lockoutUntil измеряется в elapsedRealtime: перевод системных часов не сокращает блокировку.
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
 
     LaunchedEffect(lockedUntil) {
-        while (System.currentTimeMillis() < lockedUntil) {
-            now = System.currentTimeMillis()
+        while (SystemClock.elapsedRealtime() < lockedUntil) {
+            now = SystemClock.elapsedRealtime()
             delay(500)
         }
-        now = System.currentTimeMillis()
+        now = SystemClock.elapsedRealtime()
     }
     val remainingSec = ((lockedUntil - now + 999) / 1000).toInt().coerceAtLeast(0)
     val lockedOut = remainingSec > 0

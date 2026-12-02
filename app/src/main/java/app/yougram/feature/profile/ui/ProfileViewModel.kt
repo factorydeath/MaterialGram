@@ -15,6 +15,7 @@ import app.yougram.feature.chat.data.MessageItem
 import app.yougram.feature.chat.data.ProfileDetails
 import app.yougram.feature.chat.data.ProfileKind
 import app.yougram.feature.chat.data.ReceivedGiftItem
+import app.yougram.feature.chat.data.SimilarChatItem
 import app.yougram.feature.chat.data.StickerSetFull
 import app.yougram.feature.chat.data.UserDossier
 import app.yougram.feature.chat.data.UsernameCheck
@@ -42,6 +43,7 @@ data class ProfileUiState(
     val giftCollections: List<GiftCollectionUi> = emptyList(),
     val selectedGiftCollectionId: Int = 0,
     val sortGiftsByPrice: Boolean = false,
+    val onlyNftGifts: Boolean = false,
     val giftsLoading: Boolean = true,
     val availableGifts: List<GiftCatalogItem> = emptyList(),
     val catalogLoading: Boolean = false,
@@ -55,6 +57,8 @@ data class ProfileUiState(
     val isBlocked: Boolean = false,
     val error: String? = null,
     val left: Boolean = false,
+    /** Похожие каналы/группы; null — ещё не загружены. */
+    val similar: List<SimilarChatItem>? = null,
 )
 
 class ProfileViewModel(
@@ -160,6 +164,11 @@ class ProfileViewModel(
         loadGifts()
     }
 
+    /** Фильтр по NFT применяется к уже загруженному списку: заново дёргать TDLib не нужно. */
+    fun toggleOnlyNftGifts() {
+        _state.update { it.copy(onlyNftGifts = !it.onlyNftGifts) }
+    }
+
     suspend fun loadCollectibleUsername(username: String): CollectibleDetails =
         giftRepository.collectibleUsernameInfo(username)
 
@@ -212,6 +221,12 @@ class ProfileViewModel(
                 val blockedIds = blockedDef.await()
                 val isBlocked = details.kind == ProfileKind.USER && !details.isSelf && details.id in blockedIds
                 _state.update { it.copy(loading = false, details = details, isBlocked = isBlocked) }
+                if (details.kind == ProfileKind.GROUP || details.kind == ProfileKind.CHANNEL) {
+                    launch {
+                        val similar = runCatching { repository.similarChats(chatId) }.getOrDefault(emptyList())
+                        _state.update { it.copy(similar = similar) }
+                    }
+                }
             }
         } catch (e: Exception) {
             _state.update { it.copy(loading = false, error = e.message) }

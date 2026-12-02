@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.ui.graphics.RectangleShape
@@ -199,9 +200,19 @@ fun AssistantScreen(
         ) {
             val selected by assistant.models.selected.collectAsState()
             when {
-                !assistant.supported -> Notice("Ассистент работает только на 64-битных устройствах.", top)
+                // 32-битные устройства не тянут MediaPipe, но облачная модель доступна — даём её выбрать.
+                !assistant.usable -> Column(
+                    Modifier.windowInsetsPadding(WindowInsets.navigationBars).verticalScroll(rememberScrollState()).padding(top = top + 16.dp, start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ModelPicker(selected, assistant.models, assistant::select)
+                    Text(
+                        "Локальные модели работают только на 64-битных устройствах. Выберите облачную модель NVIDIA — ей нужен интернет.",
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 else -> when (val s = model) {
-                    is AiModelState.Ready -> Chat(assistant, top, chatPrefs.textSize, chatPrefs.bubbleRadius, chatPrefs.ownBubbleColor, chatPrefs.otherBubbleColor, chatPrefs.bubbleOpacity, onNavigate) { confirmImport = true }
+                    is AiModelState.Ready, is AiModelState.CloudReady -> Chat(assistant, top, chatPrefs.textSize, chatPrefs.bubbleRadius, chatPrefs.ownBubbleColor, chatPrefs.otherBubbleColor, chatPrefs.bubbleOpacity, onNavigate) { confirmImport = true }
                     is AiModelState.Downloading -> Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(top = top + 16.dp, start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Загрузка ${selected.title}… ${(s.progress * 100).toInt()}% (${s.downloaded / 1_000_000} из ${s.total / 1_000_000} МБ)")
                         app.yougram.core.ui.component.LinearWavyProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth(), thick = true)
@@ -212,12 +223,17 @@ fun AssistantScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         ModelPicker(selected, assistant.models, assistant::select)
-                        if (!selected.configured) {
-                            Text("Ссылка на эту модель не задана в local.properties. Выберите другую или добавьте ссылку.", color = MaterialTheme.colorScheme.error)
-                        } else {
-                            Text("Модель работает на устройстве, без интернета. Её нужно один раз скачать (около ${selected.approxSizeMb} МБ) — лучше по Wi-Fi.")
-                            if (s is AiModelState.Error) Text(s.message, color = MaterialTheme.colorScheme.error)
-                            Button(onClick = assistant::download, modifier = Modifier.fillMaxWidth()) { Text(if (s is AiModelState.Error) "Повторить" else "Скачать модель") }
+                        when {
+                            selected.remote -> {
+                                Text("Облачная модель работает через интернет и не занимает место на устройстве. Сообщения диалога отправляются на сервер NVIDIA.")
+                                if (s is AiModelState.Error) Text(s.message, color = MaterialTheme.colorScheme.error)
+                            }
+                            !selected.configured -> Text("Ссылка на эту модель не задана в local.properties. Выберите другую или добавьте ссылку.", color = MaterialTheme.colorScheme.error)
+                            else -> {
+                                Text("Модель работает на устройстве, без интернета. Её нужно один раз скачать (около ${selected.approxSizeMb} МБ) — лучше по Wi-Fi.")
+                                if (s is AiModelState.Error) Text(s.message, color = MaterialTheme.colorScheme.error)
+                                Button(onClick = assistant::download, modifier = Modifier.fillMaxWidth()) { Text(if (s is AiModelState.Error) "Повторить" else "Скачать модель") }
+                            }
                         }
                     }
                 }
@@ -259,6 +275,11 @@ private fun ModelPicker(selected: AiModel, manager: AiModelManager, onSelect: (A
                 motion.defaultEffectsSpec(), label = "modelContent",
             )
             val downloaded = manager.isDownloaded(m)
+            val meta = if (m.remote) {
+                "Облако · интернет"
+            } else {
+                "${m.approxSizeMb} МБ" + if (downloaded) " · скачана" else ""
+            }
             Surface(
                 onClick = { onSelect(m) },
                 shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
@@ -273,7 +294,7 @@ private fun ModelPicker(selected: AiModel, manager: AiModelManager, onSelect: (A
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(m.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                         Text(
-                            "${m.approxSizeMb} МБ" + if (downloaded) " · скачана" else "",
+                            meta,
                             style = MaterialTheme.typography.labelMedium,
                             color = content.copy(alpha = 0.72f),
                         )
@@ -283,17 +304,18 @@ private fun ModelPicker(selected: AiModel, manager: AiModelManager, onSelect: (A
                     if (isSelected) {
                         Icon(Icons.Filled.Check, tr("Выбрано"), modifier = Modifier.size(24.dp))
                     } else if (downloaded) {
-                        Icon(Icons.Filled.DownloadDone, tr("Скачана"), modifier = Modifier.size(22.dp), tint = content.copy(alpha = 0.6f))
+                        Icon(
+                            if (m.remote) Icons.Filled.Cloud else Icons.Filled.DownloadDone,
+                            if (m.remote) tr("Облако") else tr("Скачана"),
+                            modifier = Modifier.size(22.dp),
+                            tint = content.copy(alpha = 0.6f),
+                        )
                     }
                 }
             }
         }
     }
 }
-
-@Composable
-private fun Notice(text: String, top: androidx.compose.ui.unit.Dp) =
-    Text(text, modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(top = top + 16.dp, start = 16.dp, end = 16.dp, bottom = 16.dp))
 
 @Composable
 private fun ColumnScope.Chat(
@@ -489,12 +511,18 @@ fun AssistantTopBar(
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
             )
-            if (model is AiModelState.Ready) {
-                Icon(
+            when (model) {
+                is AiModelState.Ready -> Icon(
                     Icons.Outlined.VerifiedUser, tr("Работает на устройстве"),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 12.dp).size(24.dp),
                 )
+                is AiModelState.CloudReady -> Icon(
+                    Icons.Filled.Cloud, tr("Облачная модель"),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp).size(24.dp),
+                )
+                else -> {}
             }
             Box {
                 IconButton(onClick = { menuOpen = true }) { Icon(Icons.Filled.MoreVert, tr("Меню")) }
@@ -511,10 +539,12 @@ fun AssistantTopBar(
                         enabled = messages.isNotEmpty(),
                         onClick = { menuOpen = false; assistant.clear() },
                     )
-                    DropdownMenuItem(
-                        text = { Text("Удалить модель") },
-                        onClick = { menuOpen = false; assistant.deleteModel() },
-                    )
+                    if (!selectedModel.remote) {
+                        DropdownMenuItem(
+                            text = { Text("Удалить модель") },
+                            onClick = { menuOpen = false; assistant.deleteModel() },
+                        )
+                    }
                 }
             }
         }

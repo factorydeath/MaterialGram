@@ -36,11 +36,19 @@ private fun albumRows(count: Int): List<Int> = when (count) {
 
 /** Альбом в одном пузыре: сетка из фото/видео, а для документов и аудио — колонка. */
 @Composable
-fun AlbumMedia(items: List<MediaItem>, viewModel: ChatViewModel, onOpenPhoto: (MediaItem) -> Unit) {
-    val visual = items.all { (it.kind == MediaKind.PHOTO || it.kind == MediaKind.VIDEO) && !it.locked }
+fun AlbumMedia(
+    items: List<MediaItem>,
+    viewModel: ChatViewModel,
+    onOpenPhoto: (MediaItem) -> Unit,
+    onLockedClick: (MediaItem) -> Unit = {},
+) {
+    // Платные превью тоже раскладываем сеткой: это альбом, а не список заглушек.
+    val visual = items.all { it.kind == MediaKind.PHOTO || it.kind == MediaKind.VIDEO }
     if (!visual) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            items.forEach { media -> key(media.fileId) { MessageMedia(media, viewModel, onOpenPhoto) } }
+            items.forEachIndexed { index, media ->
+                key(index) { MessageMedia(media, viewModel, onOpenPhoto) }
+            }
         }
         return
     }
@@ -50,6 +58,7 @@ fun AlbumMedia(items: List<MediaItem>, viewModel: ChatViewModel, onOpenPhoto: (M
         chunks += items.subList(from, from + n)
         from += n
     }
+    var tileIndex = 0
     Column(
         modifier = Modifier.widthIn(max = 260.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -65,9 +74,14 @@ fun AlbumMedia(items: List<MediaItem>, viewModel: ChatViewModel, onOpenPhoto: (M
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 chunk.forEach { media ->
-                    key(media.fileId) {
+                    val index = tileIndex++
+                    key(index) {
                         Box(Modifier.weight(1f).fillMaxHeight()) {
-                            MessageMedia(media, viewModel, onOpenPhoto, tile = true)
+                            MessageMedia(
+                                media, viewModel, onOpenPhoto, tile = true,
+                                onLockedClick = if (media.locked) ({ onLockedClick(media) }) else null,
+                                showPaidPrice = index == 0,
+                            )
                         }
                     }
                 }

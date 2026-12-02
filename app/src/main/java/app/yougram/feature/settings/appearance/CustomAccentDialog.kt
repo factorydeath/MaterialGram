@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.rememberSliderState
 import app.yougram.core.i18n.Text
 import app.yougram.core.ui.component.TextButton
 import androidx.compose.runtime.Composable
@@ -112,13 +113,15 @@ private fun GradientSlider(
 ) {
     Column {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val coerced = value.coerceIn(range.start, range.endInclusive)
+        val sliderState = rememberSliderState(value = coerced, trackRange = range)
+        sliderState.value = coerced
         Box(
             Modifier.fillMaxWidth().height(32.dp).clip(RoundedCornerShape(16.dp)).background(brush),
         ) {
             Slider(
-                value = value,
+                state = sliderState,
                 onValueChange = onChange,
-                valueRange = range,
                 colors = SliderDefaults.colors(
                     thumbColor = Color.White,
                     activeTrackColor = Color.Transparent,

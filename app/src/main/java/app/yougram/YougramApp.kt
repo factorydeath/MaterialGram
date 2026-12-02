@@ -2,6 +2,10 @@ package app.yougram
 
 import android.app.Application
 import android.util.Log
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import app.yougram.core.di.AppContainer
 import java.io.File
 import java.io.PrintWriter
@@ -28,7 +32,7 @@ class YougramApp : Application() {
     val container: AppContainer get() = mutableContainer.value
 
     private val reloadScope = CoroutineScope(
-        SupervisorJob() + Dispatchers.Main.immediate +
+        SupervisorJob() + Dispatchers.IO +
             CoroutineExceptionHandler { _, e -> Log.e("YougramApp", "reload error", e) },
     )
     private val reloadMutex = Mutex()
@@ -47,8 +51,32 @@ class YougramApp : Application() {
         containerState = mutableContainer.asStateFlow()
         first.accountManager.onReload = ::reloadContainer
         first.start()
+        installProcessLifecycle()
         app.yougram.feature.update.UpdateCheckWorker.schedule(this)
         app.yougram.feature.update.UpdatePoller.start(this)
+    }
+
+    /**
+     * Фон определяется для всего процесса, а не для Activity: поворот экрана и multi-window
+     * не должны блокировать приложение, а уход в фон — должны. ProcessLifecycleOwner даёт
+     * ровно это поведение (событие ON_STOP приходит, когда ни одна Activity не видна).
+     */
+    private fun installProcessLifecycle() {
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : LifecycleEventObserver {
+            override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
+                when (event) {
+                    Lifecycle.Event.ON_START -> {
+                        container.notificationCenter.appVisible = true
+                        container.appLock.onForeground()
+                    }
+                    Lifecycle.Event.ON_STOP -> {
+                        container.notificationCenter.appVisible = false
+                        container.appLock.onBackground()
+                    }
+                    else -> Unit
+                }
+            }
+        })
     }
 
     /**
@@ -61,11 +89,18 @@ class YougramApp : Application() {
                 val old = mutableContainer.value
                 val sameDir = old.telegram.accountDirName == old.accountManager.activeAccountId.value
                 // Та же папка TDLib (выход из единственного аккаунта) — старый клиент должен закрыться раньше нового.
-                if (sameDir) old.shutdown()
+                if (sameDir) {
+                    old.shutdown()
+                    old.accountManager.flushPendingDeletes()
+                }
+                // Сборка контейнера грузит плагины (dlopen), открывает базу и сеть: только не на главном потоке.
                 val fresh = AppContainer(this@YougramApp, old)
                 fresh.start()
                 mutableContainer.value = fresh
-                if (!sameDir) old.shutdown()
+                if (!sameDir) {
+                    old.shutdown()
+                    old.accountManager.flushPendingDeletes()
+                }
             }
         }
     }

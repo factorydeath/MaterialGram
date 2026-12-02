@@ -413,8 +413,12 @@ private fun openIntentUri(context: Context, view: WebView, raw: String) {
     val intent = runCatching { Intent.parseUri(raw, Intent.URI_INTENT_SCHEME) }.getOrNull() ?: return
     // Страница не должна выбирать конкретный компонент или подставлять «селектор»: только обычное открытие по ссылке.
     intent.addCategory(Intent.CATEGORY_BROWSABLE)
+    // Страница не должна ни выбирать компонент/пакет, ни приносить свои флаги (например,
+    // FLAG_GRANT_READ_URI_PERMISSION): остаётся только обычное открытие ссылки.
     intent.component = null
     intent.selector = null
+    intent.setPackage(null)
+    intent.setFlags(0)
     val fallback = intent.getStringExtra("browser_fallback_url")
     try {
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

@@ -120,6 +120,9 @@ class PluginApi(
     private val limiter = PluginRateLimiter(THROTTLE_CALLS, THROTTLE_WINDOW_MS)
     private val registryLock = Any()
 
+    /** Защита от повторного входа в [call] с того же потока (см. KDoc метода). */
+    private val inCall = ThreadLocal.withInitial { false }
+
     private val _commands = MutableStateFlow<List<PluginCommand>>(emptyList())
     val commands: StateFlow<List<PluginCommand>> = _commands.asStateFlow()
 
@@ -132,8 +135,20 @@ class PluginApi(
     private val _hides = MutableStateFlow<List<PluginHide>>(emptyList())
     val hides: StateFlow<List<PluginHide>> = _hides.asStateFlow()
 
-    /** Точка входа из JNI. Вызывается из потока плагина, поэтому блокирующая. */
+    /**
+     * Точка входа из JNI. Вызывается из потока плагина, поэтому блокирующая.
+     *
+     * Потокобезопасность: разные плагины и разные потоки могут вызывать одновременно; тяжёлая
+     * работа уходит в [Dispatchers.IO] под таймаут. Вложенный вызов с того же потока запрещён:
+     * он означал бы, что плагин ждёт сам себя внутри `runBlocking`, и приводил бы к дедлоку.
+     */
     fun call(pluginId: String, method: String, argsJson: String): String {
+        if (inCall.get() == true) {
+            return JSONObject().put("ok", false)
+                .put("error", tr("Вложенный вызов PluginApi.call запрещён"))
+                .toString()
+        }
+        inCall.set(true)
         return try {
             require(method in PluginMethods.REQUIRED) { tr("Неизвестный метод: {0}", method) }
             val need = PluginMethods.REQUIRED.getValue(method)
@@ -151,6 +166,8 @@ class PluginApi(
             JSONObject().put("ok", true).put("result", JSONObject.wrap(result) ?: JSONObject.NULL).toString()
         } catch (t: Throwable) {
             JSONObject().put("ok", false).put("error", t.message ?: t.toString()).toString()
+        } finally {
+            inCall.set(false)
         }
     }
 
@@ -332,6 +349,18 @@ class PluginApi(
                 require(payload.toString().length <= MAX_IPC_PAYLOAD) { tr("Сообщение слишком большое") }
                 manager.emitTo(target, "plugin_message", linkedMapOf<String, Any?>("from" to pid, "payload" to payload))
                 true
+            }
+
+            // ---- tdlib.raw ----
+            // Универсальный мост: через sendCustomRequest доступны ВСЕ методы TDLib,
+            // включая те, для которых в клиенте нет отдельной обёртки и экрана.
+            "tdlib_raw_call" -> {
+                val tdMethod = a.getString("method")
+                require(tdMethod.isNotBlank() && tdMethod.length <= 128) { tr("Некорректный метод TDLib") }
+                val parameters = a.optString("parameters", "{}")
+                require(parameters.length <= MAX_IPC_PAYLOAD) { tr("Слишком большие параметры") }
+                val raw = td.sendCustomRequest(method = tdMethod, parameters = parameters).getOrThrow().result
+                runCatching { org.json.JSONTokener(raw).nextValue() }.getOrDefault(raw)
             }
             else -> error(tr("Неизвестный метод: {0}", method))
         }

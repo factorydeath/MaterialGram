@@ -106,7 +106,7 @@ fun Modifier.navGlass(
         .onGloballyPositioned { myOffset = it.positionInRoot() }
         .clip(shape)
         .drawBehind {
-            if (blurOn && state != null && settings.opacity < OPAQUE_THRESHOLD) {
+            if (blurOn && settings.opacity < OPAQUE_THRESHOLD) {
                 val layer = state.small
                 if (!layer.isReleased && layer.size != IntSize.Zero) {
                     val delta = state.sourceOffset - myOffset

@@ -1,21 +1,26 @@
 package app.yougram.feature.auth.data
 
-import android.telephony.PhoneNumberUtils
 import android.util.Log
+import app.yougram.core.i18n.tr
 import app.yougram.core.telegram.ConnectionStatus
 import app.yougram.core.telegram.TelegramClient
 import app.yougram.core.telegram.getOrThrow
+import app.yougram.core.util.PhoneNumbers
 import app.yougram.feature.account.data.AccountManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import dev.g000sha256.tdl.dto.AuthorizationState
 import dev.g000sha256.tdl.dto.AuthorizationStateReady
+import dev.g000sha256.tdl.dto.AuthorizationStateWaitEmailAddress
+import dev.g000sha256.tdl.dto.AuthorizationStateWaitEmailCode
+import dev.g000sha256.tdl.dto.AuthorizationStateWaitRegistration
 import dev.g000sha256.tdl.dto.AuthorizationStateWaitCode
 import dev.g000sha256.tdl.dto.AuthorizationStateWaitOtherDeviceConfirmation
 import dev.g000sha256.tdl.dto.AuthorizationStateWaitPassword
 import dev.g000sha256.tdl.dto.AuthorizationStateWaitPhoneNumber
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 
 /** Упрощённые шаги авторизации для UI. */
@@ -40,6 +45,8 @@ sealed interface AuthStep {
     data class EnterPassword(val hint: String) : AuthStep
     data object Ready : AuthStep
     data class Unsupported(val description: String) : AuthStep
+    /** TDLib не удалось инициализировать; [description] — текст ошибки, кнопка «Повторить» перезапускает. */
+    data class StartupError(val description: String) : AuthStep
 }
 
 enum class CodeVia { Telegram, Sms, Call, MissedCall, Firebase, Fragment, Unknown }
@@ -64,8 +71,20 @@ class AuthRepository(
 
     val connectionStatus = telegram.connectionStatus
 
-    val step: Flow<AuthStep> = combine(telegram.authState, telegram.credentialsMissing, lastPhone) { state, missing, phone ->
-        if (missing) AuthStep.MissingCredentials else state.toStep(phone)
+    /** Ошибка применения прокси из настроек; показывается на экране входа и в диалоге. */
+    val proxyError: StateFlow<String?> = telegram.proxyError
+
+    val step: Flow<AuthStep> = combine(
+        telegram.authState,
+        telegram.credentialsMissing,
+        telegram.startupError,
+        lastPhone,
+    ) { state, missing, startupError, phone ->
+        when {
+            missing -> AuthStep.MissingCredentials
+            startupError != null -> AuthStep.StartupError(startupError)
+            else -> state.toStep(phone)
+        }
     }
 
     /** Работает и из шага «код» (смена номера), и из шага QR (переход на вход по номеру). */
@@ -76,7 +95,7 @@ class AuthRepository(
 
         // Как в LoginActivity: номер, который уже залогинен в другом аккаунте, второй раз не добавляем.
         val duplicate = accounts.accounts.value.firstOrNull {
-            !it.isBlank && it.phone.isNotEmpty() && PhoneNumberUtils.compare(digits, it.phone)
+            !it.isBlank && it.phone.isNotEmpty() && PhoneNumbers.same(digits, it.phone)
         }
         if (duplicate != null) throw AccountAlreadyAddedException(duplicate.id)
 
@@ -128,6 +147,12 @@ class AuthRepository(
         telegram.retryTdlibParameters()
     }
 
+    suspend fun retryStartup() {
+        telegram.retryStartup()
+    }
+
+    fun clearProxyError() = telegram.clearProxyError()
+
     private fun Any?.toVia(): CodeVia {
         val n = this?.let { it::class.simpleName }.orEmpty()
         return when {
@@ -166,6 +191,12 @@ class AuthRepository(
         }
         is AuthorizationStateWaitPassword -> AuthStep.EnterPassword(hint = passwordHint)
         is AuthorizationStateReady -> AuthStep.Ready
+        is AuthorizationStateWaitRegistration -> AuthStep.Unsupported(
+            tr("Этот номер ещё не зарегистрирован в Telegram. Создайте аккаунт в официальном приложении, затем войдите здесь."),
+        )
+        is AuthorizationStateWaitEmailAddress, is AuthorizationStateWaitEmailCode -> AuthStep.Unsupported(
+            tr("Вход и подтверждение по e-mail в этом клиенте пока не поддерживаются."),
+        )
         else -> {
             // WaitTdlibParameters, Closing и т.п. — переходные состояния;
             // регистрация нового аккаунта и e-mail вход пока не поддерживаются.

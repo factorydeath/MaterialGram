@@ -22,7 +22,10 @@ object ApkInstaller {
             )
             return
         }
-        val apk = File(context.cacheDir, "install.apk")
+        // FileProvider отдаёт только cache/shared (см. file_paths.xml), поэтому кладём APK туда.
+        val dir = File(context.cacheDir, "shared/apk").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val apk = File(dir, "install-${System.nanoTime()}.apk")
         File(tdlibFilePath).copyTo(apk, overwrite = true)
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", apk)
         runCatching {

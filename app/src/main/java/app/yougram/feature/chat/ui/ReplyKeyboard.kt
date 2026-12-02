@@ -112,7 +112,7 @@ private fun ReplyKeyCell(
     )
     val scheme = MaterialTheme.colorScheme
     Surface(
-        modifier = modifier.heightIn(min = 42.dp),
+        modifier = modifier.heightIn(min = 44.dp),
         shape = shape,
         color = scheme.surfaceContainerHighest,
         contentColor = scheme.onSurface,
@@ -120,7 +120,7 @@ private fun ReplyKeyCell(
         onClick = onClick,
     ) {
         Row(
-            Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
@@ -142,7 +142,8 @@ private fun ReplyKeyCell(
             }
             Text(
                 key.text,
-                maxLines = 2,
+                // Одна строка и одинаковые высоты: ряды не «пляшут» из-за длинных подписей.
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.titleSmall,

@@ -134,9 +134,9 @@ fun CustomEmojiView(
         } else if (!showTgs && !showWebm && sticker.emoji.isNotEmpty()) {
             Text(sticker.emoji, fontSize = fallbackSize)
         }
-        if (showTgs && path != null) {
+        if (showTgs) {
             TgsSticker(path, Modifier.fillMaxSize(), animate = animated)
-        } else if (showWebm && path != null) {
+        } else if (showWebm) {
             LoopingVideo(path, Modifier.fillMaxSize(), crop = false)
         }
     }

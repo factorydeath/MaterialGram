@@ -5,11 +5,11 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
-import android.telephony.PhoneNumberUtils
 import android.telephony.SubscriptionInfo
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.util.Log
+import app.yougram.core.util.PhoneNumbers
 import dev.g000sha256.tdl.dto.PhoneNumberAuthenticationSettings
 
 /**
@@ -56,7 +56,7 @@ class PhoneAuthSettingsFactory(
                 val numbers = userPhoneNumbers()
                 if (numbers.isNotEmpty()) {
                     hasUnknownNumber = false
-                    isCurrentNumber = numbers.any { PhoneNumberUtils.compare(phoneDigits, it) }
+                    isCurrentNumber = numbers.any { PhoneNumbers.same(phoneDigits, it) }
                 } else {
                     hasUnknownNumber = true
                     if (hasActivatedAccounts()) allowFlashCall = false else isCurrentNumber = false

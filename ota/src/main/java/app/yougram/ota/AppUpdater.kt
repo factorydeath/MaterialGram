@@ -136,6 +136,11 @@ class AppUpdater(
         }
 
     private suspend fun downloadApk(info: UpdateInfo): File {
+        // Не тратим трафик и не запускаем установку, если проверить файл нечем (fail-closed).
+        check(!info.sha256.isNullOrBlank()) { config.tr("в релизе нет SHA-256 для APK — обновление отклонено") }
+        if (info.packed) {
+            check(!info.packedSha256.isNullOrBlank()) { config.tr("в релизе нет SHA-256 для архива — обновление отклонено") }
+        }
         dir.mkdirs()
         val id = info.versionName.replace(Regex("[^A-Za-z0-9.-]"), "_")
         val target = File(dir, "yougram-$id.apk")

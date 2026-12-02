@@ -218,7 +218,7 @@ fun VoiceNoteRow(media: MediaItem, viewModel: ChatViewModel, full: FileState) {
 
 /** Видеосообщение-кружок: превью, по нажатию играет прямо в круге. */
 @Composable
-fun VideoNoteView(media: MediaItem, viewModel: ChatViewModel, full: FileState) {
+fun VideoNoteView(media: MediaItem, viewModel: ChatViewModel, full: FileState, timeLabel: String? = null) {
     val preview by remember(media.previewFileId) {
         media.previewFileId?.let(viewModel::fileState) ?: flowOf(FileState())
     }.collectAsState(FileState())
@@ -240,10 +240,7 @@ fun VideoNoteView(media: MediaItem, viewModel: ChatViewModel, full: FileState) {
 
     val lowTier = rememberDeviceTier() == DeviceTier.Low
     val motion = MaterialTheme.motionScheme
-    val cornerSpec: FiniteAnimationSpec<Dp> = if (lowTier) snap() else motion.fastSpatialSpec()
     val fadeSpec: FiniteAnimationSpec<Float> = if (lowTier) tween(100) else motion.defaultEffectsSpec()
-    // Как у голосового: в покое «квадрат со скруглением», при воспроизведении — круг.
-    val buttonCorner by animateDpAsState(if (playing) 24.dp else 12.dp, cornerSpec, label = "roundButtonCorner")
     val overlayAlpha by animateFloatAsState(if (playing) 0f else 1f, fadeSpec, label = "roundOverlayAlpha")
 
     Box(contentAlignment = Alignment.Center) {
@@ -265,7 +262,9 @@ fun VideoNoteView(media: MediaItem, viewModel: ChatViewModel, full: FileState) {
             Modifier
                 .size(200.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                // Кружок — это само видео, а не карточка на подложке: фон только внутри круга,
+                // чтобы до загрузки превью не просвечивал чат.
+                .background(Color.Black)
                 .clickable {
                     val path = full.path
                     when {
@@ -287,15 +286,15 @@ fun VideoNoteView(media: MediaItem, viewModel: ChatViewModel, full: FileState) {
             }
             Box(
                 Modifier
-                    .size(48.dp)
+                    .size(52.dp)
                     .graphicsLayer {
                         alpha = overlayAlpha
                         val s = 0.7f + 0.3f * overlayAlpha
                         scaleX = s
                         scaleY = s
                     }
-                    .clip(RoundedCornerShape(buttonCorner.coerceAtLeast(0.dp)))
-                    .background(Color.Black.copy(alpha = 0.5f)),
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.46f)),
                 contentAlignment = Alignment.Center,
             ) {
                 val st = when {
@@ -311,12 +310,25 @@ fun VideoNoteView(media: MediaItem, viewModel: ChatViewModel, full: FileState) {
                     }
                 }
             }
+            if (timeLabel != null) {
+                Text(
+                    timeLabel,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(12.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                )
+            }
             Text(
                 formatDuration(media.duration),
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
+                    .align(Alignment.BottomStart)
                     .graphicsLayer { alpha = overlayAlpha }
-                    .padding(bottom = 14.dp)
+                    .padding(start = 14.dp, bottom = 12.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(Color.Black.copy(alpha = 0.5f))
                     .padding(horizontal = 8.dp, vertical = 2.dp),

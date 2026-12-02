@@ -74,7 +74,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.SecondaryTabRow
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -167,15 +168,15 @@ fun GiftStickerPreview(
         } else if (!showTgs && !showWebm && sticker.emoji.isNotEmpty()) {
             Text(sticker.emoji, fontSize = 36.sp)
         }
-        if (showTgs && path != null) {
+        if (showTgs) {
             app.yougram.feature.chat.ui.TgsSticker(path, Modifier.fillMaxSize(), animate = animated)
-        } else if (showWebm && path != null) {
+        } else if (showWebm) {
             app.yougram.feature.chat.ui.LoopingVideo(path, Modifier.fillMaxSize(), crop = false)
         }
     }
 }
 
-/** Мини-карточка подарка в сетке профиля (обычного или NFT с градиентным фоном). */
+/** Мини-карточка подарка в сетке профиля: градиент из TDLib, стикер и номер/цена, как в ленте подарков. */
 @Composable
 fun ProfileGiftGridCard(
     gift: ProfileGiftUi,
@@ -185,57 +186,83 @@ fun ProfileGiftGridCard(
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val up = gift.upgraded
-    val center = tdRgbColor(up?.backdrop?.centerColor ?: 0, scheme.tertiaryContainer)
-    val edge = tdRgbColor(up?.backdrop?.edgeColor ?: 0, scheme.secondaryContainer)
-    val fg = tdRgbColor(up?.backdrop?.textColor ?: 0, if (up != null) Color.White else scheme.onSurfaceVariant)
-
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        color = if (up == null) scheme.surfaceContainerHigh else Color.Transparent,
+    val shape = RoundedCornerShape(20.dp)
+    val hasBackdrop = gift.backdropCenter != 0 || gift.backdropEdge != 0
+    val center = tdRgbColor(gift.backdropCenter, scheme.surfaceContainerHighest)
+    val edge = tdRgbColor(gift.backdropEdge, scheme.surfaceContainerHighest)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .aspectRatio(104f / 124f)
+            .clip(shape)
+            .background(
+                if (hasBackdrop) Brush.radialGradient(listOf(center, edge))
+                else Brush.linearGradient(listOf(scheme.surfaceContainerHighest, scheme.surfaceContainerHighest)),
+            )
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
     ) {
+        // Нижний скрим: номер/цена должны читаться на светлых и пёстрых фонах TDLib.
         Box(
             Modifier
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .let {
-                    if (up != null) {
-                        it.background(Brush.radialGradient(listOf(center, edge)), MaterialTheme.shapes.large)
-                    } else it
-                }
-                .padding(8.dp),
-        ) {
-            Column(
-                Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                .height(46.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.36f)))),
+        )
+        GiftStickerPreview(
+            gift.sticker,
+            fileState,
+            download,
+            Modifier.align(Alignment.TopCenter).padding(top = 26.dp).size(68.dp),
+        )
+        if (gift.isUpgraded) {
+            Surface(
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.28f),
+                contentColor = Color.White,
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
             ) {
-                GiftStickerPreview(gift.sticker, fileState, download, Modifier.size(64.dp))
-                val priceTag = when {
-                    up?.resaleStars != null -> "🛒 ⭐ ${up.resaleStars}"
-                    up?.resaleTonCents != null -> String.format(Locale.US, "🛒 %.2f TON", up.resaleTonCents / 100.0)
-                    gift.isUpgraded && gift.number > 0 -> "#${gift.number}"
-                    gift.starCount > 0L -> "⭐ ${gift.starCount}"
-                    else -> gift.title
+                Row(
+                    Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.Diamond, contentDescription = null, modifier = Modifier.size(10.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text("NFT", style = MaterialTheme.typography.labelSmall, color = Color.White)
                 }
-                Text(
-                    priceTag,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (gift.isUpgraded) FontWeight.SemiBold else FontWeight.Normal,
-                    color = fg,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
-            if (gift.isPinned || !gift.isSaved) {
-                Icon(
-                    if (gift.isPinned) Icons.Filled.PushPin else Icons.Filled.VisibilityOff,
-                    contentDescription = null,
-                    tint = fg.copy(alpha = 0.85f),
-                    modifier = Modifier.align(Alignment.TopEnd).size(14.dp),
-                )
+        }
+        if (gift.isPinned) {
+            Surface(
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.26f),
+                contentColor = Color.White,
+                modifier = Modifier.align(Alignment.TopStart).padding(6.dp).size(20.dp),
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Filled.PushPin,
+                        contentDescription = tr("Закреплён"),
+                        tint = Color.White.copy(alpha = 0.9f),
+                        modifier = Modifier.size(11.dp),
+                    )
+                }
             }
+        }
+        val badge = when {
+            gift.isUpgraded && gift.number > 0 -> "#${gift.number}"
+            gift.starCount > 0L -> "★ ${gift.starCount}"
+            else -> ""
+        }
+        if (badge.isNotEmpty()) {
+            Text(
+                badge,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 6.dp).padding(bottom = 8.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -832,7 +859,10 @@ fun GiftMarketplaceSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        ),
     ) {
         Column(Modifier.fillMaxWidth().heightIn(min = 420.dp, max = 680.dp).padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1009,6 +1039,7 @@ fun GiftMarketplaceSheet(
                                 val u = lot.gift
                                 val center = tdRgbColor(u.backdrop.centerColor, MaterialTheme.colorScheme.tertiaryContainer)
                                 val edge = tdRgbColor(u.backdrop.edgeColor, MaterialTheme.colorScheme.secondaryContainer)
+                                val textColor = tdRgbColor(u.backdrop.textColor, Color.White)
                                 Surface(
                                     onClick = { inspectLot = u },
                                     shape = MaterialTheme.shapes.large,
@@ -1024,13 +1055,13 @@ fun GiftMarketplaceSheet(
                                         (u.model.sticker)?.let {
                                             GiftStickerPreview(it, chatRepository::fileState, chatRepository::download, Modifier.size(60.dp))
                                         }
-                                        Text("#${u.number}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
+                                        Text("#${u.number}", style = MaterialTheme.typography.labelSmall, color = textColor.copy(alpha = 0.85f))
                                         val p = when {
                                             u.resaleStars != null && !u.toncoinOnly -> "⭐ ${u.resaleStars}"
                                             u.resaleTonCents != null -> String.format(Locale.US, "%.2f TON", u.resaleTonCents / 100.0)
                                             else -> ""
                                         }
-                                        Text(p, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                                        Text(p, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = textColor, maxLines = 1)
                                     }
                                 }
                             }
