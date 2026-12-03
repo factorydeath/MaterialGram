@@ -4,13 +4,13 @@
 
 **Современный Android-клиент Telegram на Kotlin + Jetpack Compose (Material 3 Expressive) и TDLib**
 
-[![Version](https://img.shields.io/badge/version-v1.5.1--r-6750A4?style=for-the-badge)](https://github.com/factorydeath/Yougram/releases/tag/v1.5.1-r)
+[![Version](https://img.shields.io/badge/version-v1.5.3--r-6750A4?style=for-the-badge)](https://github.com/factorydeath/YougramForked/releases/tag/v1.5.3-r)
 [![License: MIT](https://img.shields.io/badge/License-MIT-2ea44f?style=for-the-badge)](LICENSE)
-[![Android](https://img.shields.io/badge/Android-10%2B%20(API%2029--36)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/factorydeath/Yougram/releases/latest)
+[![Android](https://img.shields.io/badge/Android-10%2B%20(API%2029--36)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/factorydeath/YougramForked/releases/latest)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](#технологии)
 [![TDLib](https://img.shields.io/badge/TDLib-1.8.65-26A5E4?style=for-the-badge&logo=telegram&logoColor=white)](#архитектура)
 
-[Скачать APK (GitHub Releases)](https://github.com/factorydeath/Yougram/releases/latest) •
+[Скачать APK (GitHub Releases)](https://github.com/factorydeath/YougramForked/releases/latest) •
 [Возможности](#-возможности) •
 [Архитектура](#-архитектура) •
 [Сборка](#-быстрая-сборка) •
@@ -80,43 +80,22 @@ Yougram
 ### 1. Требования
 - Android SDK (compileSdk **37**, targetSdk **36**, minSdk **29**) и Android NDK / CMake для `:voip`
 - JDK 21+ (для Gradle 9)
-- Telegram API ключи (`TG_API_ID`, `TG_API_HASH` — получить на [my.telegram.org](https://my.telegram.org))
+
+Ключи Telegram API (`TG_API_ID`, `TG_API_HASH`) уже встроены в сборку — при первом входе приложение их не запрашивает.
 
 ### 2. Конфигурация
 
 ```bash
-git clone https://github.com/factorydeath/Yougram.git
+git clone https://github.com/factorydeath/YougramForked.git
 cd Yougram
 cp local.properties.example local.properties
 ```
 
 Заполните в `local.properties`:
 - `sdk.dir` и при необходимости `ndk.dir`
-- `TG_API_ID` и `TG_API_HASH`
 - параметры keystore для release-подписи (опционально)
 
-### 3. Сборка APK
-
-```bash
-# Отладочная сборка
-./gradlew :app:assembleDebug
-
-# Релизная сборка с R8 и подписью
-./gradlew :app:assembleRelease
-```
-
-Готовый APK появится в `app/build/outputs�ция
-
-```bash
-git clone https://github.com/factorydeath/Yougram.git
-cd Yougram
-cp local.properties.example local.properties
-```
-
-Заполните в `local.properties`:
-- `sdk.dir` и при необходимости `ndk.dir`
-- `TG_API_ID` и `TG_API_HASH`
-- параметры keystore для release-подписи (опционально)
+`TG_API_ID` и `TG_API_HASH` указывать не обязательно: встроенные ключи используются по умолчанию, а значения из `local.properties` переопределяют их.
 
 ### 3. Сборка APK
 

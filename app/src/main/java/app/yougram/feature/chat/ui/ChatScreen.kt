@@ -225,7 +225,7 @@ import app.yougram.core.ui.component.LocalOpenLink
 import app.yougram.core.ui.component.LocalOpenUsername
 import app.yougram.core.ui.component.TextButton
 import app.yougram.core.ui.component.openExternally
-import app.yougram.core.ui.component.rememberLinkified
+import app.yougram.feature.badge.ui.YougramBadge
 import app.yougram.feature.chat.data.AvailableReactionsInfo
 import app.yougram.feature.chat.data.ChatDraft
 import app.yougram.feature.chat.data.ChatRepository.InlineQueryButton
@@ -664,15 +664,29 @@ fun ChatScreen(
         }
     }
     val onRoundHoldDrag = { dx: Float, dy: Float ->
-        if (roundHold == HOLD_ACTIVE) {
-            when {
-                dy < -(48 * context.resources.displayMetrics.density) -> { roundHold = HOLD_LOCKED; haptics(Haptics.Kind.Confirm) }
-                dx < -(96 * context.resources.displayMetrics.density) -> { roundHold = HOLD_CANCELLED; haptics(Haptics.Kind.Reject) }
+        when (roundHold) {
+            HOLD_ACTIVE -> when {
+                dy < -(48 * context.resources.displayMetrics.density) -> {
+                    roundHold = HOLD_LOCKED
+                    haptics(Haptics.Kind.Confirm)
+                }
+                dx < -(96 * context.resources.displayMetrics.density) -> {
+                    roundHold = HOLD_CANCELLED
+                    haptics(Haptics.Kind.Reject)
+                }
+            }
+            // Пока палец на экране, отмену можно «развернуть» обратно к записи.
+            HOLD_CANCELLED -> if (dx > -(48 * context.resources.displayMetrics.density)) {
+                roundHold = HOLD_ACTIVE
+                haptics(Haptics.Kind.Tick)
             }
         }
     }
     val onRoundHoldRelease = {
-        if (roundHold == HOLD_ACTIVE) roundHold = HOLD_RELEASED
+        when (roundHold) {
+            HOLD_ACTIVE -> roundHold = HOLD_RELEASED
+            HOLD_CANCELLED -> roundHold = HOLD_RELEASE_CANCEL
+        }
     }
 
     LaunchedEffect(voiceDragging) { // таймер и автоотправка на пределе длины (60 с)
@@ -691,12 +705,27 @@ fun ChatScreen(
             listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 24
         }
     }
+    // «Пользователь хочет быть внизу»: переключается только реальной прокруткой, а не вставкой
+    // нового сообщения в reverseLayout. Благодаря этому список не дёргается и не уезжает сам.
+    var followBottom by remember { mutableStateOf(true) }
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 24
+        }.collect { bottom ->
+            if (bottom) {
+                followBottom = true
+            } else if (listState.isScrollInProgress) {
+                followBottom = false
+            }
+        }
+    }
 
-    // Прыжок к сообщению (из поиска, ответа, закрепа).
+    // Прыжок к сообщению (из поиска, ответа, закрепа): это осознанный уход от низа.
     LaunchedEffect(pendingJump, entries.size) {
         val target = pendingJump ?: return@LaunchedEffect
         val index = entries.indexOfFirst { target in it.ids }
         if (index >= 0) {
+            followBottom = false
             listState.animateScrollToItem(index)
             viewModel.consumeJump()
         }
@@ -713,25 +742,34 @@ fun ChatScreen(
     var bottomBarPx by remember { mutableIntStateOf(0) }
     val scrollTick by viewModel.scrollToBottom.collectAsState()
 
-    // При отправке сообщения/команды докручиваем вниз, только если список не в самом низу.
+    // Отправка: возвращаемся вниз сразу, без конкурирующих анимаций.
     LaunchedEffect(scrollTick) {
-        if (scrollTick > 0L && entries.isNotEmpty() && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 6)) {
-            listState.animateScrollToItem(0)
+        if (scrollTick <= 0L) return@LaunchedEffect
+        followBottom = true
+        if (entries.isNotEmpty() &&
+            (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)
+        ) {
+            listState.scrollToItem(0)
         }
     }
 
-    // Новое входящее или ответ бота: докручиваем вниз без рывков на замене id отправленного сообщения.
+    // Новое сообщение: один мгновенный скролл, только если пользователь внизу (или это его сообщение).
     LaunchedEffect(entries.firstOrNull()?.key) {
-        val newest = entries.firstOrNull()?.message
-        val needScroll = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 6
-        if (entries.isNotEmpty() && needScroll && ((prefs.autoScrollNew && atBottom) || viewModel.isFollowingLatest() || newest?.isOutgoing == true)) {
-            listState.animateScrollToItem(0)
+        if (entries.isEmpty() || pendingJump != null) return@LaunchedEffect
+        val newest = entries.first().message
+        val shouldFollow = newest.isOutgoing || (prefs.autoScrollNew && followBottom)
+        if (shouldFollow &&
+            (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)
+        ) {
+            listState.scrollToItem(0)
         }
     }
 
-    // При появлении reply-клавиатуры/панели команд удерживаем низ без лишней пружинной анимации при наборе текста.
+    // Появление reply-клавиатуры/панели команд не должно оставлять список над пустотой.
     LaunchedEffect(replyKbOpen, botCommandsOpen, pickerOpen, attachOpen) {
-        if (entries.isNotEmpty() && (atBottom || viewModel.isFollowingLatest()) && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 4)) {
+        if (entries.isNotEmpty() && followBottom &&
+            (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)
+        ) {
             listState.scrollToItem(0, 0)
         }
     }
@@ -861,11 +899,6 @@ fun ChatScreen(
                         }
 
                     else -> {
-                        val allPhotos = remember(entries) {
-                            entries.asReversed().flatMap { e ->
-                                if (e.albumMedia.size > 1) e.albumMedia else listOfNotNull(e.message.media)
-                            }.filter { it.kind == MediaKind.PHOTO && !it.locked }
-                        }
                         MessageList(
                             topPad = with(density) { topBarPx.toDp() },
                             bottomPad = with(density) { bottomBarPx.toDp() },
@@ -903,6 +936,12 @@ fun ChatScreen(
                                     val photoIndex = if (clicked != null) photos.indexOf(clicked) else index
                                     viewer = if (photos.isNotEmpty()) photos to photoIndex.coerceAtLeast(0) else items to index
                                 } else {
+                                    // Полный список фото строим только по нажатию, а не на каждое сообщение.
+                                    val allPhotos = if (clicked != null) {
+                                        entries.asReversed().flatMap { e ->
+                                            if (e.albumMedia.size > 1) e.albumMedia else listOfNotNull(e.message.media)
+                                        }.filter { it.kind == MediaKind.PHOTO && !it.locked }
+                                    } else emptyList()
                                     val idx = if (clicked != null) allPhotos.indexOfFirst { it.fileId == clicked.fileId } else -1
                                     viewer = if (idx >= 0 && allPhotos.isNotEmpty()) allPhotos to idx else items to index
                                 }
@@ -994,6 +1033,7 @@ fun ChatScreen(
             } else {
                 ChatTopBar(
                     title = titleOverride ?: state.title,
+                    badgeId = viewModel.chatId,
                     emojiStatusId = state.emojiStatusId,
                     viewModel = viewModel,
                     subtitle = subtitleOverride ?: state.typing ?: state.subtitle,
@@ -1472,25 +1512,28 @@ fun ChatScreen(
                     .padding(bottom = with(density) { bottomBarPx.toDp() } + if (!atBottom) 64.dp else 12.dp),
             )
         }
+
+        // Запись кружка — не Dialog, а слой в этом же окне: жест, начатый на кнопке,
+        // продолжает жить при появлении записи (удержание, закреп, отмена, отпускание).
+        if (roundOpen) {
+            VideoNoteRecorderOverlay(
+                onSend = { path, seconds, length ->
+                    roundOpen = false
+                    roundHold = HOLD_NONE
+                    roundAuto = false
+                    scope.launch { viewModel.sendVideoNote(path, seconds, length) }
+                    haptics(Haptics.Kind.Confirm)
+                },
+                onDismiss = { roundOpen = false; roundHold = HOLD_NONE; roundAuto = false },
+                autoStart = roundAuto,
+                hold = roundHold,
+                camera = cameraPrefs,
+                sendScope = scope,
+            )
+        }
     }
 
     // ───── диалоги и панели ─────
-    if (roundOpen) {
-        VideoNoteRecorderDialog(
-            onSend = { path, seconds, length ->
-                roundOpen = false
-                roundHold = HOLD_NONE
-                roundAuto = false
-                scope.launch { viewModel.sendVideoNote(path, seconds, length) }
-                haptics(Haptics.Kind.Confirm)
-            },
-            onDismiss = { roundOpen = false; roundHold = HOLD_NONE; roundAuto = false },
-            autoStart = roundAuto,
-            hold = roundHold,
-            camera = cameraPrefs,
-            sendScope = scope,
-        )
-    }
 
     if (locationOpen) {
         LocationDialog(
@@ -2035,6 +2078,7 @@ private fun SelectionTopBar(
 @Composable
 private fun ChatTopBar(
     title: String,
+    badgeId: Long = 0L,
     emojiStatusId: Long = 0L,
     viewModel: ChatViewModel,
     subtitle: String,
@@ -2087,6 +2131,7 @@ private fun ChatTopBar(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
+                    YougramBadge(badgeId, Modifier.padding(start = 4.dp), size = 16.dp)
                     if (emojiStatusId != 0L) {
                         Spacer(Modifier.width(4.dp))
                         Box(Modifier.size(16.dp)) {
@@ -2103,7 +2148,7 @@ private fun ChatTopBar(
                 if (subtitle.isNotEmpty()) {
                     Text(
                         subtitle,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodySmall,
                         color = if (typing || online) scheme.primary else scheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -2203,7 +2248,7 @@ private fun ChatSearchBar(
             Spacer(Modifier.width(4.dp))
             Text(
                 "${state.index + 1}/${state.ids.size}",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelMedium,
                 color = scheme.onSurfaceVariant,
             )
             IconButton(onClick = onPrev, modifier = Modifier.size(36.dp)) {
@@ -2321,11 +2366,12 @@ private fun MessageList(
             val m = entry.message
 
             // Разделитель даты показываем над первым сообщением дня (визуально выше → рисуется после в reverse).
-            // animateItem: удалённое сообщение плавно гаснет, а соседние мягко сдвигаются на его место.
+            // Без placement-анимации: при вставке нового сообщения в reverseLayout она сдвигала весь список
+            // и давала рывок при отправке. Остаются только мягкое появление и исчезновение.
             Column(
                 if (lowTier) Modifier else Modifier.animateItem(
                     fadeInSpec = tween(140),
-                    placementSpec = tween(160, easing = FastOutSlowInEasing),
+                    placementSpec = null,
                     fadeOutSpec = tween(120),
                 ),
             ) {
@@ -2682,11 +2728,12 @@ private fun MessageRow(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
+                                YougramBadge(targetKey, size = 14.dp)
                                 val uname = sender?.username
                                 if (!uname.isNullOrBlank() && !senderTitle.contains("@$uname", ignoreCase = true)) {
                                     Text(
                                         "@$uname",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelMedium,
                                         color = senderColor.copy(alpha = 0.68f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -2779,19 +2826,6 @@ private fun MessageRow(
                         val effectiveLinkColor = remember(scheme.primary, container) {
                             app.yougram.core.ui.theme.ensureContrast(scheme.primary, container, 3.2f)
                         }
-                        val annotated = rememberLinkified(
-                            text = m.text,
-                            linkColor = effectiveLinkColor,
-                            onOpen = openLink,
-                            onMention = openUsername,
-                            onCommand = { cmd -> viewModel.send(cmd) },
-                            emojis = m.emojis,
-                            links = m.links,
-                            styles = m.styles,
-                            spoilerRevealed = spoilerRevealed,
-                            onToggleSpoiler = { spoilerRevealed = !spoilerRevealed },
-                            textColor = content,
-                        )
                         val emojiInline = rememberEmojiInlineContent(
                             emojis = m.emojis,
                             viewModel = viewModel,
@@ -2799,17 +2833,26 @@ private fun MessageRow(
                             animated = viewModel.animateEmoji,
                         )
                         if (m.text.isNotEmpty()) {
-                            Column(Modifier.padding(horizontal = 8.dp)) {
-                                BasicText(
-                                    text = annotated,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        color = content,
-                                        fontSize = textSize.sp,
-                                        lineHeight = (textSize * 1.32f).sp,
-                                    ),
-                                    inlineContent = emojiInline,
-                                )
-                            }
+                            app.yougram.core.ui.component.FormattedTextContent(
+                                text = m.text,
+                                linkColor = effectiveLinkColor,
+                                onOpen = openLink,
+                                onMention = openUsername,
+                                onCommand = { cmd -> viewModel.send(cmd) },
+                                emojis = m.emojis,
+                                links = m.links,
+                                styles = m.styles,
+                                inlineContent = emojiInline,
+                                spoilerRevealed = spoilerRevealed,
+                                onToggleSpoiler = { spoilerRevealed = !spoilerRevealed },
+                                textColor = content,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    color = content,
+                                    fontSize = textSize.sp,
+                                    lineHeight = (textSize * 1.32f).sp,
+                                ),
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                            )
                         }
                         if (translating || translation != null) {
                             Column(
@@ -2823,14 +2866,14 @@ private fun MessageRow(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         if (translating) "Переводим…" else "Перевод",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelMedium,
                                         color = scheme.primary,
                                         modifier = Modifier.weight(1f),
                                     )
                                     if (translation != null) {
                                         Text(
                                             "Скрыть",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.labelMedium,
                                             color = muted,
                                             modifier = Modifier.combinedClickable(onClick = onHideTranslation),
                                         )
@@ -2874,14 +2917,14 @@ private fun MessageRow(
                                         modifier = Modifier.size(12.dp),
                                     )
                                     Spacer(Modifier.size(3.dp))
-                                    Text(formatViews(m.viewCount), style = MaterialTheme.typography.labelSmall, color = muted)
+                                    Text(formatViews(m.viewCount), style = MaterialTheme.typography.labelMedium, color = muted)
                                     Spacer(Modifier.size(6.dp))
                                 }
                                 if (edited) {
-                                    Text(tr("изм."), style = MaterialTheme.typography.labelSmall, color = muted)
+                                    Text(tr("изм."), style = MaterialTheme.typography.labelMedium, color = muted)
                                     Spacer(Modifier.size(4.dp))
                                 }
-                                Text(timeOf(m.date, showTimeSeconds), style = MaterialTheme.typography.labelSmall, color = muted)
+                                Text(timeOf(m.date, showTimeSeconds), style = MaterialTheme.typography.labelMedium, color = muted)
                                 if (mine) {
                                     Spacer(Modifier.size(4.dp))
                                     val sendError = m.sendError

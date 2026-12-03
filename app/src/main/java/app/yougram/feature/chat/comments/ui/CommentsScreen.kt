@@ -34,14 +34,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.automirrored.filled.Send
-import app.yougram.core.ui.component.CustomEmojiSpan
+import app.yougram.core.ui.component.FormattedTextContent
 import app.yougram.core.ui.component.openExternally
-import app.yougram.core.ui.component.rememberLinkified
+import app.yougram.feature.badge.ui.YougramBadge
+import app.yougram.feature.chat.data.emojisOfFormatted
+import app.yougram.feature.chat.data.linksOfFormatted
+import app.yougram.feature.chat.data.stylesOfFormatted
 import app.yougram.feature.chat.ui.rememberEmojiInlineContent
-import dev.g000sha256.tdl.dto.TextEntityTypeCustomEmoji
+import dev.g000sha256.tdl.dto.MessageSenderUser
 import app.yougram.core.ui.component.LoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -249,23 +251,15 @@ private fun CommentRow(msg: Message, sender: SenderInfo?, prefs: ChatPrefs) {
     val name = sender?.name.orEmpty()
     val formatted = (msg.content as? MessageText)?.text
     val text = formatted?.text ?: "[вложение]"
-    val emojis = remember(formatted) {
-        formatted?.entities.orEmpty().filterNotNull().mapNotNull { e ->
-            (e.type as? TextEntityTypeCustomEmoji)?.let { CustomEmojiSpan(e.offset, e.length, it.customEmojiId) }
-        }
-    }
+    val emojis = remember(formatted) { emojisOfFormatted(formatted) }
+    val styles = remember(formatted) { stylesOfFormatted(formatted) }
+    val links = remember(formatted) { linksOfFormatted(formatted) }
+    var spoilerRevealed by remember(msg.id) { mutableStateOf(false) }
     val time = remember(msg.date) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(msg.date * 1000L)) }
     val ctx = LocalContext.current
     val repo = remember(ctx) { (ctx.applicationContext as app.yougram.YougramApp).container.chatRepository }
     val openLink = app.yougram.core.ui.component.LocalOpenLink.current
     val openUsername = app.yougram.core.ui.component.LocalOpenUsername.current
-    val annotated = rememberLinkified(
-        text = text,
-        linkColor = MaterialTheme.colorScheme.primary,
-        onOpen = { openLink(it) },
-        onMention = openUsername,
-        emojis = emojis,
-    )
     val inlineContent = rememberEmojiInlineContent(
         emojis = emojis,
         customEmoji = repo::customEmoji,
@@ -292,22 +286,39 @@ private fun CommentRow(msg: Message, sender: SenderInfo?, prefs: ChatPrefs) {
         ) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
                 if (!mine && name.isNotEmpty()) {
-                    Text(
-                        name,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            name,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        YougramBadge(
+                            (msg.senderId as? MessageSenderUser)?.userId ?: 0L,
+                            Modifier.padding(start = 4.dp),
+                            size = 13.dp,
+                        )
+                    }
                 }
-                BasicText(
-                    text = annotated,
+                FormattedTextContent(
+                    text = text,
+                    linkColor = MaterialTheme.colorScheme.primary,
+                    onOpen = { openLink(it) },
+                    onMention = openUsername,
+                    emojis = emojis,
+                    links = links,
+                    styles = styles,
+                    inlineContent = inlineContent,
+                    spoilerRevealed = spoilerRevealed,
+                    onToggleSpoiler = { spoilerRevealed = !spoilerRevealed },
+                    textColor = LocalContentColor.current,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         color = LocalContentColor.current,
                         fontSize = prefs.textSize.sp,
                         lineHeight = (prefs.textSize * 1.32f).sp,
                     ),
-                    inlineContent = inlineContent,
                 )
                 Text(
                     time,

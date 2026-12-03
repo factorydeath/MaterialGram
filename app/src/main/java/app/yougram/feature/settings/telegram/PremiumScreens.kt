@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,7 +22,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bolt
@@ -68,10 +72,13 @@ import java.util.Date
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.yougram.core.ui.component.FileAvatar
 import app.yougram.core.ui.component.LocalOpenLink
@@ -121,6 +128,122 @@ private fun Hero(icon: ImageVector, title: String, subtitle: String) {
     }
 }
 
+/** Карточка баланса звёзд: золотой градиент, крупное число и мягкий блик. */
+@Composable
+private fun StarBalanceCard(balance: Long?, loading: Boolean) {
+    val shape = RoundedCornerShape(26.dp)
+    val ink = Color(0xFF3A2A00)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 132.dp)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(Color(0xFFFFCE54), Color(0xFFFF9F1C))))
+            .border(1.dp, Color.White.copy(alpha = 0.38f), shape),
+    ) {
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(70.dp)
+                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.Transparent))),
+        )
+        Icon(
+            Icons.Filled.Star,
+            contentDescription = null,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 2.dp).size(108.dp),
+            tint = Color.White.copy(alpha = 0.18f),
+        )
+        Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 20.dp, vertical = 20.dp)) {
+            Text(
+                tr("Баланс звёзд"),
+                style = MaterialTheme.typography.labelLarge,
+                color = ink.copy(alpha = 0.72f),
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(26.dp), tint = ink)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    balance?.toString() ?: "—",
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = ink,
+                )
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                when {
+                    balance != null -> tr("Для подарков, подписок и оплаты в ботах")
+                    loading -> tr("Загрузка баланса…")
+                    else -> tr("Баланс недоступен — проверьте соединение")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = ink.copy(alpha = 0.68f),
+            )
+        }
+    }
+}
+
+/** Строка истории звёзд: направление операции цветом и суммой, дата — вторичным текстом. */
+@Composable
+private fun StarTransactionRow(tx: StarTransactionUi, fmt: DateFormat) {
+    val incoming = tx.stars >= 0L
+    val accent = if (incoming) Color(0xFF2E9E5B) else MaterialTheme.colorScheme.error
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(38.dp).clip(CircleShape).background(accent.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (incoming) Icons.Filled.ArrowDownward else Icons.Filled.ArrowUpward,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = accent,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    tx.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    fmt.format(Date(tx.date * 1000L)) + if (tx.isRefund) tr(" · возврат") else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    (if (incoming) "+" else "") + tx.stars,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
+                )
+                Spacer(Modifier.width(2.dp))
+                Icon(
+                    Icons.Filled.Star,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    tint = Color(0xFFFFB300),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun PremiumScreen(isPremium: Boolean?, contentPadding: PaddingValues) {
     val openLink = LocalOpenLink.current
@@ -161,23 +284,29 @@ fun StarsScreen(
     var filterIncoming by remember { mutableStateOf<Boolean?>(null) }
     var transactions by remember { mutableStateOf<List<StarTransactionUi>>(emptyList()) }
     var loadingTx by remember { mutableStateOf(false) }
+    var txError by remember { mutableStateOf(false) }
+    var balanceSettled by remember { mutableStateOf(false) }
     var showMarket by remember { mutableStateOf(false) }
     val fmt = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
 
     LaunchedEffect(giftRepository, filterIncoming) {
         val repo = giftRepository ?: return@LaunchedEffect
         loadingTx = true
+        txError = false
         runCatching { repo.starTransactions(incomingOnly = filterIncoming) }
             .onSuccess { page -> transactions = page.transactions }
+            .onFailure { txError = true }
         loadingTx = false
+        balanceSettled = true
     }
 
     SettingsPageColumn(contentPadding) {
         Hero(
             Icons.Filled.Star,
-            if (balanceState != null) tr("Баланс: ⭐ {0}", balanceState) else tr("Звёзды Telegram"),
+            tr("Звёзды Telegram"),
             "Покупайте звёзды, отправляйте подарки и покупайте коллекционные NFT на маркете.",
         )
+        StarBalanceCard(balanceState, loading = !balanceSettled)
         Button(onClick = { showMarket = true }, enabled = giftRepository != null && chatRepository != null, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Filled.Storefront, null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
@@ -211,18 +340,13 @@ fun StarsScreen(
             loadingTx -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                 LoadingIndicator(Modifier.size(28.dp))
             }
+            txError -> SettingsFootnote("Не удалось загрузить историю операций. Проверьте соединение.")
             transactions.isEmpty() -> SettingsFootnote("История операций в Telegram Stars пока пуста.")
-            else -> SettingGroup {
-                transactions.forEach { tx ->
-                    item {
-                        val sign = if (tx.stars >= 0L) "+" else ""
-                        SettingRow(
-                            title = tx.title,
-                            subtitle = fmt.format(Date(tx.date * 1000L)) + if (tx.isRefund) tr(" · возврат") else "",
-                            value = "$sign${tx.stars} ⭐",
-                        )
-                    }
-                }
+            else -> Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                transactions.forEach { tx -> StarTransactionRow(tx, fmt) }
             }
         }
     }

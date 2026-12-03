@@ -6,7 +6,7 @@ import app.yougram.ota.OtaConfig
 
 /** Настройки модуля :ota из BuildConfig приложения и системы переводов. */
 fun yougramOtaConfig(): OtaConfig = OtaConfig(
-    githubRepo = "factorydeath/Yougram",
+    githubRepo = "factorydeath/YougramForked",
     versionCode = BuildConfig.VERSION_CODE,
     versionName = BuildConfig.VERSION_NAME,
     isReleaseBuild = BuildConfig.RELEASE_TYPE == "release",

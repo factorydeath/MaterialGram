@@ -89,10 +89,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val SOURCE_URL = "https://github.com/factorydeath/Yougram"
-private const val CHANNEL_URL = "https://t.me/yougramclient" // TODO: ссылка на официальный канал
-private const val DISCORD_URL = "https://discord.gg/xzd2mpJWU" // TODO: ссылка-приглашение на Discord-сервер
-private const val TIKTOK_URL = "https://www.tiktok.com/@julfiy0" // TODO: ссылка на аккаунт TikTok
+private const val SOURCE_URL = "https://github.com/factorydeath/YougramForked"
+private const val CHANNEL_URL = "https://t.me/yougramclient"
+private const val FORK_CHAT_URL = "https://t.me/yougramfork"
+private const val DISCORD_URL = "https://discord.gg/xzd2mpJWU"
+private const val TIKTOK_URL = "https://www.tiktok.com/@julfiy0"
 
 private data class Credit(val name: String, val role: String, val userId: Long)
 
@@ -269,6 +270,14 @@ fun AboutScreen(
                     subtitle = "Новости, опросы и релизы",
                     icon = Icons.Filled.Campaign,
                     onClick = { openUrl(CHANNEL_URL) },
+                )
+            }
+            item {
+                SettingRow(
+                    title = "Чат разработчика форка",
+                    subtitle = "Поддержка, вопросы и обсуждение Yougram",
+                    icon = Icons.Filled.Forum,
+                    onClick = { openUrl(FORK_CHAT_URL) },
                 )
             }
             item {

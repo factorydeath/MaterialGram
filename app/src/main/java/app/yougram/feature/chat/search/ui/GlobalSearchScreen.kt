@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.yougram.core.ui.component.FileAvatar
 import app.yougram.core.ui.component.highlightMatches
+import app.yougram.feature.badge.ui.YougramBadge
 import app.yougram.feature.chat.data.FileState
 import app.yougram.feature.chat.data.SearchChatHit
 import app.yougram.feature.chat.data.SearchMessageHit
@@ -167,7 +168,16 @@ private fun ChatHitRow(hit: SearchChatHit, fileState: (Int) -> Flow<FileState>, 
         FileAvatar(title = hit.title, fileId = hit.avatarFileId, fileState = fileState, size = 44.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(hit.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    hit.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                YougramBadge(hit.chatId, Modifier.padding(start = 4.dp), size = 14.dp)
+            }
             if (hit.subtitle.isNotEmpty()) {
                 Text(
                     hit.subtitle,

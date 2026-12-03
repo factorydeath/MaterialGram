@@ -8,6 +8,7 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -122,6 +123,7 @@ import app.yougram.feature.gift.data.GiftRepository
 import app.yougram.feature.gift.data.ProfileGiftUi
 import app.yougram.feature.gift.data.ResaleFilterOption
 import app.yougram.feature.gift.data.ResaleGiftItem
+import app.yougram.feature.gift.data.UpgradedAttributeUi
 import app.yougram.feature.gift.data.ResalePage
 import app.yougram.feature.gift.data.ResaleSort
 import app.yougram.feature.gift.data.UpgradedGiftDetails
@@ -185,57 +187,66 @@ fun ProfileGiftGridCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(20.dp)
     val hasBackdrop = gift.backdropCenter != 0 || gift.backdropEdge != 0
-    val center = tdRgbColor(gift.backdropCenter, scheme.surfaceContainerHighest)
-    val edge = tdRgbColor(gift.backdropEdge, scheme.surfaceContainerHighest)
+    val center = tdRgbColor(gift.backdropCenter, Color(0xFF3A3A44))
+    val edge = tdRgbColor(gift.backdropEdge, Color(0xFF1B1B22))
     Box(
         modifier
             .fillMaxWidth()
-            .aspectRatio(104f / 124f)
+            .aspectRatio(0.82f)
             .clip(shape)
-            .background(
-                if (hasBackdrop) Brush.radialGradient(listOf(center, edge))
-                else Brush.linearGradient(listOf(scheme.surfaceContainerHighest, scheme.surfaceContainerHighest)),
-            )
+            .background(if (hasBackdrop) Brush.radialGradient(listOf(center, edge)) else Brush.linearGradient(listOf(center, edge)))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
     ) {
-        // Нижний скрим: номер/цена должны читаться на светлых и пёстрых фонах TDLib.
+        // Верхний блик и нижний скрим: карточка выглядит объёмной, а подписи читаются на любом фоне.
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(64.dp)
+                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent))),
+        )
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(46.dp)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.36f)))),
+                .height(58.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.52f)))),
         )
         GiftStickerPreview(
             gift.sticker,
             fileState,
             download,
-            Modifier.align(Alignment.TopCenter).padding(top = 26.dp).size(68.dp),
+            Modifier.align(Alignment.TopCenter).padding(top = 20.dp).size(66.dp),
         )
         if (gift.isUpgraded) {
             Surface(
                 shape = CircleShape,
-                color = Color.Black.copy(alpha = 0.28f),
+                color = Color.Black.copy(alpha = 0.32f),
                 contentColor = Color.White,
                 modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
             ) {
                 Row(
-                    Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.Diamond, contentDescription = null, modifier = Modifier.size(10.dp))
+                    Icon(
+                        Icons.Filled.Diamond,
+                        contentDescription = null,
+                        tint = Color(0xFFFFD76A),
+                        modifier = Modifier.size(10.dp),
+                    )
                     Spacer(Modifier.width(3.dp))
-                    Text("NFT", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                    Text("NFT", style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
         }
         if (gift.isPinned) {
             Surface(
                 shape = CircleShape,
-                color = Color.Black.copy(alpha = 0.26f),
+                color = Color.Black.copy(alpha = 0.32f),
                 contentColor = Color.White,
                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp).size(20.dp),
             ) {
@@ -243,7 +254,7 @@ fun ProfileGiftGridCard(
                     Icon(
                         Icons.Filled.PushPin,
                         contentDescription = tr("Закреплён"),
-                        tint = Color.White.copy(alpha = 0.9f),
+                        tint = Color.White.copy(alpha = 0.92f),
                         modifier = Modifier.size(11.dp),
                     )
                 }
@@ -251,18 +262,39 @@ fun ProfileGiftGridCard(
         }
         val badge = when {
             gift.isUpgraded && gift.number > 0 -> "#${gift.number}"
-            gift.starCount > 0L -> "★ ${gift.starCount}"
+            gift.starCount > 0L -> "${gift.starCount}"
             else -> ""
         }
         if (badge.isNotEmpty()) {
-            Text(
-                badge,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 6.dp).padding(bottom = 8.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Surface(
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.34f),
+                contentColor = Color.White,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 6.dp).padding(bottom = 7.dp),
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (!gift.isUpgraded) {
+                        Icon(
+                            Icons.Filled.Star,
+                            contentDescription = null,
+                            tint = Color(0xFFFFD76A),
+                            modifier = Modifier.size(10.dp),
+                        )
+                        Spacer(Modifier.width(3.dp))
+                    }
+                    Text(
+                        badge,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
@@ -344,18 +376,39 @@ fun GiftDetailsFullDialog(
                 val edge = tdRgbColor(up?.backdrop?.edgeColor ?: 0, scheme.surfaceContainerHigh)
                 val bannerText = tdRgbColor(up?.backdrop?.textColor ?: 0, if (up != null) Color.White else scheme.onSurface)
 
+                val heroShape = RoundedCornerShape(20.dp)
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(heroShape)
                         .background(
                             if (up != null) Brush.radialGradient(listOf(center, edge))
                             else Brush.verticalGradient(listOf(scheme.surfaceContainerHigh, scheme.surfaceContainer)),
                         )
-                        .padding(16.dp),
-                    contentAlignment = Alignment.Center,
+                        .border(1.dp, Color.White.copy(alpha = if (up != null) 0.16f else 0f), heroShape),
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (up != null) {
+                        // Блик сверху и затемнение снизу — как у карточек подарков в профиле.
+                        Box(
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                                .height(74.dp)
+                                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent))),
+                        )
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(86.dp)
+                                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.30f)))),
+                        )
+                    }
+                    Column(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
                         val sticker = up?.model?.sticker ?: profileGift?.sticker
                         if (sticker != null) {
                             GiftStickerPreview(
@@ -373,19 +426,69 @@ fun GiftDetailsFullDialog(
                                 color = bannerText,
                                 textAlign = TextAlign.Center,
                             )
-                            if (up.slug.isNotBlank()) {
+                            FlowRow(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
                                 Surface(
-                                    onClick = { copyClip(context, "https://t.me/nft/${up.slug}") },
+                                    onClick = { copyClip(context, "#${up.number}") },
                                     shape = CircleShape,
-                                    color = Color.Black.copy(alpha = 0.24f),
+                                    color = Color.Black.copy(alpha = 0.28f),
+                                    contentColor = Color.White,
                                 ) {
-                                    Text(
-                                        "t.me/nft/${up.slug}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    )
+                                    Row(
+                                        Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Diamond,
+                                            contentDescription = null,
+                                            tint = Color(0xFFFFD76A),
+                                            modifier = Modifier.size(11.dp),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("#${up.number}", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                                        Spacer(Modifier.width(4.dp))
+                                        Icon(
+                                            Icons.Filled.ContentCopy,
+                                            contentDescription = tr("Копировать номер"),
+                                            tint = Color.White.copy(alpha = 0.8f),
+                                            modifier = Modifier.size(11.dp),
+                                        )
+                                    }
                                 }
+                                if (up.slug.isNotBlank()) {
+                                    Surface(
+                                        onClick = { copyClip(context, "https://t.me/nft/${up.slug}") },
+                                        shape = CircleShape,
+                                        color = Color.Black.copy(alpha = 0.28f),
+                                        contentColor = Color.White,
+                                    ) {
+                                        Row(
+                                            Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text("t.me/nft/${up.slug}", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                                            Spacer(Modifier.width(4.dp))
+                                            Icon(
+                                                Icons.Filled.ContentCopy,
+                                                contentDescription = tr("Копировать ссылку"),
+                                                tint = Color.White.copy(alpha = 0.8f),
+                                                modifier = Modifier.size(11.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            FlowRow(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                UpgradedAttributeChip(tr("Модель"), up.model)
+                                UpgradedAttributeChip(tr("Узор"), up.symbol)
+                                UpgradedAttributeChip(tr("Фон"), up.backdrop)
                             }
                         }
                     }
@@ -419,6 +522,8 @@ fun GiftDetailsFullDialog(
                             }
                             up.giftAddress?.let { add(tr("TON-адрес") to "${it.take(8)}…${it.takeLast(6)}") }
                         },
+                        copyable = buildMap { up.giftAddress?.let { put(tr("TON-адрес"), it) } },
+                        onCopy = { copyClip(context, it) },
                     )
                 } else if (profileGift != null) {
                     AttributeTable(
@@ -692,22 +797,96 @@ fun GiftDetailsFullDialog(
     }
 }
 
+/** Компактная плашка атрибута NFT-подарка: модель, узор или фон с редкостью. */
 @Composable
-private fun AttributeTable(rows: List<Pair<String, String>>) {
+private fun UpgradedAttributeChip(label: String, attribute: UpgradedAttributeUi) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = Color.Black.copy(alpha = 0.26f),
+        contentColor = Color.White,
+    ) {
+        Column(
+            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 9.sp,
+                color = Color.White.copy(alpha = 0.68f),
+            )
+            Text(
+                attribute.name,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (attribute.rarityLabel.isNotBlank()) {
+                Text(
+                    attribute.rarityLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 9.sp,
+                    color = Color(0xFFFFD76A),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AttributeTable(
+    rows: List<Pair<String, String>>,
+    /** Значения, которые можно скопировать по нажатию: подпись строки → полный текст. */
+    copyable: Map<String, String> = emptyMap(),
+    onCopy: ((String) -> Unit)? = null,
+) {
     if (rows.isEmpty()) return
+    val scheme = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = scheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             rows.forEachIndexed { idx, (k, v) ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(k, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val copyValue = copyable[k]?.takeIf { onCopy != null }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (copyValue != null) Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onCopy?.invoke(copyValue) }
+                            else Modifier,
+                        ),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(k, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                     Spacer(Modifier.width(8.dp))
-                    Text(v, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            v,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (copyValue != null) {
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                Icons.Filled.ContentCopy,
+                                contentDescription = tr("Копировать"),
+                                tint = scheme.primary,
+                                modifier = Modifier.size(12.dp),
+                            )
+                        }
+                    }
                 }
-                if (idx != rows.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                if (idx != rows.lastIndex) HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.4f))
             }
         }
     }
@@ -844,7 +1023,7 @@ fun GiftMarketplaceSheet(
                 )
             }.onSuccess { page ->
                 resalePage = if (append && resalePage != null) {
-                    page.copy(items = (resalePage!!.items + page.items).distinctBy { it.receivedGiftId })
+                    page.copy(items = (resalePage!!.items + page.items).distinctBy { it.key })
                 } else page
             }.onFailure { e ->
                 Toast.makeText(context, e.message ?: tr("Не удалось загрузить лоты маркета"), Toast.LENGTH_SHORT).show()
@@ -942,50 +1121,124 @@ fun GiftMarketplaceSheet(
                             contentPadding = PaddingValues(bottom = 16.dp),
                         ) {
                             items(shown, key = { it.id }) { item ->
-                                Surface(
-                                    onClick = {
-                                        when {
-                                            item.resaleCount > 0 -> activeCollection = item
-                                            item.auctionId != null -> {
-                                                auctionEntry = item
-                                                scope.launch {
-                                                    auctionInfo = runCatching { giftRepository.auctionState(item.auctionId) }.getOrNull()
+                                val shape = RoundedCornerShape(20.dp)
+                                val center = tdRgbColor(item.bgCenterColor, Color(0xFF3A3A44))
+                                val edge = tdRgbColor(item.bgEdgeColor, Color(0xFF1B1B22))
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(0.82f)
+                                        .clip(shape)
+                                        .background(Brush.radialGradient(listOf(center, edge)))
+                                        .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                                            when {
+                                                item.resaleCount > 0 -> activeCollection = item
+                                                item.auctionId != null -> {
+                                                    auctionEntry = item
+                                                    scope.launch {
+                                                        auctionInfo = runCatching { giftRepository.auctionState(item.auctionId) }.getOrNull()
+                                                    }
                                                 }
+                                                else -> sendRegular = item
                                             }
-                                            else -> sendRegular = item
-                                        }
-                                    },
-                                    shape = MaterialTheme.shapes.large,
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        },
                                 ) {
+                                    Box(
+                                        Modifier
+                                            .align(Alignment.TopCenter)
+                                            .fillMaxWidth()
+                                            .height(58.dp)
+                                            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent))),
+                                    )
+                                    Box(
+                                        Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .height(72.dp)
+                                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.58f)))),
+                                    )
+                                    GiftStickerPreview(
+                                        item.sticker,
+                                        chatRepository::fileState,
+                                        chatRepository::download,
+                                        Modifier.align(Alignment.TopCenter).padding(top = 18.dp).size(58.dp),
+                                    )
+                                    if (item.auctionId != null || item.resaleCount > 0) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = Color.Black.copy(alpha = 0.32f),
+                                            contentColor = Color.White,
+                                            modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                                        ) {
+                                            Row(
+                                                Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Icon(
+                                                    if (item.auctionId != null) Icons.Filled.Gavel else Icons.Filled.Storefront,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFFFFD76A),
+                                                    modifier = Modifier.size(9.dp),
+                                                )
+                                                Spacer(Modifier.width(3.dp))
+                                                Text(
+                                                    if (item.auctionId != null) "Аукцион" else "${item.resaleCount}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontSize = 9.sp,
+                                                    color = Color.White,
+                                                )
+                                            }
+                                        }
+                                    }
                                     Column(
-                                        Modifier.padding(8.dp),
+                                        Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 6.dp)
+                                            .padding(bottom = 7.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp),
                                     ) {
-                                        GiftStickerPreview(item.sticker, chatRepository::fileState, chatRepository::download, Modifier.size(60.dp))
                                         Text(
                                             item.title.ifBlank { "Подарок" },
                                             style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White.copy(alpha = 0.92f),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                        val badge = when {
-                                            item.auctionId != null -> "🔨 Аукцион"
-                                            item.resaleCount > 0 -> "от ⭐ ${item.minResaleStarCount}"
-                                            else -> "⭐ ${item.starCount}"
-                                        }
-                                        Text(
-                                            badge,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            maxLines = 1,
-                                        )
-                                        if (item.resaleCount > 0) {
-                                            Text("${item.resaleCount} лотов", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        } else if (item.remainingCount != null) {
-                                            Text("ост. ${item.remainingCount}", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = Color.Black.copy(alpha = 0.34f),
+                                            contentColor = Color.White,
+                                        ) {
+                                            Row(
+                                                Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                if (item.auctionId != null) {
+                                                    Text(
+                                                        "Аукцион",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Color.White,
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        Icons.Filled.Star,
+                                                        contentDescription = null,
+                                                        tint = Color(0xFFFFD76A),
+                                                        modifier = Modifier.size(10.dp),
+                                                    )
+                                                    Spacer(Modifier.width(3.dp))
+                                                    Text(
+                                                        if (item.resaleCount > 0) "от ${item.minResaleStarCount}" else "${item.starCount}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Color.White,
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1035,33 +1288,89 @@ fun GiftMarketplaceSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(bottom = 16.dp),
                         ) {
-                            items(page.items, key = { it.receivedGiftId }) { lot ->
+                            items(page.items, key = { it.key }) { lot ->
                                 val u = lot.gift
-                                val center = tdRgbColor(u.backdrop.centerColor, MaterialTheme.colorScheme.tertiaryContainer)
-                                val edge = tdRgbColor(u.backdrop.edgeColor, MaterialTheme.colorScheme.secondaryContainer)
-                                val textColor = tdRgbColor(u.backdrop.textColor, Color.White)
-                                Surface(
-                                    onClick = { inspectLot = u },
-                                    shape = MaterialTheme.shapes.large,
-                                    color = Color.Transparent,
+                                val shape = RoundedCornerShape(20.dp)
+                                val center = tdRgbColor(u.backdrop.centerColor, Color(0xFF3A3A44))
+                                val edge = tdRgbColor(u.backdrop.edgeColor, Color(0xFF1B1B22))
+                                val price = when {
+                                    u.resaleStars != null && !u.toncoinOnly -> "⭐ ${u.resaleStars}"
+                                    u.resaleTonCents != null -> String.format(Locale.US, "%.2f TON", u.resaleTonCents / 100.0)
+                                    else -> ""
+                                }
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(0.82f)
+                                        .clip(shape)
+                                        .background(Brush.radialGradient(listOf(center, edge)))
+                                        .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { inspectLot = u },
                                 ) {
-                                    Column(
+                                    // Блик и скрим — та же схема, что у карточек подарков профиля и каталога.
+                                    Box(
                                         Modifier
-                                            .background(Brush.radialGradient(listOf(center, edge)), MaterialTheme.shapes.large)
-                                            .padding(8.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                            .align(Alignment.TopCenter)
+                                            .fillMaxWidth()
+                                            .height(58.dp)
+                                            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent))),
+                                    )
+                                    Box(
+                                        Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .height(64.dp)
+                                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.52f)))),
+                                    )
+                                    (u.model.sticker)?.let {
+                                        GiftStickerPreview(
+                                            it,
+                                            chatRepository::fileState,
+                                            chatRepository::download,
+                                            Modifier.align(Alignment.TopCenter).padding(top = 16.dp).size(62.dp),
+                                        )
+                                    }
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = Color.Black.copy(alpha = 0.32f),
+                                        contentColor = Color.White,
+                                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
                                     ) {
-                                        (u.model.sticker)?.let {
-                                            GiftStickerPreview(it, chatRepository::fileState, chatRepository::download, Modifier.size(60.dp))
+                                        Row(
+                                            Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.Diamond,
+                                                contentDescription = null,
+                                                tint = Color(0xFFFFD76A),
+                                                modifier = Modifier.size(9.dp),
+                                            )
+                                            Spacer(Modifier.width(3.dp))
+                                            Text(
+                                                "#${u.number}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontSize = 9.sp,
+                                                color = Color.White,
+                                            )
                                         }
-                                        Text("#${u.number}", style = MaterialTheme.typography.labelSmall, color = textColor.copy(alpha = 0.85f))
-                                        val p = when {
-                                            u.resaleStars != null && !u.toncoinOnly -> "⭐ ${u.resaleStars}"
-                                            u.resaleTonCents != null -> String.format(Locale.US, "%.2f TON", u.resaleTonCents / 100.0)
-                                            else -> ""
+                                    }
+                                    if (price.isNotEmpty()) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = Color.Black.copy(alpha = 0.34f),
+                                            contentColor = Color.White,
+                                            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 6.dp).padding(bottom = 7.dp),
+                                        ) {
+                                            Text(
+                                                price,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                            )
                                         }
-                                        Text(p, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = textColor, maxLines = 1)
                                     }
                                 }
                             }
@@ -1199,14 +1508,15 @@ fun CollectibleInfoDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = {
-            Icon(
-                if (details?.isAnonymousNumber == true) Icons.Filled.Phone else Icons.Filled.Diamond,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+        title = {
+            Text(
+                when {
+                    details?.isAnonymousNumber == true -> tr("Анонимный номер")
+                    details != null -> tr("Коллекционный username")
+                    else -> tr("Коллекционный актив")
+                },
             )
         },
-        title = { Text(details?.title ?: tr("Коллекционный актив")) },
         text = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when {
@@ -1215,18 +1525,75 @@ fun CollectibleInfoDialog(
                     }
                     error != null -> Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                     details != null -> {
-                        details.countryOrSource?.let {
-                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                        val isPhone = details.isAnonymousNumber
+                        val start = if (isPhone) Color(0xFFFFCE54) else Color(0xFF9B8CFF)
+                        val end = if (isPhone) Color(0xFFFF9F1C) else Color(0xFF5B4BE0)
+                        val ink = if (isPhone) Color(0xFF3A2A00) else Color.White
+                        val heroShape = RoundedCornerShape(20.dp)
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(heroShape)
+                                .background(Brush.linearGradient(listOf(start, end)))
+                                .border(1.dp, Color.White.copy(alpha = 0.30f), heroShape),
+                        ) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopCenter)
+                                    .fillMaxWidth()
+                                    .height(64.dp)
+                                    .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.24f), Color.Transparent))),
+                            )
+                            Icon(
+                                if (isPhone) Icons.Filled.Phone else Icons.Filled.Diamond,
+                                contentDescription = null,
+                                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 2.dp).size(96.dp),
+                                tint = ink.copy(alpha = 0.16f),
+                            )
+                            Column(Modifier.padding(18.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        if (isPhone) Icons.Filled.Phone else Icons.Filled.Diamond,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = ink.copy(alpha = 0.8f),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        if (isPhone) tr("Анонимный номер Telegram") else tr("Коллекционное имя Fragment"),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = ink.copy(alpha = 0.78f),
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
                                 Text(
-                                    it,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                    details.title,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ink,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
+                                details.countryOrSource?.let {
+                                    Spacer(Modifier.height(8.dp))
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = Color.Black.copy(alpha = 0.20f),
+                                        contentColor = ink,
+                                    ) {
+                                        Text(
+                                            it,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
                         AttributeTable(
-                            buildList {
+                            rows = buildList {
+                                add(tr("Актив") to details.title)
+                                details.countryOrSource?.let { add(tr("Источник") to it) }
                                 if (details.purchaseDate > 0) {
                                     add(tr("Приобретён") to fmt.format(Date(details.purchaseDate * 1000L)))
                                 }
@@ -1237,6 +1604,8 @@ fun CollectibleInfoDialog(
                                     add(tr("Эквивалент") to String.format(Locale.US, "%.2f %s", details.amount / 100.0, details.currency))
                                 }
                             },
+                            copyable = mapOf(tr("Актив") to details.title),
+                            onCopy = { copyClip(context, it) },
                         )
                     }
                 }
@@ -1244,13 +1613,21 @@ fun CollectibleInfoDialog(
         },
         confirmButton = {
             if (details != null && details.fragmentUrl.isNotBlank()) {
-                TextButton(onClick = { openLink(details.fragmentUrl) }) { Text("Fragment") }
+                TextButton(onClick = { openLink(details.fragmentUrl) }) {
+                    Icon(Icons.Filled.Diamond, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Fragment")
+                }
             }
         },
         dismissButton = {
             Row {
                 if (details != null) {
-                    TextButton(onClick = { copyClip(context, details.title) }) { Text("Копировать") }
+                    TextButton(onClick = { copyClip(context, details.title) }) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Копировать")
+                    }
                 }
                 TextButton(onClick = onDismiss) { Text("Закрыть") }
             }

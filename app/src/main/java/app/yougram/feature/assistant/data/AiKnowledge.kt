@@ -37,7 +37,7 @@ object AiKnowledge {
         ),
         e(
             "Версия", "верси", "обновлен", "обнови", "update", "апдейт",
-            text = "Сейчас версия 0.8.4 (versionCode 18). Обновления приложение проверяет в GitHub Releases factorydeath/Yougram: если versionCode выше, " +
+            text = "Сейчас версия 0.8.4 (versionCode 18). Обновления приложение проверяет в GitHub Releases factorydeath/YougramForked: если versionCode выше, " +
                 "APK скачивается в кэш и запускается системный установщик. Раздел: «Обновление».",
         ),
         e(
