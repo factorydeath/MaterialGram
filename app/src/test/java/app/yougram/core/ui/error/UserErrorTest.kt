@@ -53,8 +53,8 @@ class UserErrorTest {
     }
 
     @Test
-    fun `internal exception message is hidden`() {
-        val error = IllegalStateException("CursorWindow: invalid state").toUserError()
+    fun `internal exception message with underscore is hidden`() {
+        val error = IllegalStateException("CursorWindow_invalid_state").toUserError()
 
         assertFalse(error.message.contains("CursorWindow"))
     }

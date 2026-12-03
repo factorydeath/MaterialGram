@@ -238,6 +238,7 @@ import app.yougram.feature.chat.data.ChatRepository.InlineResultKind
 import app.yougram.feature.chat.data.DraftEmoji
 import app.yougram.feature.chat.data.ReplyKeyKind
 import app.yougram.feature.chat.data.ReplyKeyboardItem
+import app.yougram.feature.chat.data.ReplyRef
 import app.yougram.core.ui.glass.LocalGlass
 import app.yougram.core.ui.glass.backdropSource
 import app.yougram.core.ui.glass.glass
@@ -976,7 +977,11 @@ fun ChatScreen(
                                 }
                             },
                             onReact = { id, emoji -> viewModel.react(id, emoji); haptics(Haptics.Kind.Click) },
-                            onReplyTap = { viewModel.jumpTo(it) },
+                            onReplyTap = { ref: ReplyRef ->
+                                // Обработка перехода по реплаю будет в MessageItemContent, где есть доступ к m
+                                // Здесь оставляем fallback для случаев, когда вызов идет не из MessageItemContent
+                                viewModel.jumpTo(ref.messageId)
+                            },
                             onSwipeReply = { m ->
                                 val author = if (m.isOutgoing) tr("Вы") else m.senderKey?.let { senders[it]?.name } ?: state.title
                                 mode = ComposerMode.Reply(m, author = author)
@@ -2351,7 +2356,7 @@ private fun MessageList(
     onOpenComments: (Long, Long) -> Unit,
     onLongPress: (ChatEntry, MessageAnchor) -> Unit,
     onReact: (Long, String) -> Unit,
-    onReplyTap: (Long) -> Unit,
+    onReplyTap: (ReplyRef) -> Unit,
     onSwipeReply: (MessageItem) -> Unit,
     onInsertDraft: (String) -> Unit = {},
 ) {
@@ -2450,7 +2455,7 @@ private fun MessageList(
                         onOpenComments = onOpenComments,
                         onLongPress = { a -> onLongPress(entry, a) },
                         onReact = { emoji -> onReact(m.id, emoji) },
-                        onReplyTap = { m.reply?.messageId?.let(onReplyTap) },
+                        senders = senders,
                         onDoubleTap = if (prefs.doubleTapReact) ({
                             viewModel.quickReact(m.id)
                             listHaptics(Haptics.Kind.Click)
@@ -2511,7 +2516,7 @@ private fun MessageRow(
     onOpenComments: (Long, Long) -> Unit,
     onLongPress: (MessageAnchor) -> Unit,
     onReact: (String) -> Unit,
-    onReplyTap: () -> Unit,
+    senders: Map<Long, app.yougram.feature.chat.data.SenderInfo>,
     onDoubleTap: (() -> Unit)?,
     onSwipeReply: () -> Unit,
     onInsertDraft: (String) -> Unit = {},
@@ -2785,8 +2790,11 @@ private fun MessageRow(
                         m.forward?.let { f ->
                             val forwardName = forwardSender?.name?.takeIf { it.isNotBlank() }
                                 ?: f.hiddenName.ifEmpty { f.signature.ifEmpty { tr("неизвестного") } }
-                            Text(
-                                tr("Переслано от {0}", forwardName),
+                            // Оригинальный автор пересылки
+                            val originalAuthor = Text(
+                                text = tr("Переслано от {0}", forwardName),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = scheme.tertiary,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
                                     .let { mod ->
@@ -2794,9 +2802,29 @@ private fun MessageRow(
                                         if (fk != null) mod.clickable(enabled = !selectionActive) { onOpenProfile(fk) } else mod
                                     }
                                     .padding(horizontal = 8.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = scheme.tertiary,
                             )
+                            // Пересылатель (автор текущего сообщения) — если это другой пользователь
+                            val forwarderId = m.senderUserId ?: m.senderChatId
+                            val showForwarder = forwarderId != null && forwarderId != f.key
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                originalAuthor
+                                if (showForwarder) {
+                                    val forwarder = senders[forwarderId]
+                                    val forwarderName = forwarder?.name?.takeIf { it.isNotBlank() } ?: tr("пользователя")
+                                    Text(
+                                        text = tr("· переслал {0}", forwarderName),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = scheme.tertiary,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable(enabled = !selectionActive) { onOpenProfile(forwarderId) }
+                                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
                         }
 
                         if (m.reply != null) {
@@ -2806,7 +2834,16 @@ private fun MessageRow(
                                 text = m.reply.quote ?: replyPreview?.text ?: "…",
                                 emojis = if (m.reply.quote != null) emptyList() else replyPreview?.emojis.orEmpty(),
                                 viewModel = viewModel,
-                                onClick = onReplyTap,
+                                onClick = {
+                                    val ref = m.reply!!
+                                    // Если мы в ветке обсуждения (threadId != 0) и реплай указывает в другой чат (канал),
+                                    // открываем исходный чат и переходим к сообщению через onOpenComments.
+                                    if (m.threadId != 0L && ref.chatId != m.chatId) {
+                                        onOpenComments(ref.chatId, ref.messageId)
+                                    } else {
+                                        viewModel.jumpTo(ref.messageId)
+                                    }
+                                },
                                 tint = replyTint,
                                 textColor = content,
                                 background = replyTint.copy(alpha = 0.11f),
