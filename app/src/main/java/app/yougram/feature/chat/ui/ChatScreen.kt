@@ -57,6 +57,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -134,7 +135,7 @@ import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
+import app.yougram.core.ui.component.ExpressiveCheckbox
 import androidx.compose.material3.Surface
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -169,6 +170,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -189,6 +191,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.core.animateFloatAsState
 import app.yougram.core.ui.DeviceTier
 import app.yougram.core.ui.rememberDeviceTier
+import app.yougram.core.ui.rememberReduceMotion
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -223,6 +226,7 @@ import app.yougram.core.ui.component.FileAvatar
 import app.yougram.core.ui.component.LoadingIndicator
 import app.yougram.core.ui.component.LocalOpenLink
 import app.yougram.core.ui.component.LocalOpenUsername
+import app.yougram.core.ui.component.ReportErrorEffect
 import app.yougram.core.ui.component.TextButton
 import app.yougram.core.ui.component.openExternally
 import app.yougram.feature.badge.ui.YougramBadge
@@ -581,6 +585,18 @@ fun ChatScreen(
     // Голосовое, запущенное кнопкой в панели вложений: не привязано к пальцу, Pill сразу с кнопками.
     var voiceTapMode by remember { mutableStateOf(false) }
     val voiceDragging = voiceHold == HOLD_ACTIVE || voiceHold == HOLD_LOCKED || voiceHold == HOLD_CANCELLED
+    var voiceLevel by remember { mutableFloatStateOf(0f) }
+    // Живая волна: небольшая задержка опроса достаточна для плавной картинки и не грузит микрофон.
+    LaunchedEffect(voiceHold) {
+        if (!voiceDragging) {
+            voiceLevel = 0f
+            return@LaunchedEffect
+        }
+        while (true) {
+            voiceLevel = voiceRecorder.amplitude()
+            delay(70)
+        }
+    }
 
     // ── Кружки: полноэкранная запись (разрешения камеры и микрофона запрошены до показа) ──
     var roundOpen by remember { mutableStateOf(false) }
@@ -1090,9 +1106,14 @@ fun ChatScreen(
 
                 else -> Column {
                     // Пилюля записи голосового: вместо поля ввода — индикатор, таймер и кнопки завершения.
-                    AnimatedVisibility(visible = voiceDragging, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                    AnimatedVisibility(
+                        visible = voiceDragging,
+                        enter = fadeIn(tween(140)) + expandVertically(spring(dampingRatio = 0.82f, stiffness = 520f)) + scaleIn(initialScale = 0.94f),
+                        exit = fadeOut(tween(110)) + shrinkVertically(tween(160)),
+                    ) {
                         VoiceRecordingBar(
                             seconds = voiceSeconds,
+                            level = voiceLevel,
                             locked = voiceHold == HOLD_LOCKED || voiceHold == HOLD_CANCELLED,
                             tapMode = voiceTapMode,
                             cancelled = voiceHold == HOLD_CANCELLED,
@@ -1502,13 +1523,19 @@ fun ChatScreen(
                 .padding(end = 16.dp, bottom = with(density) { bottomBarPx.toDp() } + 12.dp),
         )
 
-        state.error?.let { err ->
-            ErrorSnack(
-                text = err,
-                onDismiss = viewModel::dismissError,
-                modifier = Modifier.align(Alignment.BottomCenter)
-                    .padding(bottom = with(density) { bottomBarPx.toDp() } + if (!atBottom) 64.dp else 12.dp),
-            )
+        // Ошибки действий — общий диалог с объяснением, подробностями и повтором.
+        // У неудачной отправки повтор уже есть на самом сообщении.
+        ReportErrorEffect(
+            error = state.error,
+            onDismiss = viewModel::dismissError,
+            title = tr("Не удалось выполнить действие"),
+        )
+        // Успешные действия остаются коротким подтверждением, а не красной ошибкой.
+        LaunchedEffect(state.notice) {
+            state.notice?.let {
+                Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+                viewModel.dismissNotice()
+            }
         }
 
         // Запись кружка — не Dialog, а слой в этом же окне: жест, начатый на кнопке,
@@ -1808,7 +1835,7 @@ fun ChatScreen(
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(checked = revoke, onCheckedChange = { revoke = it })
+                        ExpressiveCheckbox(checked = revoke, onCheckedChange = { revoke = it })
                         Spacer(Modifier.width(6.dp))
                         Text(
                             if (state.isGroup || state.isChannel) tr("Удалить у всех") else tr("Также удалить у собеседника"),
@@ -1865,7 +1892,7 @@ fun ChatScreen(
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(checked = revoke, onCheckedChange = { revoke = it })
+                        ExpressiveCheckbox(checked = revoke, onCheckedChange = { revoke = it })
                         Spacer(Modifier.width(6.dp))
                         Text(
                             if (state.isGroup || state.isChannel) "Удалить у всех" else "Также удалить у собеседника",
@@ -1905,7 +1932,7 @@ fun ChatScreen(
                                 .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Checkbox(checked = revoke, onCheckedChange = { revoke = it })
+                            ExpressiveCheckbox(checked = revoke, onCheckedChange = { revoke = it })
                             Spacer(Modifier.width(6.dp))
                             Text("Также удалить у собеседника", style = MaterialTheme.typography.bodyMedium)
                         }
@@ -2496,15 +2523,23 @@ private fun MessageRow(
     val alphaFactor = (bubbleOpacity / 100f).coerceIn(0.3f, 1f)
     val baseContainer = if (customHex != 0L) Color(customHex.toInt()) else if (mine) scheme.primaryContainer else scheme.surfaceContainerHigh
     val container = baseContainer.copy(alpha = alphaFactor)
-    // Кружок-видеосообщение в Telegram живёт без пузыря: на фоне чата виден только сам круг.
-    // Плашку оставляем, если в сообщении есть текст, реплай, имя автора, реакции и т. п.
-    val roundVideoOnly = !deleted && m.media?.kind == MediaKind.VIDEO_NOTE &&
-            entry.albumMedia.size <= 1 && m.text.isBlank() && m.reply == null &&
-            !showSender && m.forward == null && m.reactions.isEmpty() && m.viewCount == 0 &&
-            m.buttons.isEmpty() && !m.hasComments && translation == null && !translating
+    // Медиа без подписи живёт без пузыря: фото, видео, GIF, стикер и кружок не должны
+    // лежать на цветной плашке. Плашка остаётся, если есть текст, реплай, автор, реакции и т. п.
+    val mediaItems = if (entry.albumMedia.size > 1) entry.albumMedia else listOfNotNull(m.media)
+    val hasBubbleExtras = m.text.isNotBlank() || m.reply != null || showSender || m.forward != null ||
+            m.reactions.isNotEmpty() || m.viewCount > 0 || m.buttons.isNotEmpty() || m.hasComments ||
+            edited || translation != null || translating || m.poll != null || m.location != null
+    val bareMedia = !deleted && !hasBubbleExtras && mediaItems.isNotEmpty() &&
+            mediaItems.none { it.locked } &&
+            mediaItems.all {
+                it.kind == MediaKind.PHOTO || it.kind == MediaKind.VIDEO ||
+                        it.kind == MediaKind.ANIMATION || it.kind == MediaKind.STICKER ||
+                        it.kind == MediaKind.VIDEO_NOTE
+            }
+    val roundVideoOnly = bareMedia && m.media?.kind == MediaKind.VIDEO_NOTE
     val bubbleColor = when {
         deleted -> scheme.errorContainer.copy(alpha = 0.6f)
-        roundVideoOnly -> Color.Transparent
+        bareMedia -> Color.Transparent
         else -> container
     }
     val content = if (customHex != 0L) {
@@ -2703,7 +2738,14 @@ private fun MessageRow(
                             }
                         },
                 ) {
-                    Column(Modifier.padding(top = 6.dp, bottom = if (m.hasComments) 3.dp else 6.dp, start = 5.dp, end = 5.dp)) {
+                    Column(
+                        Modifier.padding(
+                            top = if (bareMedia) 0.dp else 6.dp,
+                            bottom = if (bareMedia) 0.dp else if (m.hasComments) 3.dp else 6.dp,
+                            start = if (bareMedia) 0.dp else 5.dp,
+                            end = if (bareMedia) 0.dp else 5.dp,
+                        ),
+                    ) {
                         if (showSender && (sender != null || m.senderKey != null)) {
                             val targetKey = sender?.key ?: m.senderKey!!
                             val senderTitle = sender?.name?.ifBlank { sender.username?.let { "@$it" }.orEmpty() }
@@ -2772,9 +2814,11 @@ private fun MessageRow(
                             )
                         }
 
-                        // Медиа
+                        // Медиа. Без подписи оно живёт без пузыря, а время и статус рисуются поверх.
+                        val mediaPad = if (bareMedia) 0.dp else 2.dp
+                        val metaTime = timeOf(m.date, showTimeSeconds)
                         if (entry.albumMedia.size > 1) {
-                            Box(Modifier.padding(horizontal = 2.dp).clip(RoundedCornerShape(18.dp))) {
+                            Box(Modifier.padding(horizontal = mediaPad).clip(RoundedCornerShape(18.dp))) {
                                 AlbumMedia(
                                     entry.albumMedia, viewModel,
                                     onOpenPhoto = { clicked ->
@@ -2782,18 +2826,44 @@ private fun MessageRow(
                                     },
                                     onLockedClick = { onBuyPaidMedia(m.id, it) },
                                 )
+                                if (bareMedia) {
+                                    MediaMetaBadge(
+                                        time = metaTime,
+                                        mine = mine,
+                                        read = read,
+                                        sending = m.sending,
+                                        failed = m.failed,
+                                        canRetry = m.canRetry,
+                                        error = m.sendError,
+                                        onRetry = { viewModel.resend(m.id) },
+                                        modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
+                                    )
+                                }
                             }
                         } else {
                             m.media?.let { media ->
                                 val rounded = media.kind == MediaKind.PHOTO || media.kind == MediaKind.VIDEO ||
                                         media.kind == MediaKind.ANIMATION
-                                Box(Modifier.padding(horizontal = 2.dp).let { if (rounded) it.clip(RoundedCornerShape(18.dp)) else it }) {
+                                Box(Modifier.padding(horizontal = mediaPad).let { if (rounded) it.clip(RoundedCornerShape(18.dp)) else it }) {
                                     MessageMedia(
                                         media, viewModel,
                                         onOpenPhoto = { onOpenMedia(listOf(it), 0) },
                                         onLockedClick = if (media.locked) ({ onBuyPaidMedia(m.id, media) }) else null,
-                                        timeLabel = if (roundVideoOnly) timeOf(m.date, showTimeSeconds) else null,
+                                        timeLabel = if (roundVideoOnly) metaTime else null,
                                     )
+                                    if (bareMedia && media.kind != MediaKind.VIDEO_NOTE) {
+                                        MediaMetaBadge(
+                                            time = metaTime,
+                                            mine = mine,
+                                            read = read,
+                                            sending = m.sending,
+                                            failed = m.failed,
+                                            canRetry = m.canRetry,
+                                            error = m.sendError,
+                                            onRetry = { viewModel.resend(m.id) },
+                                            modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2891,8 +2961,8 @@ private fun MessageRow(
                         }
 
                         // Реакции слева и время/просмотры/галочки справа.
-                        // У кружка время нарисовано поверх видео, отдельная строка ему не нужна.
-                        if (!roundVideoOnly) Row(
+                        // У медиа без пузыря время и статус уже нарисованы поверх содержимого.
+                        if (!bareMedia) Row(
                             Modifier.fillMaxWidth().padding(end = 8.dp),
                             verticalAlignment = Alignment.Bottom,
                         ) {
@@ -2925,16 +2995,30 @@ private fun MessageRow(
                                 Text(timeOf(m.date, showTimeSeconds), style = MaterialTheme.typography.labelMedium, color = muted)
                                 if (mine) {
                                     Spacer(Modifier.size(4.dp))
-                                    val sendError = m.sendError
-                                    if (sendError != null) {
-                                        Icon(
-                                            Icons.Filled.ErrorOutline,
-                                            contentDescription = sendError,
-                                            tint = scheme.error,
+                                    when {
+                                        m.sending -> Icon(
+                                            Icons.Filled.Schedule,
+                                            contentDescription = tr("Отправляется"),
+                                            tint = muted,
                                             modifier = Modifier.size(14.dp),
                                         )
-                                    } else {
-                                        Icon(
+                                        m.failed -> Box(
+                                            Modifier
+                                                .size(20.dp)
+                                                .then(
+                                                    if (m.canRetry) Modifier.clickable { viewModel.resend(m.id) }
+                                                    else Modifier,
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.ErrorOutline,
+                                                contentDescription = m.sendError ?: tr("Не отправлено. Нажмите, чтобы повторить"),
+                                                tint = scheme.error,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                        }
+                                        else -> Icon(
                                             if (read) Icons.Filled.DoneAll else Icons.Filled.Done,
                                             contentDescription = null,
                                             tint = if (read) scheme.primary else muted,
@@ -3876,10 +3960,11 @@ private fun JoinBar(channel: Boolean, joining: Boolean, onJoin: () -> Unit) {
     }
 }
 
-/** Пилюля записи голосового: пульсирующий индикатор, таймер и подсказка про свайпы. */
+/** Пилюля записи голосового: живая волна с микрофона, мягкий таймер и подсказки про свайпы. */
 @Composable
 private fun VoiceRecordingBar(
     seconds: Int,
+    level: Float,
     locked: Boolean,
     tapMode: Boolean,
     cancelled: Boolean,
@@ -3887,64 +3972,183 @@ private fun VoiceRecordingBar(
     onCancel: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val pulse = rememberInfiniteTransition(label = "voicePulse")
-    val dotAlpha by pulse.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.25f,
-        animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse),
-        label = "voiceDotAlpha",
-    )
+    val reduceMotion = rememberReduceMotion()
     val showButtons = locked || tapMode
 
-    Surface(color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    val container by animateColorAsState(
+        targetValue = if (cancelled) scheme.errorContainer else scheme.surfaceContainerHigh,
+        animationSpec = tween(180),
+        label = "voiceContainer",
+    )
+    val accent by animateColorAsState(
+        targetValue = if (cancelled) scheme.error else scheme.primary,
+        animationSpec = tween(180),
+        label = "voiceAccent",
+    )
+    val pulse = rememberInfiniteTransition(label = "voicePulse")
+    val dotScale by pulse.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.35f,
+        animationSpec = infiniteRepeatable(tween(620), RepeatMode.Reverse),
+        label = "voiceDotScale",
+    )
+    val bob by pulse.animateFloat(
+        initialValue = 0f,
+        targetValue = -3f,
+        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+        label = "voiceHintBob",
+    )
+    val time = "%d:%02d".format(seconds / 60, seconds % 60)
+    val hint = when {
+        cancelled -> tr("Отпустите, чтобы отменить")
+        locked -> tr("Запись закреплена")
+        tapMode -> tr("Запись идёт · отправьте или отмените")
+        else -> tr("Вверх — закрепить · влево — отмена")
+    }
+
+    Surface(
+        color = container,
+        shape = RoundedCornerShape(26.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Column(
+            Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            // Красный индикатор: пульсирует, в режиме отмены — статичный приглушённый.
-            Box(
-                Modifier
-                    .size(14.dp)
-                    .clip(CircleShape)
-                    .alpha(if (cancelled) 0.4f else dotAlpha)
-                    .background(if (cancelled) scheme.errorContainer else scheme.error),
-            )
-            Spacer(Modifier.size(12.dp))
-            Text(
-                "%d:%02d".format(seconds / 60, seconds % 60),
-                style = MaterialTheme.typography.labelLarge,
-                color = scheme.onSurface,
-            )
-            Spacer(Modifier.size(12.dp))
-            Text(
-                when {
-                    cancelled -> tr("Отменяю…")
-                    locked -> tr("Запись закреплена")
-                    else -> tr("Вверх — закрепить, влево — отмена")
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (showButtons) {
-                IconButton(onClick = onCancel) {
-                    Icon(
-                        Icons.Filled.Close,
-                        contentDescription = tr("Отмена"),
-                        tint = scheme.error,
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                // Индикатор: мягкое «дыхание» и ореол, в режиме отмены — приглушённый и статичный.
+                Box(
+                    Modifier
+                        .size(18.dp)
+                        .graphicsLayer {
+                            val scale = if (reduceMotion || cancelled) 1f else dotScale
+                            scaleX = scale
+                            scaleY = scale
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = if (cancelled) 0.12f else 0.18f)),
+                    )
+                    Box(
+                        Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = if (cancelled) 0.55f else 1f)),
                     )
                 }
-                FilledIconButton(
-                    onClick = onSend,
-                    modifier = Modifier.size(40.dp),
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = scheme.primary),
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = tr("Отправить"), tint = scheme.onPrimary)
+                Spacer(Modifier.size(8.dp))
+                AnimatedContent(
+                    targetState = time,
+                    transitionSpec = {
+                        (slideInVertically(tween(160)) { it / 2 } + fadeIn(tween(160)))
+                            .togetherWith(slideOutVertically(tween(90)) { -it / 2 } + fadeOut(tween(90)))
+                    },
+                    label = "voiceTimer",
+                ) { value ->
+                    Text(
+                        value,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = scheme.onSurface,
+                        modifier = Modifier.widthIn(min = 42.dp),
+                    )
+                }
+                Spacer(Modifier.size(8.dp))
+                LiveVoiceWave(
+                    level = level,
+                    cancelled = cancelled,
+                    color = accent,
+                    modifier = Modifier.weight(1f).height(28.dp),
+                )
+                if (showButtons) {
+                    Spacer(Modifier.size(4.dp))
+                    IconButton(onClick = onCancel) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = tr("Отмена"),
+                            tint = scheme.error,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    FilledIconButton(
+                        onClick = onSend,
+                        modifier = Modifier.size(40.dp),
+                        shape = CircleShape,
+                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = tr("Отправить"), tint = scheme.onPrimary)
+                    }
                 }
             }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 26.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!showButtons && !cancelled) {
+                    Icon(
+                        Icons.Filled.KeyboardArrowUp,
+                        contentDescription = null,
+                        tint = accent.copy(alpha = 0.9f),
+                        modifier = Modifier
+                            .size(15.dp)
+                            .offset(y = (if (reduceMotion) 0f else bob).dp),
+                    )
+                    Spacer(Modifier.size(4.dp))
+                }
+                AnimatedContent(
+                    targetState = hint,
+                    transitionSpec = { fadeIn(tween(160)).togetherWith(fadeOut(tween(100))) },
+                    label = "voiceHint",
+                ) { text ->
+                    Text(
+                        text,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (cancelled) scheme.error else scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Живая волна записи: новые сэмплы въезжают справа, старые плавно уходят влево. */
+@Composable
+private fun LiveVoiceWave(
+    level: Float,
+    cancelled: Boolean,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val bars = remember { mutableStateListOf<Float>().apply { repeat(30) { add(0.08f) } } }
+    LaunchedEffect(level, cancelled) {
+        val next = if (cancelled) {
+            (bars.last() * 0.72f).coerceAtLeast(0.05f)
+        } else {
+            0.08f + level.coerceIn(0f, 1f) * 0.92f
+        }
+        bars.removeAt(0)
+        bars.add(next)
+    }
+    Canvas(modifier) {
+        val step = size.width / bars.size.coerceAtLeast(1)
+        val barWidth = (step * 0.55f).coerceAtLeast(1.2f)
+        bars.forEachIndexed { index, raw ->
+            val smooth = (bars.getOrNull(index - 1) ?: raw) * 0.2f +
+                raw * 0.6f +
+                (bars.getOrNull(index + 1) ?: raw) * 0.2f
+            val h = (size.height * smooth).coerceAtLeast(barWidth)
+            val alpha = 0.3f + 0.7f * ((index + 1f) / bars.size)
+            drawRoundRect(
+                color = color.copy(alpha = if (cancelled) alpha * 0.55f else alpha),
+                topLeft = androidx.compose.ui.geometry.Offset(index * step, (size.height - h) / 2f),
+                size = androidx.compose.ui.geometry.Size(barWidth, h),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f),
+            )
         }
     }
 }
@@ -3965,23 +4169,6 @@ private fun ReadOnlyBar() {
     }
 }
 
-@Composable
-private fun ErrorSnack(text: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    LaunchedEffect(text) {
-        kotlinx.coroutines.delay(3500)
-        onDismiss()
-    }
-    Surface(
-        modifier = modifier.padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.inverseSurface,
-        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-        shadowElevation = 6.dp,
-    ) {
-        Text(text, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
 // ───────────────────────── Helpers ─────────────────────────
 
 private fun sameDay(a: Int, b: Int): Boolean {
@@ -3992,6 +4179,63 @@ private fun sameDay(a: Int, b: Int): Boolean {
 
 private fun timeOf(date: Int, showSeconds: Boolean = false): String =
     SimpleDateFormat(if (showSeconds) "HH:mm:ss" else "HH:mm", Locale.getDefault()).format(Date(date * 1000L))
+
+/**
+ * Время и статус поверх медиа: фото, видео, GIF и стикеры больше не лежат на плашке,
+ * поэтому подпись «висит» на самом содержимом и остаётся читаемой на любом фоне.
+ */
+@Composable
+private fun MediaMetaBadge(
+    time: String,
+    mine: Boolean,
+    read: Boolean,
+    sending: Boolean,
+    failed: Boolean,
+    canRetry: Boolean,
+    error: String?,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = 0.42f))
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(time, style = MaterialTheme.typography.labelSmall, color = Color.White)
+        if (mine) {
+            Spacer(Modifier.size(4.dp))
+            when {
+                sending -> Icon(
+                    Icons.Filled.Schedule,
+                    contentDescription = tr("Отправляется"),
+                    tint = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier.size(12.dp),
+                )
+                failed -> Box(
+                    Modifier
+                        .size(20.dp)
+                        .then(if (canRetry) Modifier.clickable(onClick = onRetry) else Modifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.ErrorOutline,
+                        contentDescription = error ?: tr("Не отправлено. Нажмите, чтобы повторить"),
+                        tint = Color(0xFFFFB4AB),
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+                else -> Icon(
+                    if (read) Icons.Filled.DoneAll else Icons.Filled.Done,
+                    contentDescription = null,
+                    tint = if (read) Color(0xFF9BD1FF) else Color.White,
+                    modifier = Modifier.size(13.dp),
+                )
+            }
+        }
+    }
+}
 
 private fun dayLabel(date: Int): String {
     val now = Calendar.getInstance()

@@ -98,11 +98,12 @@ import app.yougram.feature.gift.ui.GiftDetailsFullDialog
 import app.yougram.feature.gift.ui.GiftMarketplaceSheet
 import app.yougram.feature.gift.ui.ProfileGiftGridCard
 import app.yougram.core.ui.component.LoadingIndicator
+import app.yougram.core.ui.format.formatStars
 import androidx.compose.material3.AlertDialog
 import app.yougram.core.ui.component.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
@@ -138,6 +139,10 @@ import app.yougram.core.ui.DeviceTier
 import app.yougram.core.ui.rememberDeviceTier
 import app.yougram.core.ui.component.CustomBannerImage
 import app.yougram.core.ui.component.FileAvatar
+import app.yougram.core.ui.component.InlineErrorCard
+import app.yougram.core.ui.component.ReportErrorEffect
+import app.yougram.core.ui.error.UiErrorReporter
+import app.yougram.core.ui.error.toUserError
 import app.yougram.core.ui.component.LocalOpenLink
 import app.yougram.core.ui.component.LocalOwnCustomBanner
 import app.yougram.core.ui.component.ProfileBanner
@@ -161,9 +166,7 @@ import app.yougram.feature.settings.component.SectionLabel
 import app.yougram.feature.settings.component.SettingGroup
 import app.yougram.feature.settings.component.SettingRow
 import java.text.DateFormat
-import java.text.NumberFormat
 import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -284,18 +287,19 @@ fun ProfileScreen(
     }
 
     LaunchedEffect(state.left) { if (state.left) onLeft() }
-    // Трек не должен играть после выхода из профиля.
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { app.yougram.feature.chat.ui.AudioPlayback.stop() } }
-    LaunchedEffect(state.error) {
-        state.error?.let {
-            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
-            viewModel.dismissError()
-        }
-    }
-
+    // Плеер общий для приложения: трек продолжает играть при выходе из профиля и смене экрана.
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val details = state.details
+    // Ошибку первичной загрузки показываем прямо на экране с кнопкой «Повторить»,
+    // ошибки действий — общим диалогом с подробностями.
+    if (details != null) {
+        ReportErrorEffect(
+            error = state.error,
+            onDismiss = viewModel::dismissError,
+            title = tr("Не удалось выполнить действие"),
+        )
+    }
     val listState = rememberLazyListState()
     // Вход секций проигрывается один раз; при возврате прокруткой элементы появляются сразу.
     val entered = remember { mutableStateOf(false) }
@@ -343,16 +347,12 @@ fun ProfileScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(
-                        state.error ?: tr("Не удалось загрузить профиль"),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
+                    InlineErrorCard(
+                        error = (state.error ?: tr("Не удалось загрузить профиль"))
+                            .toUserError(tr("Не удалось загрузить профиль")),
+                        onRetry = viewModel::reload,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onBack) { Text("Назад") }
-                        Button(onClick = viewModel::reload) { Text("Повторить") }
-                    }
+                    OutlinedButton(onClick = onBack) { Text(tr("Назад")) }
                 }
             }
         } else {
@@ -524,14 +524,24 @@ fun ProfileScreen(
                                             canRemoveFromProfile = details.isSelf && inProfile,
                                             onAdd = {
                                                 viewModel.addTrackToProfile(track) { ok, err ->
-                                                    val msg = if (ok) tr("Добавлено в музыку профиля") else (err ?: tr("Не удалось добавить трек"))
-                                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                    if (ok) {
+                                                        Toast.makeText(context, tr("Добавлено в музыку профиля"), Toast.LENGTH_SHORT).show()
+                                                    } else {
+                                                        UiErrorReporter.report(
+                                                            (err ?: tr("Не удалось добавить трек")).toUserError(tr("Не удалось добавить трек")),
+                                                        )
+                                                    }
                                                 }
                                             },
                                             onRemove = {
                                                 viewModel.removeTrackFromProfile(track.fileId) { ok, err ->
-                                                    val msg = if (ok) tr("Убрано из профиля") else (err ?: tr("Не удалось удалить трек"))
-                                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                    if (ok) {
+                                                        Toast.makeText(context, tr("Убрано из профиля"), Toast.LENGTH_SHORT).show()
+                                                    } else {
+                                                        UiErrorReporter.report(
+                                                            (err ?: tr("Не удалось удалить трек")).toUserError(tr("Не удалось удалить трек")),
+                                                        )
+                                                    }
                                                 }
                                             },
                                         )
@@ -683,7 +693,8 @@ fun ProfileScreen(
                         Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                         showImportMusic = false
                     } catch (e: Exception) {
-                        Toast.makeText(context, e.message ?: tr("Не удалось импортировать музыку"), Toast.LENGTH_LONG).show()
+                        // Диалог импорта остаётся открытым: пользователь видит причину и может повторить.
+                        UiErrorReporter.report(e, tr("Не удалось импортировать музыку"))
                     }
                 }
             },
@@ -1168,10 +1179,10 @@ private fun InfoGroup(
                     if (r.maximumLevelReached) {
                         append(tr(" · максимум"))
                     } else if (r.nextLevelRating > r.rating) {
-                        append(tr(" · до следующего {0}", formatCount(r.nextLevelRating - r.rating)))
+                        append(tr(" · до следующего {0}", formatStars(r.nextLevelRating - r.rating)))
                     }
                 }
-                add(InfoRowData(formatCount(r.rating), label, Icons.Filled.Star, null))
+                add(InfoRowData(formatStars(r.rating), label, Icons.Filled.Star, null))
             }
         }
         details.phone?.let { phone ->
@@ -1322,27 +1333,36 @@ private class CollectibleAsset(
     val copyValue: String,
 )
 
-/** Отдельная карточка коллекционных активов: градиентная иконка, NFT-бейдж и переход к сведениям. */
+/** Единая компактная карточка коллекционных активов: строки разделены тонкими линиями. */
 @Composable
 private fun CollectibleAssetsGroup(assets: List<CollectibleAsset>) {
     val context = LocalContext.current
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        assets.forEach { asset ->
-            Surface(
-                onClick = asset.onClick,
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            assets.forEachIndexed { index, asset ->
+                if (index > 0) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 62.dp, end = 14.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                    )
+                }
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = asset.onClick)
+                        .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val start = if (asset.isPhone) Color(0xFFFFCE54) else Color(0xFF9B8CFF)
                     val end = if (asset.isPhone) Color(0xFFFF9F1C) else Color(0xFF5B4BE0)
                     Box(
                         Modifier
-                            .size(42.dp)
+                            .size(38.dp)
                             .clip(CircleShape)
                             .background(Brush.linearGradient(listOf(start, end))),
                         contentAlignment = Alignment.Center,
@@ -1351,11 +1371,11 @@ private fun CollectibleAssetsGroup(assets: List<CollectibleAsset>) {
                             if (asset.isPhone) Icons.Filled.Phone else Icons.Filled.Diamond,
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(21.dp),
+                            modifier = Modifier.size(19.dp),
                         )
                     }
                     Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 asset.value,
@@ -1363,6 +1383,7 @@ private fun CollectibleAssetsGroup(assets: List<CollectibleAsset>) {
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
                             )
                             Spacer(Modifier.width(6.dp))
                             Surface(
@@ -1386,14 +1407,15 @@ private fun CollectibleAssetsGroup(assets: List<CollectibleAsset>) {
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    Spacer(Modifier.width(4.dp))
                     IconButton(
                         onClick = { copyText(context, asset.copyValue) },
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(36.dp),
                     ) {
                         Icon(
                             Icons.Filled.ContentCopy,
                             contentDescription = tr("Копировать"),
-                            modifier = Modifier.size(17.dp),
+                            modifier = Modifier.size(16.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -1401,7 +1423,7 @@ private fun CollectibleAssetsGroup(assets: List<CollectibleAsset>) {
                         Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
@@ -1741,6 +1763,7 @@ private fun ImportMusicDialog(
                     onValueChange = { link = it },
                     enabled = !busy,
                     singleLine = true,
+                    shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text("https://t.me/channel или @username") },
                 )
@@ -1776,10 +1799,6 @@ private fun ImportMusicDialog(
         },
     )
 }
-
-/** Число с разделителями разрядов: 12 345. */
-private fun formatCount(value: Long): String =
-    NumberFormat.getIntegerInstance(Locale.getDefault()).format(value)
 
 /** Горизонтальная карусель похожих каналов и групп; тап открывает чат. */
 @Composable

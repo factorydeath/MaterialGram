@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.yougram.core.ui.component.rememberFileBitmap
 import app.yougram.core.ui.component.rememberMiniThumb
+import app.yougram.core.ui.format.formatStars
 import app.yougram.core.util.ApkInstaller
 import app.yougram.core.util.SharedFiles
 import app.yougram.feature.chat.data.FileState
@@ -242,7 +243,7 @@ private fun LockedPaidMedia(
                     Icon(Icons.Filled.Star, contentDescription = null, tint = Color(0xFFFFC107), modifier = Modifier.size(if (tile) 13.dp else 16.dp))
                     Spacer(Modifier.width(3.dp))
                     Text(
-                        "${media.paidStars}",
+                        formatStars(media.paidStars),
                         color = Color.White,
                         style = if (tile) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge,
                     )
@@ -281,7 +282,7 @@ fun PaidMediaPurchaseDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Star, contentDescription = null, tint = Color(0xFFFFC107), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Стоимость: ${media.paidStars} ⭐", style = MaterialTheme.typography.titleMedium)
+                    Text("Стоимость: ${formatStars(media.paidStars)} ⭐", style = MaterialTheme.typography.titleMedium)
                 }
                 if (error != null) {
                     Spacer(Modifier.height(10.dp))
@@ -296,7 +297,7 @@ fun PaidMediaPurchaseDialog(
                 } else {
                     Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (media.paidStars > 0) "Купить за ${media.paidStars} ⭐" else "Купить")
+                    Text(if (media.paidStars > 0) "Купить за ${formatStars(media.paidStars)} ⭐" else "Купить")
                 }
             }
         },
@@ -377,6 +378,10 @@ private fun VisualMedia(media: MediaItem, viewModel: ChatViewModel, full: FileSt
     val blurred = full.path == null && !(autoLoad && previewBitmap != null)
     val lowTier = app.yougram.core.ui.rememberDeviceTier() == app.yougram.core.ui.DeviceTier.Low
     val blurMod = if (blurred && !lowTier) Modifier.blur(24.dp) else Modifier
+    // Отправка своего файла: сразу видно, сколько уже ушло, а не только «часики» у сообщения.
+    val uploading = full.uploading && (full.total <= 0 || full.uploaded < full.total)
+    // Автозагрузка с готовым превью: прогресс в углу, чтобы было понятно, что картинка ещё догружается.
+    val quietlyDownloading = !uploading && full.active && full.path == null && !blurred
 
     Box(
         (if (tile) Modifier.fillMaxSize() else Modifier.widthIn(min = 190.dp, max = 316.dp).fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(16.dp)))
@@ -399,7 +404,19 @@ private fun VisualMedia(media: MediaItem, viewModel: ChatViewModel, full: FileSt
         if (animPath != null) {
             LoopingVideo(animPath, Modifier.fillMaxSize())
         }
-        if (blurred) {
+        if (uploading) {
+            Box(
+                Modifier.size(56.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.52f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularWavyProgressIndicator(
+                    progress = { if (full.total > 0) (full.uploaded.toFloat() / full.total).coerceIn(0f, 1f) else 0f },
+                    modifier = Modifier.size(46.dp),
+                    color = Color.White,
+                )
+                Icon(Icons.Filled.Upload, null, tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+        } else if (blurred) {
             Box(
                 Modifier.size(48.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)),
                 contentAlignment = Alignment.Center,
@@ -420,6 +437,23 @@ private fun VisualMedia(media: MediaItem, viewModel: ChatViewModel, full: FileSt
                 } else {
                     Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(32.dp))
                 }
+            }
+        }
+        if (quietlyDownloading) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.4f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularWavyProgressIndicator(
+                    progress = { if (full.total > 0) (full.downloaded.toFloat() / full.total).coerceIn(0f, 1f) else 0f },
+                    modifier = Modifier.size(22.dp),
+                    color = Color.White,
+                )
             }
         }
     }

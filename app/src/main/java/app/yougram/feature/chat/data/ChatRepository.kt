@@ -10,6 +10,7 @@ import app.yougram.core.ui.component.LinkSpan
 import app.yougram.core.ui.component.StyleKind
 import app.yougram.core.ui.component.StyleSpan
 import app.yougram.core.ui.component.preloadBitmap
+import app.yougram.core.ui.format.formatStars
 import app.yougram.core.settings.SpyPrefs
 import app.yougram.core.telegram.TelegramClient
 import app.yougram.core.telegram.TelegramException
@@ -278,6 +279,9 @@ class ChatRepository(
     /** Локальные черновики композера: ключ — чат + тема/ветка + фильтр «Избранного». */
     private val drafts = DraftStore(context)
 
+    /** Уже скачанные файлы: путь известен сразу после перезапуска, без повторного запроса в TDLib. */
+    private val mediaPaths = MediaPathStore(context, telegram.accountDirName)
+
     /** Сообщения, которые пользователь удаляет сам: шпион не должен оставлять их как «удалённые». */
     private val selfDeleting = ConcurrentHashMap.newKeySet<Long>()
     private val senderCache = ConcurrentHashMap<Long, SenderInfo>()
@@ -309,6 +313,9 @@ class ChatRepository(
 
     private val _sendSucceeded = MutableSharedFlow<SendSucceededEvent>(extraBufferCapacity = 64)
     val sendSucceeded: SharedFlow<SendSucceededEvent> = _sendSucceeded.asSharedFlow()
+
+    private val _sendFailed = MutableSharedFlow<SendFailedEvent>(extraBufferCapacity = 64)
+    val sendFailed: SharedFlow<SendFailedEvent> = _sendFailed.asSharedFlow()
     private val _contentUpdates = MutableSharedFlow<ContentEvent>(extraBufferCapacity = 64)
     val contentUpdates: SharedFlow<ContentEvent> = _contentUpdates.asSharedFlow()
 
@@ -468,7 +475,11 @@ class ChatRepository(
 
     private fun fileFlow(fileId: Int): MutableStateFlow<FileState> {
         if (fileFlows.size > 8192) fileFlows.clear() // файлы, которых нет на экране, больше не нужны
-        return fileFlows.getOrPut(fileId) { MutableStateFlow(FileState()) }
+        return fileFlows.getOrPut(fileId) {
+            // Сразу отдаём сохранённый путь: гифки, стикеры и медиа не мигают кнопкой «скачать».
+            val cachedPath = mediaPaths.get(fileId)
+            MutableStateFlow(if (cachedPath != null) FileState(path = cachedPath) else FileState())
+        }
     }
 
     private inline fun <T> Flow<T>.collectSafe(tag: String, crossinline block: suspend (T) -> Unit) {
@@ -907,6 +918,11 @@ class ChatRepository(
             plugins?.emitMessageSent(PluginMessage.from(sent, update.message.content), update.oldMessageId)
             _sendSucceeded.tryEmit(
                 SendSucceededEvent(update.message.chatId, update.oldMessageId, sent),
+            )
+        }
+        client.messageSendFailedUpdates.collectSafe("messageSendFailed") { update ->
+            _sendFailed.tryEmit(
+                SendFailedEvent(update.message.chatId, update.oldMessageId, update.message.toItem()),
             )
         }
         client.pollUpdates.collectSafe("pollUpdates") { update ->
@@ -1482,6 +1498,7 @@ class ChatRepository(
         if (categories.isEmpty()) return 0L
         val before = (client.getStorageStatisticsFast() as? TdlResult.Success)?.result?.let { it.filesSize + it.databaseSize } ?: 0L
         if (everything) {
+            mediaPaths.clear()
             // Временные файлы самого приложения (черновики вложений, записи голосовых/кружков, скачанные обновления).
             // Состояние звонков (voip*) не трогаем.
             withContext(Dispatchers.IO) {
@@ -1561,8 +1578,10 @@ class ChatRepository(
     /** Запоминает состояние файла; не затирает уже известный путь устаревшими данными из старого сообщения. */
     private fun track(file: TdFile?) {
         if (file == null) return
+        val completedPath = if (file.local.isDownloadingCompleted) file.local.path.takeIf { it.isNotEmpty() } else null
+        if (completedPath != null) mediaPaths.put(file.id, completedPath)
         val new = FileState(
-            path = if (file.local.isDownloadingCompleted) file.local.path.takeIf { it.isNotEmpty() } else null,
+            path = completedPath,
             downloaded = file.local.downloadedSize,
             total = sizeOf(file),
             active = file.local.isDownloadingActive,
@@ -3987,7 +4006,7 @@ class ChatRepository(
         is MessageGift -> buildString {
             append("🎁 ")
             append(tr("Подарок"))
-            if (c.gift.starCount > 0) append(" · ⭐ ${c.gift.starCount}")
+            if (c.gift.starCount > 0) append(" · ⭐ ${formatStars(c.gift.starCount)}")
             if (c.uniqueGiftNumber > 0) append(" #${c.uniqueGiftNumber}")
             if (c.text.text.isNotBlank()) append("\n${c.text.text}")
         }
@@ -3998,7 +4017,7 @@ class ChatRepository(
         }
         is MessageRefundedUpgradedGift -> "↩️ ${tr("Возврат коллекционного подарка")}"
         is MessageUpgradedGiftPurchaseOffer -> "💎 ${tr("Предложение о покупке подарка")}"
-        is MessageGiftedStars -> "⭐ ${tr("Подарок: {0} звёзд", c.starCount)}"
+        is MessageGiftedStars -> "⭐ ${tr("Подарок: {0} звёзд", formatStars(c.starCount))}"
         is MessageGiftedPremium -> "✨ ${tr("Подарок: Telegram Premium ({0} мес.)", c.monthCount)}"
         is MessageLocation, is MessageVenue -> ""
         else -> typeLabel(c)
@@ -4059,7 +4078,7 @@ class ChatRepository(
     }
 
     private fun summaryOf(body: String, media: MediaItem?): String = when {
-        media != null && media.locked && body.isEmpty() -> tr("⭐ {0} · Платное медиа", media.paidStars)
+        media != null && media.locked && body.isEmpty() -> tr("⭐ {0} · Платное медиа", formatStars(media.paidStars))
         media == null || body.isNotEmpty() -> body
         media.kind == MediaKind.DOCUMENT -> media.name.ifEmpty { media.kind.label }
         media.kind == MediaKind.AUDIO -> listOf(media.artist, media.name).filter { it.isNotBlank() }.joinToString(" — ").ifEmpty { media.kind.label }
@@ -4089,7 +4108,7 @@ class ChatRepository(
         MessageItem(
             id = id,
             chatId = chatId,
-            text = if (paidMessageStarCount > 0) tr("⭐ {0} · Платное сообщение", paidMessageStarCount) else typeLabel(content),
+            text = if (paidMessageStarCount > 0) tr("⭐ {0} · Платное сообщение", formatStars(paidMessageStarCount)) else typeLabel(content),
             isOutgoing = isOutgoing,
             date = date,
             paidMessageStars = paidMessageStarCount,
@@ -4170,6 +4189,8 @@ class ChatRepository(
             styles = stylesOf(c),
             // TDLib даёт ожидающим сообщениям id=0; sendingId — единственный способ их различать.
             stableKey = (sendingState as? MessageSendingStatePending)?.sendingId?.toLong() ?: 0L,
+            sending = sendingState is MessageSendingStatePending,
+            failed = sendingState is MessageSendingStateFailed,
             canRetry = (sendingState as? MessageSendingStateFailed)?.canRetry == true,
             sendError = (sendingState as? MessageSendingStateFailed)?.error?.message,
         )

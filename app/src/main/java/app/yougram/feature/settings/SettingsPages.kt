@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Extension
 import app.yougram.core.ui.component.Button
+import app.yougram.core.ui.component.ReportErrorEffect
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import app.yougram.core.i18n.Text
+import app.yougram.core.i18n.tr
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -86,12 +88,11 @@ fun SettingsPageContent(
             details.dismissNotice()
         }
     }
-    LaunchedEffect(state.error) {
-        state.error?.let {
-            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
-            details.dismissError()
-        }
-    }
+    ReportErrorEffect(
+        error = state.error,
+        onDismiss = details::dismissError,
+        title = tr("Не удалось выполнить действие"),
+    )
 
     when (page) {
         SettingsPage.Home -> SettingsHomeScreen(

@@ -419,7 +419,11 @@ data class MessageItem(
     val styles: List<StyleSpan> = emptyList(),
     /** Неизменный ключ элемента списка при замене временного id отправки на серверный id. */
     val stableKey: Long = 0L,
-    /** Отправка не удалась, но TDLib разрешает повторить её через resendMessages. */
+    /** Сообщение ещё в очереди отправки (TDLib: sendingStatePending). */
+    val sending: Boolean = false,
+    /** Отправка не удалась (TDLib: sendingStateFailed). */
+    val failed: Boolean = false,
+    /** TDLib разрешает повторить неудачную отправку через resendMessages. */
     val canRetry: Boolean = false,
     /** Причина неудачной отправки; null — сообщение отправлено или ещё отправляется. */
     val sendError: String? = null,
@@ -646,6 +650,9 @@ data class DeleteEvent(val chatId: Long, val keptIds: Set<Long>, val removedIds:
 /** Содержимое сообщения изменилось; [oldText] не null, если прежний текст добавлен в историю правок. */
 /** Отправка завершена: временный id сообщения заменён настоящим. */
 data class SendSucceededEvent(val chatId: Long, val oldMessageId: Long, val message: MessageItem)
+
+/** Отправка не удалась: заменяем временное сообщение версией с причиной и кнопкой повтора. */
+data class SendFailedEvent(val chatId: Long, val oldMessageId: Long, val message: MessageItem)
 
 /** Сообщение закреплено или откреплено в чате. */
 data class PinEvent(val chatId: Long, val messageId: Long, val isPinned: Boolean)

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
@@ -276,6 +277,7 @@ fun EditChatDialog(
                                 onValueChange = { if (it.length <= 128) title = it },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
                                 label = { Text(if (self) "Имя и фамилия" else if (channel) "Название канала" else "Название группы") },
                                 colors = editFieldColors(),
                             )
@@ -287,6 +289,7 @@ fun EditChatDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 minLines = 2,
                                 maxLines = 5,
+                                shape = RoundedCornerShape(16.dp),
                                 label = { Text(if (self) "О себе" else "Описание") },
                                 supportingText = { Text("${description.length}/$descriptionLimit") },
                                 colors = editFieldColors(),
@@ -333,6 +336,7 @@ fun EditChatDialog(
                                         },
                                         modifier = Modifier.fillMaxWidth(),
                                         singleLine = true,
+                                        shape = RoundedCornerShape(16.dp),
                                         prefix = { Text("t.me/") },
                                         label = { Text("Адрес") },
                                         isError = bad,

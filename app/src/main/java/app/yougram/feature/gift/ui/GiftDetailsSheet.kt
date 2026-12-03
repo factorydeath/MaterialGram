@@ -51,7 +51,9 @@ import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
+import app.yougram.core.ui.component.ExpressiveCheckbox
+import app.yougram.core.ui.format.formatStars
+import app.yougram.core.ui.format.formatThousands
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -213,7 +215,7 @@ internal fun GiftDetailsContent(
     val onSale = up?.let { it.resaleStars != null || it.resaleTonCents != null } == true
     val priceLabel = when {
         up == null -> ""
-        up.resaleStars != null && !up.toncoinOnly -> "⭐ ${up.resaleStars}"
+        up.resaleStars != null && !up.toncoinOnly -> "⭐ ${formatStars(up.resaleStars)}"
         up.resaleTonCents != null -> formatTon(up.resaleTonCents)
         else -> ""
     }
@@ -299,7 +301,7 @@ internal fun GiftDetailsContent(
                             GiftLoadingBox(Modifier.height(84.dp))
                         }
                         val info = valueInfo
-                        if (valueLoaded && info != null && (info.minimumPrice > 0L || info.averageSalePrice > 0L || info.telegramListedCount + info.fragmentListedCount > 0)) {
+                        if (valueLoaded && info != null && (info.value > 0L || info.minimumPrice > 0L || info.averageSalePrice > 0L || info.telegramListedCount + info.fragmentListedCount > 0)) {
                             MarketValueSection(info)
                         }
                     }
@@ -322,14 +324,8 @@ internal fun GiftDetailsContent(
                             add(tr("Модель") to "${up.model.name} (${up.model.rarityLabel})")
                             add(tr("Узор") to "${up.symbol.name} (${up.symbol.rarityLabel})")
                             add(tr("Фон") to "${up.backdrop.name} (${up.backdrop.rarityLabel})")
-                            up.resaleStars?.let { add(tr("Цена на маркете") to "⭐ $it") }
+                            up.resaleStars?.let { add(tr("Цена на маркете") to "⭐ ${formatStars(it)}") }
                             up.resaleTonCents?.let { add(tr("Цена (TON)") to formatTon(it)) }
-                            valueInfo?.let { v ->
-                                if (v.minimumPrice > 0L) add(tr("Мин. цена маркета") to "⭐ ${v.minimumPrice}")
-                                if (v.averageSalePrice > 0L) add(tr("Средняя продажа") to "⭐ ${v.averageSalePrice}")
-                                val listed = v.telegramListedCount + v.fragmentListedCount
-                                if (listed > 0) add(tr("На продаже") to "$listed шт.")
-                            }
                             up.giftAddress?.let { add(tr("TON-адрес") to "${it.take(8)}…${it.takeLast(6)}") }
                             if (up.originalDate > 0) add(tr("Создан") to fmt.format(Date(up.originalDate * 1000L)))
                         },
@@ -340,8 +336,8 @@ internal fun GiftDetailsContent(
                     AttributeTable(
                         rows = buildList {
                             sender?.let { add(tr("Отправитель") to it) }
-                            if (profileGift.starCount > 0L) add(tr("Стоимость") to "⭐ ${profileGift.starCount}")
-                            if (profileGift.sellStarCount > 0L) add(tr("Обмен на звёзды") to "⭐ ${profileGift.sellStarCount}")
+                            if (profileGift.starCount > 0L) add(tr("Стоимость") to "⭐ ${formatStars(profileGift.starCount)}")
+                            if (profileGift.sellStarCount > 0L) add(tr("Обмен на звёзды") to "⭐ ${formatStars(profileGift.sellStarCount)}")
                             if (profileGift.date > 0) add(tr("Дата") to fmt.format(Date(profileGift.date * 1000L)))
                         },
                     )
@@ -428,7 +424,7 @@ internal fun GiftDetailsContent(
                                         Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp))
                                         Spacer(Modifier.width(4.dp))
                                         Text(
-                                            if (profileGift.upgradeStarCount > 0L) tr("Улучшить до NFT · ⭐ {0}", profileGift.upgradeStarCount)
+                                            if (profileGift.upgradeStarCount > 0L) tr("Улучшить до NFT · ⭐ {0}", formatStars(profileGift.upgradeStarCount))
                                             else tr("Улучшить до NFT"),
                                         )
                                     }
@@ -436,7 +432,7 @@ internal fun GiftDetailsContent(
                                 if (profileGift.sellStarCount > 0L) {
                                     OutlinedButton(
                                         onClick = {
-                                            runAction(tr("Подарок обменян на ⭐ {0}", profileGift.sellStarCount), closeAfter = true) {
+                                            runAction(tr("Подарок обменян на ⭐ {0}", formatStars(profileGift.sellStarCount)), closeAfter = true) {
                                                 giftRepository.sellGift(profileGift.receivedGiftId)
                                             }
                                         },
@@ -444,7 +440,7 @@ internal fun GiftDetailsContent(
                                     ) {
                                         Icon(Icons.Filled.Star, null, Modifier.size(18.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text(tr("Обменять · ⭐ {0}", profileGift.sellStarCount))
+                                        Text(tr("Обменять · ⭐ {0}", formatStars(profileGift.sellStarCount)))
                                     }
                                 }
                             }
@@ -493,6 +489,7 @@ internal fun GiftDetailsContent(
 
         if (up != null && onSale && !canManage) {
             Surface(
+                shape = RoundedCornerShape(20.dp),
                 color = scheme.surfaceContainer,
                 tonalElevation = 3.dp,
                 shadowElevation = 8.dp,
@@ -534,7 +531,7 @@ internal fun GiftDetailsContent(
                         if (profileGift.upgradeStarCount > 0L) {
                             tr(
                                 "Улучшение превратит подарок в уникальный коллекционный NFT с моделью, узором и фоном. Стоимость: ⭐ {0}.",
-                                profileGift.upgradeStarCount,
+                                formatStars(profileGift.upgradeStarCount),
                             )
                         } else {
                             tr("Подарок будет преобразован в уникальный коллекционный NFT со случайной моделью, узором и фоном.")
@@ -544,7 +541,7 @@ internal fun GiftDetailsContent(
                         Modifier.fillMaxWidth().clickable { keepOriginalOnUpgrade = !keepOriginalOnUpgrade },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(checked = keepOriginalOnUpgrade, onCheckedChange = { keepOriginalOnUpgrade = it })
+                        ExpressiveCheckbox(checked = keepOriginalOnUpgrade, onCheckedChange = { keepOriginalOnUpgrade = it })
                         Text(tr("Сохранить подпись и автора"), style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -577,6 +574,7 @@ internal fun GiftDetailsContent(
                         onValueChange = { starsText = it.filter(Char::isDigit) },
                         label = { Text(tr("Цена в ⭐")) },
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -588,7 +586,7 @@ internal fun GiftDetailsContent(
                     enabled = price > 0L,
                     onClick = {
                         showSellResaleDialog = false
-                        runAction(tr("Выставлено на маркет за ⭐ {0}", price)) {
+                        runAction(tr("Выставлено на маркет за ⭐ {0}", formatStars(price))) {
                             giftRepository.setResalePrice(profileGift.receivedGiftId, price)
                         }
                     },
@@ -602,7 +600,7 @@ internal fun GiftDetailsContent(
         RecipientPickerDialog(
             title = tr("Кому передать NFT"),
             subtitle = if (profileGift.transferStarCount > 0L) {
-                tr("Комиссия передачи: ⭐ {0}", profileGift.transferStarCount)
+                tr("Комиссия передачи: ⭐ {0}", formatStars(profileGift.transferStarCount))
             } else {
                 tr("Выберите получателя или канал")
             },
@@ -794,7 +792,7 @@ private fun GiftHero(
                     }
                 }
             } else if (profileGift != null && profileGift.starCount > 0L) {
-                HeroChip(icon = Icons.Filled.Star, text = profileGift.starCount.toString())
+                HeroChip(icon = Icons.Filled.Star, text = formatStars(profileGift.starCount))
             }
         }
     }
@@ -843,6 +841,19 @@ private fun HeroChip(
 @Composable
 private fun MarketValueSection(info: UpgradedGiftValueUi) {
     val listed = info.telegramListedCount + info.fragmentListedCount
+    val tiles = buildList {
+        if (info.value > 0L) {
+            val label = if (info.isValueAverage) tr("Средняя оценка") else tr("Оценка")
+            add(label to formatMarketPrice(info.currency, info.value))
+        }
+        if (info.minimumPrice > 0L) {
+            add(tr("Минимум") to formatMarketPrice(info.currency, info.minimumPrice))
+        }
+        if (info.averageSalePrice > 0L) {
+            add(tr("Средняя за месяц") to formatMarketPrice(info.currency, info.averageSalePrice))
+        }
+        add(tr("В продаже") to if (listed > 0) formatThousands(listed.toLong()) else "—")
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             tr("Оценка на маркете"),
@@ -850,17 +861,18 @@ private fun MarketValueSection(info: UpgradedGiftValueUi) {
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary,
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MarketStatTile(tr("Минимум"), if (info.minimumPrice > 0L) "⭐ ${info.minimumPrice}" else "—", Modifier.weight(1f))
-            MarketStatTile(tr("Средняя"), if (info.averageSalePrice > 0L) "⭐ ${info.averageSalePrice}" else "—", Modifier.weight(1f))
-            MarketStatTile(tr("В продаже"), if (listed > 0) "$listed" else "—", Modifier.weight(1f))
+        tiles.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (label, value) ->
+                    MarketStatTile(label, value, Modifier.weight(1f))
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
         if (info.lastSalePrice > 0L) {
             Text(
-                tr(
-                    "Последняя продажа: ⭐ {0}",
-                    info.lastSalePrice,
-                ) + if (info.lastSaleDate > 0) " · " + DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(info.lastSaleDate * 1000L)) else "",
+                tr("Последняя продажа: {0}", formatMarketPrice(info.currency, info.lastSalePrice)) +
+                    if (info.lastSaleDate > 0) " · " + DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(info.lastSaleDate * 1000L)) else "",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -886,13 +898,15 @@ private fun MarketStatTile(label: String, value: String, modifier: Modifier = Mo
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
             )
             Text(
                 label,
                 style = MaterialTheme.typography.labelSmall,
-                fontSize = 9.sp,
+                fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
+                textAlign = TextAlign.Center,
             )
         }
     }

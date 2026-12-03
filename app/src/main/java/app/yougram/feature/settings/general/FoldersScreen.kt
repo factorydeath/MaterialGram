@@ -16,7 +16,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.AlertDialog
 import app.yougram.core.ui.component.Button
-import androidx.compose.material3.Checkbox
+import app.yougram.core.ui.component.ExpressiveCheckbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -126,7 +126,7 @@ private fun FolderCheckRow(label: String, checked: Boolean, onChange: (Boolean) 
         Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = checked, onCheckedChange = onChange)
+        ExpressiveCheckbox(checked = checked, onCheckedChange = onChange)
         Spacer(Modifier.padding(horizontal = 2.dp))
         Text(label, style = MaterialTheme.typography.bodyMedium)
     }

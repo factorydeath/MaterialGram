@@ -10,11 +10,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
+import app.yougram.core.ui.component.ExpressiveCheckbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import app.yougram.core.ui.component.TextButton
-import androidx.compose.material3.TriStateCheckbox
+import app.yougram.core.ui.component.ExpressiveTriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,7 +64,7 @@ internal fun ClearCacheDialog(
                 OptionRow(
                     label = "Выбрать все",
                     value = null,
-                    checkbox = { TriStateCheckbox(state = allState, onClick = null) },
+                    checkbox = { ExpressiveTriStateCheckbox(state = allState, onClick = null) },
                     modifier = Modifier.toggleable(
                         value = all,
                         role = Role.Checkbox,
@@ -78,7 +78,7 @@ internal fun ClearCacheDialog(
                     OptionRow(
                         label = c.title,
                         value = sizes?.get(c)?.let(formatSize) ?: if (sizes == null) "…" else "—",
-                        checkbox = { Checkbox(checked = checked, onCheckedChange = null) },
+                        checkbox = { ExpressiveCheckbox(checked = checked, onCheckedChange = null) },
                         modifier = Modifier.toggleable(
                             value = checked,
                             role = Role.Checkbox,

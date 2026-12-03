@@ -64,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Surface
 import app.yougram.core.ui.component.LoadingIndicator
+import app.yougram.core.ui.format.formatStars
 import app.yougram.feature.gift.data.GiftRepository
 import app.yougram.feature.gift.data.StarTransactionUi
 import app.yougram.feature.gift.ui.GiftMarketplaceSheet
@@ -165,7 +166,7 @@ private fun StarBalanceCard(balance: Long?, loading: Boolean) {
                 Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(26.dp), tint = ink)
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    balance?.toString() ?: "—",
+                    balance?.let { formatStars(it) } ?: "—",
                     style = MaterialTheme.typography.displaySmall,
                     fontWeight = FontWeight.Bold,
                     color = ink,
@@ -227,7 +228,7 @@ private fun StarTransactionRow(tx: StarTransactionUi, fmt: DateFormat) {
             Spacer(Modifier.width(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    (if (incoming) "+" else "") + tx.stars,
+                    (if (incoming) "+" else "") + formatStars(tx.stars),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = accent,
@@ -435,6 +436,7 @@ fun GiftSheet(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             placeholder = { Text("Поиск людей для отправки подарка…") },
             singleLine = true,
+            shape = RoundedCornerShape(18.dp),
         )
         LazyColumn(Modifier.heightIn(max = 480.dp)) {
             val profile = me

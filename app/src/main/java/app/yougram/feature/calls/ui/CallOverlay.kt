@@ -20,6 +20,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -30,6 +31,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -89,8 +91,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -105,6 +111,7 @@ import app.yougram.core.ui.component.FileAvatar
 import app.yougram.core.ui.glass.BackdropState
 import app.yougram.core.ui.glass.LocalGlass
 import app.yougram.core.ui.glass.glass
+import app.yougram.core.ui.rememberReduceMotion
 import app.yougram.feature.calls.data.ActiveCall
 import app.yougram.feature.calls.data.AudioRoute
 import app.yougram.feature.calls.data.CallManager
@@ -190,8 +197,10 @@ fun CallOverlay(manager: CallManager, chats: ChatRepository, backdrop: BackdropS
     MaterialExpressiveTheme(motionScheme = MotionScheme.expressive()) {
         AnimatedVisibility(
             visible = call != null,
-            enter = fadeIn(tween(260)) + slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it / 10 },
-            exit = fadeOut(tween(200)) + slideOutVertically(tween(220)) { it / 10 },
+            enter = fadeIn(tween(260)) +
+                slideInVertically(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) { it / 8 } +
+                scaleIn(initialScale = 0.95f, animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)),
+            exit = fadeOut(tween(200)) + slideOutVertically(tween(220)) { it / 10 } + scaleOut(tween(220), targetScale = 0.97f),
         ) {
             val c = lastCall ?: return@AnimatedVisibility
             if (minimized) {
@@ -372,6 +381,7 @@ private fun CallContent(
         c.phase == CallPhase.RINGING && !c.isOutgoing -> if (c.isVideo) "Входящий видеозвонок" else "Входящий звонок"
         else -> c.message ?: ""
     }
+    val incoming = !c.isOutgoing && c.phase == CallPhase.RINGING
     // Ключ смены текста: таймер не перерисовывается каждую секунду, анимируется только смена этапа.
     val statusKey = if (c.phase == CallPhase.ACTIVE) "timer" else status
 
@@ -381,6 +391,17 @@ private fun CallContent(
             .glass(backdrop, glass, RectangleShape, scheme.surfaceContainerLowest)
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
     ) {
+        // Входящий звонок получает живой градиентный фон: он появляется только на время звонка
+        // и не тратит ресурсы, когда звонок уже принят.
+        if (incoming) {
+            IncomingCallAura(
+                primary = scheme.primary,
+                tertiary = scheme.tertiary,
+                base = scheme.surfaceContainerLowest,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
         // 1. Удалённый видеопоток. Флаг «собеседник шлёт видео» приходит раньше кадров (а иногда кадры не
         // приходят вовсе), поэтому аватар прячем только после первого реально отрисованного кадра.
         val wantRemote = c.phase == CallPhase.ACTIVE && remoteVideo
@@ -424,7 +445,7 @@ private fun CallContent(
                     Modifier.padding(top = 56.dp, start = 24.dp, end = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    CallAvatar(c, chats)
+                    CallAvatar(c, chats, ringing = incoming)
                     Spacer(Modifier.height(16.dp))
                     Text(
                         c.title.ifEmpty { "Звонок" },
@@ -525,7 +546,6 @@ private fun CallContent(
             }
 
             // 4. Кнопки (M3 Expressive): входящий — связанная группа сегментов, активный — панель переключателей и широкая «Завершить».
-            val incoming = !c.isOutgoing && c.phase == CallPhase.RINGING
             val green = Color(0xFF2EB85C)
             Column(
                 Modifier
@@ -538,8 +558,10 @@ private fun CallContent(
                 AnimatedContent(
                     targetState = incoming,
                     transitionSpec = {
-                        (fadeIn(tween(220)) + slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it / 4 })
-                            .togetherWith(fadeOut(tween(150)))
+                        (fadeIn(tween(220)) +
+                            slideInVertically(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)) { it / 4 } +
+                            scaleIn(initialScale = 0.92f, animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)))
+                            .togetherWith(fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.96f))
                     },
                     label = "callControls",
                 ) { isIncoming ->
@@ -642,23 +664,120 @@ private fun CallContent(
     }
 }
 
-/** Аватар в форме Cookie на «солнечном» фоне M3 Expressive; ничего не пульсирует и не крутится. */
+/** Живой фон входящего звонка: два мягких цветовых пятна и градиент, без размытия и лишних слоёв. */
 @Composable
-private fun CallAvatar(c: ActiveCall, chats: ChatRepository) {
+private fun IncomingCallAura(
+    primary: Color,
+    tertiary: Color,
+    base: Color,
+    modifier: Modifier = Modifier,
+) {
+    val reduceMotion = rememberReduceMotion()
+    val transition = rememberInfiniteTransition(label = "incomingAura")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
+        label = "incomingAuraPhase",
+    )
+    val p = if (reduceMotion) 0.34f else phase
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        drawRect(
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    primary.copy(alpha = 0.22f),
+                    base,
+                    tertiary.copy(alpha = 0.18f),
+                ),
+                start = Offset(w * (0.10f + 0.65f * p), 0f),
+                end = Offset(w * (0.90f - 0.65f * p), h),
+            ),
+        )
+        val firstCenter = Offset(w * (0.24f + 0.16f * p), h * 0.20f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(primary.copy(alpha = 0.30f), Color.Transparent),
+                center = firstCenter,
+                radius = w * 0.62f,
+            ),
+            radius = w * 0.62f,
+            center = firstCenter,
+        )
+        val secondCenter = Offset(w * (0.80f - 0.14f * p), h * 0.56f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(tertiary.copy(alpha = 0.26f), Color.Transparent),
+                center = secondCenter,
+                radius = w * 0.55f,
+            ),
+            radius = w * 0.55f,
+            center = secondCenter,
+        )
+    }
+}
+
+/** Аватар в форме Cookie на «солнечном» фоне M3 Expressive. Во время входящего — дышит и пускает кольца. */
+@Composable
+private fun CallAvatar(c: ActiveCall, chats: ChatRepository, ringing: Boolean) {
     val scheme = MaterialTheme.colorScheme
+    val reduceMotion = rememberReduceMotion()
+    val transition = rememberInfiniteTransition(label = "callAvatarPulse")
+    val firstRing by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2000, easing = LinearEasing), RepeatMode.Restart),
+        label = "callRing1",
+    )
+    val secondRing by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2000, delayMillis = 1000, easing = LinearEasing), RepeatMode.Restart),
+        label = "callRing2",
+    )
+    val breathe by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.035f,
+        animationSpec = infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "callBreathe",
+    )
     Box(Modifier.size(232.dp), contentAlignment = Alignment.Center) {
+        if (ringing) {
+            Canvas(Modifier.size(300.dp)) {
+                val baseRadius = 116.dp.toPx()
+                val extra = if (reduceMotion) 0f else 34.dp.toPx()
+                val alpha = if (reduceMotion) 0.18f else null
+                listOf(firstRing, secondRing).forEach { p ->
+                    drawCircle(
+                        color = scheme.primary.copy(alpha = alpha ?: ((1f - p) * 0.32f)),
+                        radius = baseRadius + 5.dp.toPx() + p * extra,
+                        style = Stroke(2.dp.toPx()),
+                    )
+                }
+            }
+        }
         Box(
-            Modifier
-                .size(232.dp)
-                .clip(MaterialShapes.Sunny.toShape())
-                .background(scheme.secondaryContainer),
-        )
-        FileAvatar(
-            title = c.title,
-            fileId = c.avatarFileId,
-            fileState = { id -> chats.fileState(id) },
-            size = 168.dp,
-            shape = MaterialShapes.Cookie9Sided.toShape(),
-        )
+            Modifier.graphicsLayer {
+                val s = if (ringing && !reduceMotion) breathe else 1f
+                scaleX = s
+                scaleY = s
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier
+                    .size(232.dp)
+                    .clip(MaterialShapes.Sunny.toShape())
+                    .background(scheme.secondaryContainer),
+            )
+            FileAvatar(
+                title = c.title,
+                fileId = c.avatarFileId,
+                fileState = { id -> chats.fileState(id) },
+                size = 168.dp,
+                shape = MaterialShapes.Cookie9Sided.toShape(),
+            )
+        }
     }
 }

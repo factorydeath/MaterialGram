@@ -25,10 +25,9 @@ import androidx.compose.material3.OutlinedTextField
 import app.yougram.core.ui.component.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
-import android.widget.Toast
 import app.yougram.core.i18n.tr
 import app.yougram.core.ui.component.LoadingIndicator
+import app.yougram.core.ui.component.ReportErrorEffect
 import androidx.compose.material3.MaterialTheme
 import java.util.Locale
 import androidx.compose.material3.Surface
@@ -75,15 +74,15 @@ fun ContactsScreen(
     }
     val motion = MaterialTheme.motionScheme
     val lowTier = rememberDeviceTier() == DeviceTier.Low
-    val context = LocalContext.current
     var addOpen by remember { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(state.error) {
-        state.error?.let {
-            if (state.contacts.isNotEmpty()) {
-                Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
-                viewModel.clearError()
-            }
-        }
+    // Если список уже загружен, ошибка действия показывается диалогом с подробностями.
+    // Пустой экран оставляет объяснение и повтор прямо в списке.
+    if (state.contacts.isNotEmpty()) {
+        ReportErrorEffect(
+            error = state.error,
+            onDismiss = viewModel::clearError,
+            title = tr("Не удалось выполнить действие"),
+        )
     }
     Box(Modifier.fillMaxSize()) {
         when {
