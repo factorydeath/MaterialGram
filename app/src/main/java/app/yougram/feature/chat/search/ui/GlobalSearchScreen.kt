@@ -106,6 +106,7 @@ fun GlobalSearchScreen(
             itemsIndexed(
                 state.messages,
                 key = { _, hit -> "m-${hit.chatId}-${hit.messageId}" },
+                contentType = { _, _ -> "message-hit" },
             ) { index, hit ->
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -135,7 +136,7 @@ private fun LazyListScope.chatSection(
 ) {
     if (hits.isEmpty()) return
     item(key = "$key-title") { SectionTitle(title) }
-    itemsIndexed(hits, key = { _, hit -> "$key-${hit.chatId}" }) { index, hit ->
+    itemsIndexed(hits, key = { _, hit -> "$key-${hit.chatId}" }, contentType = { _, _ -> "chat-hit" }) { index, hit ->
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = segmentShape(index, hits.size),

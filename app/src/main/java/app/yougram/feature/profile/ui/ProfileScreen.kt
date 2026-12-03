@@ -10,7 +10,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.text.format.Formatter
 import android.widget.Toast
@@ -50,6 +49,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -81,6 +82,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Schedule
@@ -89,15 +91,15 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.Videocam
+import app.yougram.core.ui.formatAnonymousPhone
 import app.yougram.feature.gift.data.CollectibleDetails
-import app.yougram.feature.gift.data.ProfileGiftUi
 import app.yougram.feature.gift.ui.CollectibleInfoDialog
 import app.yougram.feature.gift.ui.GiftDetailsFullDialog
 import app.yougram.feature.gift.ui.GiftMarketplaceSheet
 import app.yougram.feature.gift.ui.ProfileGiftGridCard
 import app.yougram.core.ui.component.LoadingIndicator
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import app.yougram.core.ui.component.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
@@ -105,7 +107,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import app.yougram.core.ui.component.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import app.yougram.core.i18n.Text
@@ -121,12 +123,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -141,6 +142,7 @@ import app.yougram.core.ui.component.LocalOpenLink
 import app.yougram.core.ui.component.LocalOwnCustomBanner
 import app.yougram.core.ui.component.ProfileBanner
 import app.yougram.core.ui.component.rememberFileBitmap
+import app.yougram.core.ui.component.rememberMiniThumb
 import app.yougram.core.ui.glass.SystemBarsGlass
 import app.yougram.feature.badge.ui.LocalYougramBanners
 import app.yougram.feature.badge.ui.YougramBadge
@@ -224,7 +226,7 @@ fun ProfileScreen(
     var showGiftMarket by remember { mutableStateOf(false) }
     var showEmojiStatus by remember { mutableStateOf(false) }
     var showAutoDelete by remember { mutableStateOf(false) }
-    var selectedGift by remember { mutableStateOf<ProfileGiftUi?>(null) }
+    var selectedGiftId by remember { mutableStateOf<String?>(null) }
     var collectibleDetails by remember { mutableStateOf<CollectibleDetails?>(null) }
     var collectibleLoading by remember { mutableStateOf(false) }
     var collectibleError by remember { mutableStateOf<String?>(null) }
@@ -572,24 +574,32 @@ fun ProfileScreen(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         FilterChip(
+                                            modifier = Modifier.heightIn(min = 40.dp),
                                             selected = state.selectedGiftCollectionId == 0,
                                             onClick = { viewModel.selectGiftCollection(0) },
-                                            label = { Text("Все") },
+                                            label = {
+                                                Text(
+                                                    if (state.gifts.isNotEmpty()) tr("Все ({0})", state.gifts.size) else tr("Все"),
+                                                )
+                                            },
                                         )
                                         state.giftCollections.forEach { col ->
                                             FilterChip(
+                                                modifier = Modifier.heightIn(min = 40.dp),
                                                 selected = state.selectedGiftCollectionId == col.id,
                                                 onClick = { viewModel.selectGiftCollection(col.id) },
                                                 label = { Text("${col.name} (${col.giftCount})") },
                                             )
                                         }
                                         FilterChip(
+                                            modifier = Modifier.heightIn(min = 40.dp),
                                             selected = state.sortGiftsByPrice,
                                             onClick = { viewModel.toggleGiftSortByPrice() },
                                             label = { Text("Сначала дорогие") },
                                         )
                                         if (nftCount > 0) {
                                             FilterChip(
+                                                modifier = Modifier.heightIn(min = 40.dp),
                                                 selected = state.onlyNftGifts,
                                                 onClick = { viewModel.toggleOnlyNftGifts() },
                                                 label = { Text("Только NFT ($nftCount)") },
@@ -616,7 +626,7 @@ fun ProfileScreen(
                                 }
                             } else {
                                 val giftRows = shownGifts.chunked(3)
-                                items(giftRows.size, key = { "gr$it" }) { rowIdx ->
+                                items(giftRows.size, key = { "gr$it" }, contentType = { "gift-row" }) { rowIdx ->
                                     val row = giftRows[rowIdx]
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         row.forEach { gift ->
@@ -625,7 +635,7 @@ fun ProfileScreen(
                                                 fileState = viewModel::fileState,
                                                 download = viewModel::download,
                                                 modifier = Modifier.weight(1f),
-                                                onClick = { selectedGift = gift },
+                                                onClick = { selectedGiftId = gift.receivedGiftId },
                                             )
                                         }
                                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -682,12 +692,13 @@ fun ProfileScreen(
     }
 
     if (showSendGift) {
-        SendGiftDialog(
+        app.yougram.feature.gift.ui.SendGiftSheet(
             recipientTitle = state.details?.title.orEmpty(),
             catalog = state.availableGifts,
             loading = state.catalogLoading,
             sending = state.sendingGift,
-            viewModel = viewModel,
+            chatRepository = viewModel.chatRepository,
+            onRetry = { viewModel.loadAvailableGifts() },
             onSend = { gift, note, hideName, payUpgrade ->
                 scope.launch {
                     try {
@@ -703,6 +714,7 @@ fun ProfileScreen(
         )
     }
 
+    val selectedGift = state.gifts.firstOrNull { it.receivedGiftId == selectedGiftId }
     selectedGift?.let { gift ->
         val pinnedIds = remember(state.gifts) { state.gifts.filter { it.isPinned }.map { it.receivedGiftId } }
         GiftDetailsFullDialog(
@@ -712,7 +724,7 @@ fun ProfileScreen(
             giftRepository = viewModel.giftRepository,
             chatRepository = viewModel.chatRepository,
             onMutated = { viewModel.loadGifts(); viewModel.reload() },
-            onDismiss = { selectedGift = null },
+            onDismiss = { selectedGiftId = null },
         )
     }
 
@@ -1216,38 +1228,31 @@ private fun InfoGroup(
             add(InfoRowData("Досье", "Всё, что известно клиенту об этом контакте", null, onDossier))
         }
     }
-    val collectibleRows = buildList {
+    val collectibleAssets = buildList {
         if (!hideOwn) {
             details.phone?.takeIf { details.isAnonymousPhone }?.let { phone ->
                 add(
-                    InfoRowData(
-                        phone,
-                        tr("Анонимный номер +888 · нажмите для NFT-инфо"),
-                        Icons.Filled.Diamond,
-                        { onCollectiblePhone(phone) },
+                    CollectibleAsset(
+                        value = formatAnonymousPhone(phone),
+                        subtitle = tr("Анонимный номер · NFT из Fragment"),
+                        isPhone = true,
+                        onClick = { onCollectiblePhone(phone) },
                         copyValue = phone,
                     ),
                 )
             }
-            details.username?.takeIf { it in details.collectibleUsernames }?.let { u ->
+            val names = buildList {
+                details.username?.takeIf { it in details.collectibleUsernames }?.let(::add)
+                addAll(details.collectibleUsernames.filter { it != details.username })
+            }.distinct()
+            names.forEach { name ->
                 add(
-                    InfoRowData(
-                        "@$u",
-                        tr("Коллекционный @username · нажмите"),
-                        Icons.Filled.Diamond,
-                        { onCollectibleUsername(u) },
-                        copyValue = "@$u",
-                    ),
-                )
-            }
-            details.collectibleUsernames.filter { it != details.username }.forEach { coll ->
-                add(
-                    InfoRowData(
-                        "@$coll",
-                        tr("Коллекционное имя Fragment · нажмите"),
-                        Icons.Filled.Diamond,
-                        { onCollectibleUsername(coll) },
-                        copyValue = "@$coll",
+                    CollectibleAsset(
+                        value = "@$name",
+                        subtitle = tr("Коллекционное имя · NFT из Fragment"),
+                        isPhone = false,
+                        onClick = { onCollectibleUsername(name) },
+                        copyValue = "@$name",
                     ),
                 )
             }
@@ -1255,9 +1260,9 @@ private fun InfoGroup(
     }
     SectionLabel(if (isUser) "О пользователе" else "Информация")
     InfoRows(rows, context)
-    if (collectibleRows.isNotEmpty()) {
-        SectionLabel(tr("Коллекционные"))
-        InfoRows(collectibleRows, context)
+    if (collectibleAssets.isNotEmpty()) {
+        SectionLabel(tr("Коллекционные активы"))
+        CollectibleAssetsGroup(collectibleAssets)
     }
 }
 
@@ -1280,7 +1285,7 @@ private fun InfoRows(rows: List<InfoRowData>, context: Context) {
                                 row.copyValue?.let { value ->
                                     IconButton(
                                         onClick = { copyText(context, value) },
-                                        modifier = Modifier.size(32.dp),
+                                        modifier = Modifier.size(40.dp),
                                     ) {
                                         Icon(
                                             Icons.Filled.ContentCopy,
@@ -1307,6 +1312,102 @@ private class InfoRowData(
     /** Полное значение для отдельной кнопки копирования; null — кнопки нет. */
     val copyValue: String? = null,
 )
+
+/** Коллекционный актив профиля: анонимный номер или Fragment-username. */
+private class CollectibleAsset(
+    val value: String,
+    val subtitle: String,
+    val isPhone: Boolean,
+    val onClick: () -> Unit,
+    val copyValue: String,
+)
+
+/** Отдельная карточка коллекционных активов: градиентная иконка, NFT-бейдж и переход к сведениям. */
+@Composable
+private fun CollectibleAssetsGroup(assets: List<CollectibleAsset>) {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        assets.forEach { asset ->
+            Surface(
+                onClick = asset.onClick,
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val start = if (asset.isPhone) Color(0xFFFFCE54) else Color(0xFF9B8CFF)
+                    val end = if (asset.isPhone) Color(0xFFFF9F1C) else Color(0xFF5B4BE0)
+                    Box(
+                        Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(start, end))),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (asset.isPhone) Icons.Filled.Phone else Icons.Filled.Diamond,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                asset.value,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xFFFFD76A),
+                                contentColor = Color(0xFF3A2A00),
+                            ) {
+                                Text(
+                                    "NFT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
+                        Text(
+                            asset.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(
+                        onClick = { copyText(context, asset.copyValue) },
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            Icons.Filled.ContentCopy,
+                            contentDescription = tr("Копировать"),
+                            modifier = Modifier.size(17.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+    }
+}
 
 /** Удалённые сообщения из архива шпиона. */
 @Composable
@@ -1335,6 +1436,7 @@ private fun TabSwitcher(options: List<ProfileTab>, selected: ProfileTab, onSelec
     ) {
         options.forEach { option ->
             FilterChip(
+                modifier = Modifier.heightIn(min = 40.dp),
                 selected = option == selected,
                 onClick = { onSelect(option) },
                 label = { Text(option.label, maxLines = 1) },
@@ -1375,9 +1477,7 @@ private fun MediaThumb(media: MediaItem, viewModel: ProfileViewModel, modifier: 
         previewId?.let(viewModel::fileState) ?: flowOf(FileState())
     }.collectAsState(FileState())
     LaunchedEffect(previewId) { previewId?.let { viewModel.download(it, 8) } }
-    val mini = remember(media.miniThumb) {
-        media.miniThumb?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
-    }
+    val mini = rememberMiniThumb(media.miniThumb)
     val bitmap = rememberFileBitmap(preview.path, 512)
     val bitmapAlpha by animateFloatAsState(if (bitmap != null) 1f else 0f, tween(300), label = "thumbAlpha")
     Box(
@@ -1618,75 +1718,6 @@ private fun ProfileVideoDialog(media: MediaItem, viewModel: ProfileViewModel, on
     }
 }
 
-/** Отрисовка стикера подарка (TGS / WebM / статичный WebP) с запасным эмодзи. */
-@Composable
-private fun GiftStickerThumb(
-    sticker: StickerItem,
-    viewModel: ProfileViewModel,
-    modifier: Modifier = Modifier,
-) {
-    LaunchedEffect(sticker.fileId) { viewModel.download(sticker.fileId, 16) }
-    LaunchedEffect(sticker.thumbFileId) { sticker.thumbFileId?.let { viewModel.download(it, 16) } }
-    val full by remember(sticker.fileId) { viewModel.fileState(sticker.fileId) }.collectAsState(FileState())
-    val thumb by remember(sticker.thumbFileId) {
-        sticker.thumbFileId?.let(viewModel::fileState) ?: flowOf(FileState())
-    }.collectAsState(FileState())
-    val stillPath = if (sticker.format == StickerFmt.STATIC) (full.path ?: thumb.path) else thumb.path
-    val still = rememberFileBitmap(stillPath, 192)
-    val animated = rememberDeviceTier() != DeviceTier.Low
-    val path = full.path
-    val showTgs = path != null && sticker.format == StickerFmt.TGS && (animated || still == null)
-    val showWebm = path != null && sticker.format == StickerFmt.WEBM && animated
-    Box(modifier, contentAlignment = Alignment.Center) {
-        if (still != null && !showTgs && !showWebm) {
-            Image(still, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        } else if (!showTgs && !showWebm && sticker.emoji.isNotEmpty()) {
-            Text(sticker.emoji, fontSize = 36.sp)
-        }
-        if (showTgs) {
-            app.yougram.feature.chat.ui.TgsSticker(path, Modifier.fillMaxSize(), animate = animated)
-        } else if (showWebm) {
-            app.yougram.feature.chat.ui.LoopingVideo(path, Modifier.fillMaxSize(), crop = false)
-        }
-    }
-}
-
-@Composable
-private fun GiftCard(
-    gift: ReceivedGiftItem,
-    viewModel: ProfileViewModel,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        color = if (gift.isUpgraded) scheme.tertiaryContainer else scheme.surfaceContainerHigh,
-    ) {
-        Column(
-            Modifier.fillMaxWidth().padding(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            GiftStickerThumb(gift.sticker, viewModel, Modifier.size(64.dp))
-            val badge = when {
-                gift.isUpgraded && gift.number > 0 -> "#${gift.number}"
-                gift.starCount > 0L -> "⭐ ${gift.starCount}"
-                else -> gift.title
-            }
-            Text(
-                badge,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (gift.isUpgraded) scheme.onTertiaryContainer else scheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
 @Composable
 private fun ImportMusicDialog(
     busy: Boolean,
@@ -1746,183 +1777,6 @@ private fun ImportMusicDialog(
     )
 }
 
-@Composable
-private fun SendGiftDialog(
-    recipientTitle: String,
-    catalog: List<GiftCatalogItem>,
-    loading: Boolean,
-    sending: Boolean,
-    viewModel: ProfileViewModel,
-    onSend: (GiftCatalogItem, note: String, hideName: Boolean, payUpgrade: Boolean) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var selected by remember(catalog) { mutableStateOf(catalog.firstOrNull()) }
-    var note by remember { mutableStateOf("") }
-    var hideName by remember { mutableStateOf(false) }
-    var payUpgrade by remember { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = { if (!sending) onDismiss() },
-        title = {
-            Text(
-                if (recipientTitle.isNotBlank()) tr("Подарок для «{0}»", recipientTitle) else tr("Отправить подарок"),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        text = {
-            Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                when {
-                    loading -> Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
-                        LoadingIndicator(Modifier.size(32.dp))
-                    }
-                    catalog.isEmpty() -> Text(
-                        "Список доступных подарков пуст",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    else -> {
-                        val rows = catalog.chunked(3)
-                        LazyColumn(
-                            Modifier.fillMaxWidth().heightIn(max = 260.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            items(rows.size, key = { "cat$it" }) { idx ->
-                                val row = rows[idx]
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    row.forEach { gift ->
-                                        val isPicked = selected?.id == gift.id
-                                        Surface(
-                                            onClick = { if (!sending) selected = gift },
-                                            modifier = Modifier.weight(1f),
-                                            shape = MaterialTheme.shapes.medium,
-                                            color = if (isPicked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        ) {
-                                            Column(
-                                                Modifier.padding(6.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                                            ) {
-                                                GiftStickerThumb(gift.sticker, viewModel, Modifier.size(48.dp))
-                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    Icon(Icons.Filled.Star, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary)
-                                                    Text(gift.starCount.toString(), style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                                                }
-                                                gift.remainingCount?.let { rem ->
-                                                    Text(
-                                                        tr("ост. {0}", rem),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                                }
-                            }
-                        }
-                        OutlinedTextField(
-                            value = note,
-                            onValueChange = { if (it.length <= 128) note = it },
-                            enabled = !sending,
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            placeholder = { Text("Подпись к подарку (необязательно)") },
-                        )
-                        Row(
-                            Modifier.fillMaxWidth().clickable(enabled = !sending) { hideName = !hideName },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(checked = hideName, onCheckedChange = { if (!sending) hideName = it })
-                            Text("Скрыть моё имя", style = MaterialTheme.typography.bodySmall)
-                        }
-                        val picked = selected
-                        if (picked != null && picked.upgradeStarCount > 0L) {
-                            Row(
-                                Modifier.fillMaxWidth().clickable(enabled = !sending) { payUpgrade = !payUpgrade },
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Checkbox(checked = payUpgrade, onCheckedChange = { if (!sending) payUpgrade = it })
-                                Text(tr("Оплатить улучшение (+{0} ⭐)", picked.upgradeStarCount), style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            val picked = selected
-            val totalStars = (picked?.starCount ?: 0L) + if (payUpgrade) (picked?.upgradeStarCount ?: 0L) else 0L
-            Button(
-                onClick = { picked?.let { onSend(it, note, hideName, payUpgrade && it.upgradeStarCount > 0L) } },
-                enabled = !sending && picked != null,
-            ) {
-                Text(if (sending) tr("Отправка…") else tr("Отправить · {0} ⭐", totalStars))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !sending) { Text("Отмена") }
-        },
-    )
-}
-
-@Composable
-private fun GiftDetailsDialog(
-    gift: ReceivedGiftItem,
-    viewModel: ProfileViewModel,
-    onDismiss: () -> Unit,
-) {
-    val fmt = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                if (gift.isUpgraded && gift.number > 0) "${gift.title} #${gift.number}" else gift.title,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        text = {
-            Column(
-                Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                GiftStickerThumb(gift.sticker, viewModel, Modifier.size(96.dp))
-                val from = when {
-                    gift.isPrivate -> tr("Скрытый отправитель")
-                    gift.senderName != null -> tr("От: {0}", gift.senderName)
-                    else -> null
-                }
-                if (from != null) {
-                    Text(from, style = MaterialTheme.typography.bodyMedium)
-                }
-                if (gift.starCount > 0L) {
-                    Text("⭐ ${gift.starCount}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                }
-                if (gift.text.isNotBlank()) {
-                    Text(gift.text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-                }
-                if (gift.date > 0) {
-                    Text(
-                        fmt.format(Date(gift.date * 1000L)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Закрыть") }
-        },
-    )
-}
-
 /** Число с разделителями разрядов: 12 345. */
 private fun formatCount(value: Long): String =
     NumberFormat.getIntegerInstance(Locale.getDefault()).format(value)
@@ -1939,7 +1793,7 @@ private fun SimilarChatsSection(
         contentPadding = PaddingValues(horizontal = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(items, key = { it.chatId }) { item ->
+        items(items, key = { it.chatId }, contentType = { "similar-chat" }) { item ->
             Surface(
                 onClick = { onOpenChatId(item.chatId) },
                 shape = RoundedCornerShape(18.dp),

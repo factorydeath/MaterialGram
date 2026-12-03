@@ -34,9 +34,9 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material3.Button
+import app.yougram.core.ui.component.Button
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
+import app.yougram.core.ui.component.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialShapes
@@ -454,7 +454,7 @@ private fun HomeRoot(contentPadding: PaddingValues, onNewPlaylist: () -> Unit) {
             }
         } else {
             item("header") { MusicSectionHeader(tr("Треки"), visible.size, Modifier.animateItem()) }
-            itemsIndexed(visible, key = { _, t -> "t:" + t.id }) { i, t ->
+            itemsIndexed(visible, key = { _, t -> "t:" + t.id }, contentType = { _, _ -> "track" }) { i, t ->
                 MusicTrackCard(
                     track = t,
                     shape = segmentShape(i, visible.size),

@@ -148,7 +148,7 @@ fun ThemeSection(settings: SettingsRepository) {
                         belowFullWidth = true,
                         below = {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(Accents.size, key = { it }) { index ->
+                                items(Accents.size, key = { it }, contentType = { "accent" }) { index ->
                                     AccentSwatch(
                                         color = Accents[index].color,
                                         name = Accents[index].name,

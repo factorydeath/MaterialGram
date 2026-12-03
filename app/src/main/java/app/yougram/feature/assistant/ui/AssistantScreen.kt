@@ -351,7 +351,11 @@ private fun ColumnScope.Chat(
                 modifier = Modifier.padding(16.dp),
             )
         }
-        itemsIndexed(messages) { _, m ->
+        itemsIndexed(
+            messages,
+            key = { index, _ -> index },
+            contentType = { _, _ -> "assistant-message" },
+        ) { _, m ->
             Bubble(
                 m, textSize = textSize, radius = bubbleRadius,
                 ownColor = ownColor, otherColor = otherColor, opacity = opacityPercent / 100f,

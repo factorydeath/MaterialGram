@@ -320,14 +320,14 @@ fun <T> ConnectedChoiceGroup(
                         row.size == 1 -> ToggleButton(
                             checked = option == selected,
                             onCheckedChange = { checked -> if (checked) onSelect(option) },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp),
                             content = buttonContent,
                         )
                         else -> ToggleButton(
                             checked = option == selected,
                             onCheckedChange = { checked -> if (checked) onSelect(option) },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                             // Телефон: при нажатии скругляется и возвращается к прежней форме.
                             // Планшет / фолд (две панели): выбранная вкладка остаётся скруглённой («залипает»).
                             shapes = when (index) {

@@ -65,7 +65,7 @@ fun CommentsButton(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 44.dp)
+                .heightIn(min = 48.dp)
                 .clip(if (attached) MaterialTheme.shapes.medium else CircleShape)
                 .background(container)
                 .clickable(role = Role.Button, onClick = onClick)
@@ -90,7 +90,7 @@ fun CommentsButton(
             }
             // Шеврон в круглом «пятне»: акцентное действие на контейнере.
             Box(
-                Modifier.size(28.dp).clip(CircleShape).background(content.copy(alpha = 0.12f)),
+                Modifier.size(32.dp).clip(CircleShape).background(content.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = content, modifier = Modifier.size(18.dp))

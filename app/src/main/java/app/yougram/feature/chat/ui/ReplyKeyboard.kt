@@ -112,7 +112,7 @@ private fun ReplyKeyCell(
     )
     val scheme = MaterialTheme.colorScheme
     Surface(
-        modifier = modifier.heightIn(min = 44.dp),
+        modifier = modifier.heightIn(min = 48.dp),
         shape = shape,
         color = scheme.surfaceContainerHighest,
         contentColor = scheme.onSurface,

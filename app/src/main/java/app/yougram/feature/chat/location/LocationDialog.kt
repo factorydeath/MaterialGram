@@ -17,11 +17,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import app.yougram.core.ui.component.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.TextButton
+import app.yougram.core.ui.component.OutlinedButton
+import app.yougram.core.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -100,7 +100,7 @@ fun LocationDialog(
                                 OutlinedButton(
                                     onClick = { onSend(f.latitude, f.longitude, f.accuracy.toDouble(), seconds) },
                                     modifier = Modifier.weight(1f),
-                                    contentPadding = PaddingValues(horizontal = 4.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp),
                                 ) { Text(label, maxLines = 1) }
                             }
                         }

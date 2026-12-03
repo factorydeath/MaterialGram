@@ -180,7 +180,16 @@ fun HomeLayoutEditorScreen(settings: SettingsRepository, contentPadding: Padding
         item(key = "hint") {
             SettingsFootnote("Тяните вкладку за ручку справа: её можно переставить и перенести в другую категорию. Изменения применяются сразу.")
         }
-        itemsIndexed(flat, key = { _, row -> row.key }) { index, row ->
+        itemsIndexed(
+            flat,
+            key = { _, row -> row.key },
+            contentType = { _, row ->
+                when (row) {
+                    is HeaderRow -> "header"
+                    is EntryRow -> "entry"
+                }
+            },
+        ) { index, row ->
             when (row) {
                 is HeaderRow -> CategoryHeader(
                     title = row.title,
@@ -275,10 +284,10 @@ private fun CategoryHeader(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            IconButton(onClick = onRename, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Edit, tr("Переименовать")) }
-            IconButton(onClick = onUp, enabled = canUp, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.KeyboardArrowUp, tr("Категория выше")) }
-            IconButton(onClick = onDown, enabled = canDown, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.KeyboardArrowDown, tr("Категория ниже")) }
-            IconButton(onClick = onDelete, enabled = canDelete, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Delete, tr("Удалить категорию")) }
+            IconButton(onClick = onRename, modifier = Modifier.size(44.dp)) { Icon(Icons.Filled.Edit, tr("Переименовать")) }
+            IconButton(onClick = onUp, enabled = canUp, modifier = Modifier.size(44.dp)) { Icon(Icons.Filled.KeyboardArrowUp, tr("Категория выше")) }
+            IconButton(onClick = onDown, enabled = canDown, modifier = Modifier.size(44.dp)) { Icon(Icons.Filled.KeyboardArrowDown, tr("Категория ниже")) }
+            IconButton(onClick = onDelete, enabled = canDelete, modifier = Modifier.size(44.dp)) { Icon(Icons.Filled.Delete, tr("Удалить категорию")) }
         }
         if (empty) {
             Text(

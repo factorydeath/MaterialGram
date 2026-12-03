@@ -3,7 +3,6 @@ package app.yougram.feature.chat.ui
 import app.yougram.core.i18n.tr
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.runtime.mutableFloatStateOf
-import android.graphics.BitmapFactory
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
 import android.view.Surface
@@ -57,7 +56,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
@@ -67,6 +65,7 @@ import app.yougram.core.ui.DeviceTier
 import app.yougram.core.ui.rememberDeviceTier
 import androidx.compose.ui.viewinterop.AndroidView
 import app.yougram.core.ui.component.rememberFileBitmap
+import app.yougram.core.ui.component.rememberMiniThumb
 import app.yougram.feature.chat.data.FileState
 import app.yougram.feature.chat.data.MediaItem
 import kotlinx.coroutines.delay
@@ -228,9 +227,7 @@ fun VideoNoteView(media: MediaItem, viewModel: ChatViewModel, full: FileState, t
     LaunchedEffect(media.fileId) {
         if (media.size in 1..AutoDownloadLimit) viewModel.autoDownload(media.fileId, 8, media.size)
     }
-    val mini = remember(media.miniThumb) {
-        media.miniThumb?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
-    }
+    val mini = rememberMiniThumb(media.miniThumb)
     val previewBitmap = rememberFileBitmap(preview.path, 512)
     var playing by remember { mutableStateOf(false) }
     // Прогресс воспроизведения 0..1 для кольца вокруг кружка.

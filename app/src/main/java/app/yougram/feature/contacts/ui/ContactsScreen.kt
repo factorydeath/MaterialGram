@@ -18,11 +18,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import app.yougram.core.ui.component.Button
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
+import app.yougram.core.ui.component.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -122,7 +122,7 @@ fun ContactsScreen(
                             )
                         }
                     }
-                    itemsIndexed(group, key = { _, c -> c.id }) { index, contact ->
+                    itemsIndexed(group, key = { _, c -> c.id }, contentType = { _, _ -> "contact" }) { index, contact ->
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()

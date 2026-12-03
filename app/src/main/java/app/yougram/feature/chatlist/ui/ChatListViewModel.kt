@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.yougram.core.ui.component.AvatarBitmapSide
 import app.yougram.core.ui.component.preloadBitmap
 import app.yougram.feature.chat.data.ChatFolderItem
 import app.yougram.feature.chat.data.ChatItem
@@ -99,7 +100,7 @@ class ChatListViewModel(private val repository: ChatRepository) : ViewModel() {
         val paths = items.mapNotNull { it.avatarPath }.filter { preloadedPaths.add(it) }
         if (paths.isEmpty() && ceIds.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
-            for (p in paths) preloadBitmap(p, 160)
+            for (p in paths) preloadBitmap(p, AvatarBitmapSide)
             if (ceIds.isNotEmpty()) repository.preloadCustomEmojis(ceIds)
         }
     }

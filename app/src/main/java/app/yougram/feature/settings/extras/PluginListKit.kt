@@ -56,8 +56,8 @@ internal fun PluginCategoryChips(
     modifier: Modifier = Modifier,
 ) {
     LazyRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        item(key = "__all") { CategoryChip(tr("Все"), selected == null) { onSelect(null) } }
-        items(categories, key = { it }) { c ->
+        item(key = "__all", contentType = "plugin-category") { CategoryChip(tr("Все"), selected == null) { onSelect(null) } }
+        items(categories, key = { it }, contentType = { "plugin-category" }) { c ->
             CategoryChip(c, selected == c, Modifier) { onSelect(if (selected == c) null else c) }
         }
     }

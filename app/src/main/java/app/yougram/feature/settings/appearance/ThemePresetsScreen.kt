@@ -92,7 +92,7 @@ fun ThemePresetsScreen(settings: SettingsRepository, plates: PlateRepository, co
                             },
                             trailing = {
                                 Row {
-                                    IconButton(onClick = { renaming = theme }, modifier = Modifier.size(40.dp)) {
+                                    IconButton(onClick = { renaming = theme }, modifier = Modifier.size(44.dp)) {
                                         Icon(Icons.Filled.Edit, tr("Переименовать"))
                                     }
                                     IconButton(
@@ -100,9 +100,9 @@ fun ThemePresetsScreen(settings: SettingsRepository, plates: PlateRepository, co
                                             copyToClipboard(context, theme.data.toString())
                                             toast(tr("Тема скопирована"))
                                         },
-                                        modifier = Modifier.size(40.dp),
+                                        modifier = Modifier.size(44.dp),
                                     ) { Icon(Icons.Filled.ContentCopy, tr("Копировать")) }
-                                    IconButton(onClick = { saved = library.delete(theme.id) }, modifier = Modifier.size(40.dp)) {
+                                    IconButton(onClick = { saved = library.delete(theme.id) }, modifier = Modifier.size(44.dp)) {
                                         Icon(Icons.Filled.Delete, tr("Удалить"))
                                     }
                                 }

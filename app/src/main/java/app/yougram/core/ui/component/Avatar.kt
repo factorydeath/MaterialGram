@@ -73,7 +73,7 @@ fun Avatar(
         }
     } else Modifier
 
-    val image = rememberFileBitmap(path = path, maxSide = 192)
+    val image = rememberFileBitmap(path = path, maxSide = AvatarBitmapSide)
 
     val scaledModifier = modifier
         .graphicsLayer {

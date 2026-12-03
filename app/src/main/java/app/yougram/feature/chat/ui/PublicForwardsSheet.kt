@@ -114,12 +114,16 @@ fun PublicForwardsSheet(
                 )
 
                 else -> LazyColumn(Modifier.heightIn(max = 440.dp)) {
-                    items(state.items, key = { item ->
-                        when (item) {
-                            is PublicForwardItem.Post -> "p:${item.chatId}:${item.messageId}"
-                            is PublicForwardItem.Story -> "s:${item.chatId}:${item.storyId}"
-                        }
-                    }) { item ->
+                    items(
+                        state.items,
+                        key = { item ->
+                            when (item) {
+                                is PublicForwardItem.Post -> "p:${item.chatId}:${item.messageId}"
+                                is PublicForwardItem.Story -> "s:${item.chatId}:${item.storyId}"
+                            }
+                        },
+                        contentType = { "public-forward" },
+                    ) { item ->
                         PublicForwardRow(
                             item = item,
                             fileState = fileState,

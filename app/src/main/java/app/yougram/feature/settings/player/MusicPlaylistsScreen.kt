@@ -30,8 +30,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import app.yougram.core.ui.component.Button
+import app.yougram.core.ui.component.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -110,7 +110,7 @@ internal fun PlaylistList(contentPadding: PaddingValues, onOpen: (String) -> Uni
         }
         if (visible.isNotEmpty()) {
             item("header") { Box(Modifier.animateItem()) { MusicGroupHeader(tr("Мои плейлисты")) } }
-            itemsIndexed(visible, key = { _, p -> p.id }) { i, p ->
+            itemsIndexed(visible, key = { _, p -> p.id }, contentType = { _, _ -> "playlist" }) { i, p ->
                 PlaylistCard(
                     name = p.name, count = p.entries.size,
                     cover = p.entries.firstNotNullOfOrNull { byKey[it.key] },
@@ -285,7 +285,7 @@ internal fun PlaylistDetail(id: String, contentPadding: PaddingValues, onBack: (
                 }
             }
         }
-        itemsIndexed(visible, key = { _, r -> "e:" + r.first.key + ":" + r.second?.id.orEmpty() }) { i, (entry, track) ->
+        itemsIndexed(visible, key = { _, r -> "e:" + r.first.key + ":" + r.second?.id.orEmpty() }, contentType = { _, _ -> "playlist-entry" }) { i, (entry, track) ->
             val shape = segmentShape(i, visible.size)
             if (track != null) {
                 MusicTrackCard(
@@ -320,7 +320,7 @@ internal fun PlaylistDetail(id: String, contentPadding: PaddingValues, onBack: (
                 verticalArrangement = Arrangement.spacedBy(SheetGap),
             ) {
                 if (library.isEmpty()) item { Text("Пока нет музыки", Modifier.padding(8.dp)) }
-                itemsIndexed(library, key = { _, t -> t.id }) { i, t ->
+                itemsIndexed(library, key = { _, t -> t.id }, contentType = { _, _ -> "library-track" }) { i, t ->
                     SheetAction(
                         t.title, if (t.key in added) Icons.Filled.CheckCircle else Icons.Filled.AddCircleOutline,
                         segmentShape(i, library.size),

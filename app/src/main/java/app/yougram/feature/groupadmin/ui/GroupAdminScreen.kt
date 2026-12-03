@@ -416,7 +416,7 @@ private fun MembersTab(
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(permissions.availableFilters, key = { it.name }) { filter ->
+                items(permissions.availableFilters, key = { it.name }, contentType = { "permission-filter" }) { filter ->
                     FilterChip(
                         selected = state.memberFilter == filter,
                         onClick = { onFilter(filter) },
@@ -467,7 +467,7 @@ private fun MembersTab(
                         contentPadding = ListPadding,
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        itemsIndexed(members, key = { _, m -> m.memberKey }) { index, member ->
+                        itemsIndexed(members, key = { _, m -> m.memberKey }, contentType = { _, _ -> "member" }) { index, member ->
                             SegmentTile(index, members.size) {
                                 MemberRow(member, fileState) { onMemberClick(member) }
                             }
@@ -865,7 +865,7 @@ private fun AddMembersDialog(
                         Modifier.heightIn(max = 300.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        items(candidates, key = { it.userId }) { candidate ->
+                        items(candidates, key = { it.userId }, contentType = { "candidate" }) { candidate ->
                             val checked = candidate.userId in selected
                             val enabled = checked || selected.size < limit
                             Row(
@@ -953,7 +953,7 @@ private fun LogTab(items: List<AdminLogEntry>?, end: Boolean, loadingMore: Boole
                 contentPadding = ListPadding,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                itemsIndexed(items, key = { _, e -> e.id }) { index, entry ->
+                itemsIndexed(items, key = { _, e -> e.id }, contentType = { _, _ -> "event" }) { index, entry ->
                     SegmentTile(index, items.size) { LogRow(entry) }
                 }
                 if (loadingMore) {
@@ -1020,7 +1020,7 @@ private fun RequestsTab(
                     TextButton(onClick = { onProcessAll(false) }, modifier = Modifier.weight(1f)) { Text("Отклонить всех") }
                 }
             }
-            itemsIndexed(items, key = { _, r -> r.userId }) { index, request ->
+            itemsIndexed(items, key = { _, r -> r.userId }, contentType = { _, _ -> "join-request" }) { index, request ->
                 SegmentTile(index, items.size) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Text(request.name, style = MaterialTheme.typography.titleMedium)
@@ -1070,7 +1070,7 @@ private fun LinksTab(
     LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (!counts.isNullOrEmpty()) {
             item("admin-links-header") { LinksSectionLabel(tr("Ссылки администраторов")) }
-            itemsIndexed(counts, key = { _, c -> "admin-" + c.userId }) { index, count ->
+            itemsIndexed(counts, key = { _, c -> "admin-" + c.userId }, contentType = { _, _ -> "admin-count" }) { index, count ->
                 SegmentTile(index, counts.size) {
                     AdminLinkCountRow(
                         count = count,
@@ -1082,7 +1082,7 @@ private fun LinksTab(
         }
         if (active.isNotEmpty()) {
             item("my-links-header") { LinksSectionLabel(tr("Мои ссылки")) }
-            itemsIndexed(active, key = { _, l -> l.link }) { index, link ->
+            itemsIndexed(active, key = { _, l -> l.link }, contentType = { _, _ -> "invite-link" }) { index, link ->
                 SegmentTile(index, active.size) {
                     LinkRow(
                         link = link,
@@ -1095,7 +1095,7 @@ private fun LinksTab(
         }
         if (revoked.isNotEmpty()) {
             item("revoked-links-header") { LinksSectionLabel(tr("Отозванные")) }
-            itemsIndexed(revoked, key = { _, l -> "r-" + l.link }) { index, link ->
+            itemsIndexed(revoked, key = { _, l -> "r-" + l.link }, contentType = { _, _ -> "revoked-invite-link" }) { index, link ->
                 SegmentTile(index, revoked.size) {
                     LinkRow(
                         link = link,
@@ -1349,7 +1349,7 @@ private fun StatsTab(
                         if (boostsTotal > 0) tr("Бусты · {0}", boostsTotal) else tr("Бусты"),
                     )
                 }
-                itemsIndexed(boosts, key = { _, boost -> "boost-" + boost.id }) { i, boost ->
+                itemsIndexed(boosts, key = { _, boost -> "boost-" + boost.id }, contentType = { _, _ -> "boost" }) { i, boost ->
                     SegmentTile(i, boosts.size) {
                         ChatBoostRow(
                             boost = boost,

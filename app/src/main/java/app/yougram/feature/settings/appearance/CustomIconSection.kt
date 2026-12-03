@@ -22,14 +22,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import app.yougram.core.ui.component.Button
+import app.yougram.core.ui.component.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextButton
+import app.yougram.core.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -82,7 +84,12 @@ fun CustomIconSection() {
         }
     }
 
-    val preview = remember(style, version) { CustomAppIcon.render(context, style, 216).asImageBitmap() }
+    // Рендер иконки читает фото с диска: делаем это в фоне, чтобы настройки не подвисали.
+    val preview by produceState<ImageBitmap?>(null, style, version) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { CustomAppIcon.render(context, style, 216).asImageBitmap() }.getOrNull()
+        }
+    }
 
     SectionLabel("Своя иконка")
     SettingGroup {
@@ -96,15 +103,18 @@ fun CustomIconSection() {
                 Box(
                     Modifier
                         .size(96.dp)
-                        .clip(RoundedCornerShape(28.dp)),
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 ) {
-                    Image(
-                        preview,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { scaleX = 1.5f; scaleY = 1.5f },
-                    )
+                    preview?.let { bitmap ->
+                        Image(
+                            bitmap,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { scaleX = 1.5f; scaleY = 1.5f },
+                        )
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     FilledTonalButton(onClick = {
@@ -120,12 +130,16 @@ fun CustomIconSection() {
                     ColorRow("Значок", style.glyph) { update(style.copy(glyph = it)) }
                 }
                 Button(onClick = {
-                    val ok = runCatching { CustomAppIcon.requestPin(context, style) }.getOrDefault(false)
-                    Toast.makeText(
-                        context,
-                        if (ok) tr("Подтвердите добавление на рабочий стол") else tr("Лаунчер не поддерживает добавление ярлыков"),
-                        Toast.LENGTH_LONG,
-                    ).show()
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) {
+                            runCatching { CustomAppIcon.requestPin(context, style) }.getOrDefault(false)
+                        }
+                        Toast.makeText(
+                            context,
+                            if (ok) tr("Подтвердите добавление на рабочий стол") else tr("Лаунчер не поддерживает добавление ярлыков"),
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
                 }) { Text("Добавить на рабочий стол") }
                 Text(
                     "Android не позволяет подменить саму иконку приложения произвольной картинкой, поэтому она добавляется отдельным ярлыком. Исходную иконку можно скрыть средствами лаунчера.",

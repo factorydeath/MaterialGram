@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -111,7 +112,7 @@ fun StoriesBar(
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.Start),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        items(stories, key = { if (it.isOwn) "own" else "u${it.chatId}" }) { ref ->
+        items(stories, key = { if (it.isOwn) "own" else "u${it.chatId}" }, contentType = { "story-ref" }) { ref ->
             StoryTile(
                 title = ref.title.ifBlank { "История" },
                 avatarPath = ref.avatarPath,
@@ -422,7 +423,7 @@ fun StoriesScreen(viewModel: StoryViewerViewModel, onBack: () -> Unit) {
                         Modifier.padding(bottom = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        items(QuickReactions) { e ->
+                        items(QuickReactions, key = { it }, contentType = { "quick-reaction" }) { e ->
                             Box(
                                 Modifier.size(42.dp).clip(CircleShape)
                                     .background(if (item.myReaction == e) Color.White.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.14f))
@@ -513,7 +514,11 @@ fun StoriesScreen(viewModel: StoryViewerViewModel, onBack: () -> Unit) {
                     viewers.error != null -> Text(viewers.error!!, modifier = Modifier.padding(20.dp))
                     viewers.list.isEmpty() -> Text("Пока никто не посмотрел", modifier = Modifier.padding(20.dp))
                     else -> LazyColumn {
-                        items(viewers.list) { v ->
+                        itemsIndexed(
+                            viewers.list,
+                            key = { index, _ -> index },
+                            contentType = { _, _ -> "viewer" },
+                        ) { _, v ->
                             Row(
                                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,

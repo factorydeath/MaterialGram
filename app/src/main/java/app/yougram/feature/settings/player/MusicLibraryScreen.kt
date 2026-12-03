@@ -29,8 +29,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import app.yougram.core.ui.component.Button
+import app.yougram.core.ui.component.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -135,7 +135,7 @@ private fun LibraryRoot(contentPadding: PaddingValues) {
         contentPadding = listPadding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        itemsIndexed(rows, key = { _, r -> "cat:" + r.view.name }) { i, r ->
+        itemsIndexed(rows, key = { _, r -> "cat:" + r.view.name }, contentType = { _, _ -> "library-category" }) { i, r ->
             LibraryRowCard(
                 row = r, shape = segmentShape(i, rows.size),
                 onClick = { MusicUi.query = ""; MusicUi.libraryView = r.view },
@@ -190,7 +190,7 @@ private fun AlbumList(contentPadding: PaddingValues) {
             }
         } else {
             item("header") { Box(Modifier.animateItem()) { MusicGroupHeader(tr("Альбомы: {0}", visible.size)) } }
-            itemsIndexed(visible, key = { _, a -> "a:" + a.key }) { i, a ->
+            itemsIndexed(visible, key = { _, a -> "a:" + a.key }, contentType = { _, _ -> "album" }) { i, a ->
                 PlaylistCard(
                     name = a.title, count = a.tracks.size, cover = a.tracks.first(), favorite = false,
                     shape = segmentShape(i, visible.size),
@@ -278,7 +278,7 @@ private fun AlbumDetail(key: String, contentPadding: PaddingValues, onBack: () -
         if (visible.isEmpty()) {
             item("empty") { Box(Modifier.animateItem()) { MusicEmptyState(tr("Ничего не найдено"), Icons.Filled.Album) } }
         }
-        itemsIndexed(visible, key = { _, t -> "t:" + t.id }) { i, t ->
+        itemsIndexed(visible, key = { _, t -> "t:" + t.id }, contentType = { _, _ -> "track" }) { i, t ->
             MusicTrackCard(
                 track = t, shape = segmentShape(i, visible.size),
                 active = current?.id == t.id, playing = playing,
@@ -347,7 +347,7 @@ private fun ViewedList(contentPadding: PaddingValues) {
                 }
             }
         } else {
-            itemsIndexed(visible, key = { _, r -> "v:" + r.item.kind.name + ":" + r.item.id }) { i, r ->
+            itemsIndexed(visible, key = { _, r -> "v:" + r.item.kind.name + ":" + r.item.id }, contentType = { _, _ -> "history-row" }) { i, r ->
                 PlaylistCard(
                     name = r.name, count = r.count, cover = r.cover,
                     favorite = r.item.kind == ViewedKind.PLAYLIST && r.item.id == FAVORITES_ID,
@@ -401,7 +401,7 @@ private fun ListenedList(contentPadding: PaddingValues) {
             }
         } else {
             item("header") { Box(Modifier.animateItem()) { MusicGroupHeader(tr("Треки: {0}", visible.size)) } }
-            itemsIndexed(visible, key = { _, t -> "l:" + t.id }) { i, t ->
+            itemsIndexed(visible, key = { _, t -> "l:" + t.id }, contentType = { _, _ -> "track" }) { i, t ->
                 MusicTrackCard(
                     track = t, shape = segmentShape(i, visible.size),
                     active = current?.id == t.id, playing = playing,

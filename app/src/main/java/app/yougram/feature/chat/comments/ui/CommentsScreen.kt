@@ -157,7 +157,7 @@ fun CommentsScreen(
                             }
                         }
                     }
-                    items(state.comments, key = { it.id }) { msg ->
+                    items(state.comments, key = { it.id }, contentType = { "comment" }) { msg ->
                         CommentRow(msg, state.senders[senderKey(msg)], prefs)
                     }
                 }

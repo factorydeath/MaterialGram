@@ -38,6 +38,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import app.yougram.core.i18n.Text
 import app.yougram.core.ui.component.TextButton
+import app.yougram.core.ui.formatAnonymousPhone
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberDatePickerState
@@ -161,10 +162,14 @@ fun AccountScreen(
         SettingGroup {
             item {
                 SettingRow(
-                    if (hideOwn) app.yougram.core.ui.OWN_PHONE_MASK else account?.phone?.ifEmpty { "—" } ?: "…",
+                    when {
+                        hideOwn -> app.yougram.core.ui.OWN_PHONE_MASK
+                        account?.isAnonymousPhone == true -> formatAnonymousPhone(account.phone)
+                        else -> account?.phone?.ifEmpty { "—" } ?: "…"
+                    },
                     subtitle = when {
                         hideOwn -> "Номер скрыт"
-                        account?.isAnonymousPhone == true -> "Анонимный номер (+888) · нажмите для Fragment / смены"
+                        account?.isAnonymousPhone == true -> "Анонимный номер · NFT из Fragment · нажмите для сведений"
                         else -> "Нажмите, чтобы изменить номер телефона"
                     },
                     icon = if (account?.isAnonymousPhone == true && !hideOwn) Icons.Filled.Diamond else Icons.Filled.Phone,

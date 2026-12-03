@@ -185,7 +185,7 @@ private fun PluginUiView(item: PluginUiItem, api: PluginApi, chatId: Long, messa
         "icon_button" -> IconButton(
             onClick = { api.invokeUi(item, null, chatId, messageId) },
             enabled = item.enabled,
-            modifier = Modifier.size(36.dp),
+            modifier = Modifier.size(44.dp),
         ) { Icon(PluginUi.icon(item.icon), contentDescription = item.title, modifier = Modifier.size(22.dp)) }
 
         "button" -> FilledTonalButton(

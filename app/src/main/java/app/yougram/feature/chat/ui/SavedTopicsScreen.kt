@@ -204,7 +204,7 @@ private fun SavedTopicsScreen(
                             Modifier.fillMaxWidth().padding(bottom = 6.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            items(tags, key = { it.emoji }) { t ->
+                            items(tags, key = { it.emoji }, contentType = { "topic-tag" }) { t ->
                                 FilterChip(
                                     selected = false,
                                     onClick = { onOpenTopic(ALL, t.emoji) },
@@ -230,7 +230,7 @@ private fun SavedTopicsScreen(
                         )
                     }
                 }
-                itemsIndexed(list, key = { _, t -> t.id }) { index, topic ->
+                itemsIndexed(list, key = { _, t -> t.id }, contentType = { _, _ -> "saved-topic" }) { index, topic ->
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = segmentShape(index + 1, rowCount),
