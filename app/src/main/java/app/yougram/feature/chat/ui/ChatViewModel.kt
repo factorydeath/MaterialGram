@@ -1,6 +1,7 @@
 package app.yougram.feature.chat.ui
 
 import app.yougram.core.i18n.tr
+import app.yougram.core.ui.error.UiErrorReporter
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -650,11 +651,32 @@ class ChatViewModel(
             repository.sendSucceeded.collect { event ->
                 if (event.chatId != chatId) return@collect
                 _state.update { s ->
-                    val prev = s.messages.firstOrNull { it.itemKey == event.oldMessageId } ?: return@update s
+                    val prev = s.messages.firstOrNull {
+                        it.itemKey == event.oldMessageId || it.id == event.oldMessageId
+                    } ?: return@update s
                     val stabilized = event.message.copy(stableKey = prev.itemKey)
                     // Pending-сообщения имеют id=0: сортировка по id унесла бы их в начало истории.
-                    val replaced = s.messages.map { if (it.itemKey == event.oldMessageId) stabilized else it }
+                    val replaced = s.messages.map {
+                        if (it.itemKey == prev.itemKey || it.id == event.oldMessageId) stabilized else it
+                    }
                     s.copy(messages = replaced.sortedByDescending { if (it.id == 0L) Long.MAX_VALUE else it.id })
+                }
+            }
+        }
+        // Неудачная отправка должна быть видна сразу, а не висеть «часиками» до перезахода в чат.
+        viewModelScope.launch {
+            repository.sendFailed.collect { event ->
+                if (event.chatId != chatId) return@collect
+                _state.update { s ->
+                    val prev = s.messages.firstOrNull {
+                        it.itemKey == event.oldMessageId || it.id == event.oldMessageId
+                    } ?: return@update s
+                    val failed = event.message.copy(stableKey = prev.itemKey)
+                    s.copy(
+                        messages = s.messages.map {
+                            if (it.itemKey == prev.itemKey || it.id == event.oldMessageId) failed else it
+                        },
+                    )
                 }
             }
         }
@@ -913,13 +935,19 @@ class ChatViewModel(
     /** Чаты для выбора адресата при пересылке. */
     val chats get() = repository.chats
 
-    private fun action(notice: String? = null, block: suspend () -> Unit) {
+    /**
+     * Действие с одним и тем же сценарием повтора. Успех показывается коротким
+     * подтверждением, ошибка — общим диалогом с объяснением, деталями и повтором.
+     */
+    private fun action(notice: String? = null, errorTitle: String = tr("Не удалось выполнить действие"), block: suspend () -> Unit) {
         viewModelScope.launch {
             try {
                 block()
-                if (notice != null) _state.update { it.copy(error = notice) }
+                if (notice != null) _state.update { it.copy(notice = notice) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message ?: tr("Не удалось выполнить действие")) }
+                UiErrorReporter.report(e, errorTitle, retry = { action(notice, errorTitle, block) })
             }
         }
     }
@@ -1229,19 +1257,29 @@ class ChatViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.update { it.copy(error = e.message ?: tr("Не удалось отправить сообщение")) }
+            UiErrorReporter.report(
+                e,
+                tr("Не удалось отправить сообщение"),
+                retry = {
+                    viewModelScope.launch {
+                        sendAwait(text, replyToId, mentions, customEmojis, replyQuote, silent)
+                    }
+                },
+            )
             false
         }
     }
 
     /** Повторная отправка сообщения, которое не ушло (TDLib: resendMessages). */
-    fun resend(messageId: Long) = viewModelScope.launch {
-        try {
-            repository.resendMessages(chatId, listOf(messageId))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            _state.update { it.copy(error = e.message ?: tr("Не удалось отправить сообщение")) }
+    fun resend(messageId: Long) {
+        viewModelScope.launch {
+            try {
+                repository.resendMessages(chatId, listOf(messageId))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                UiErrorReporter.report(e, tr("Не удалось отправить сообщение"), retry = { resend(messageId) })
+            }
         }
     }
 
@@ -1322,8 +1360,14 @@ class ChatViewModel(
                     val unread = _state.value.messages.filter { !it.isOutgoing }.take(50).map { it.id }
                     repository.markRead(chatId, unread, force = true)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message) }
+                UiErrorReporter.report(
+                    e,
+                    tr("Не удалось отправить файл"),
+                    retry = { sendMedia(block) },
+                )
             }
         }
     }
@@ -1466,6 +1510,8 @@ class ChatViewModel(
     }
 
     fun dismissError() = _state.update { it.copy(error = null) }
+
+    fun dismissNotice() = _state.update { it.copy(notice = null) }
 
     companion object {
         private const val HISTORY_TIMEOUT_MS = 12_000L

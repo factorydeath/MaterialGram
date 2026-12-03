@@ -1,0 +1,490 @@
+Yougram 1.5.1-r (46), TDLib 1.8.65
+Android 17 (API 37), Xiaomi 2311DRK48G
+---- logcat (pid=24723) ----
+--------- beginning of main
+12-03 08:57:35.[номер скрыт] I Zygote  : Process 24723 created for app.yougram
+12-03 08:57:35.[номер скрыт] I app.yougram: Using generational CollectorTypeCMC GC.
+12-03 08:57:35.[номер скрыт] D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-03 08:57:35.[номер скрыт] D ApplicationLoaders: Returning zygote-cached class loader: /system_ext/framework/androidx.window.extensions.jar
+12-03 08:57:35.[номер скрыт] D ApplicationLoaders: Returning zygote-cached class loader: /system_ext/framework/androidx.window.sidecar.jar
+12-03 08:57:35.[номер скрыт] D nativeloader: Configuring clns-15 for other apk /data/app/~~aVhAUuYZBW0r7qcnV5Ldqw==/app.yougram-vNf7gfntTZucaSCS9C4L6w==/base.apk. target_sdk_version=36, uses_libraries=libOpenCL.so, library_path=/data/app/~~aVhAUuYZBW0r7qcnV5Ldqw==/app.yougram-vNf7gfntTZucaSCS9C4L6w==/lib/arm64:/data/app/~~aVhAUuYZBW0r7qcnV5Ldqw==/app.yougram-vNf7gfntTZucaSCS9C4L6w==/base.apk!/lib/arm64-v8a, permitted_path=/data:/mnt/expand:/data/user/0/app.yougram
+12-03 08:57:35.[номер скрыт] D GameProps: No gameprops config in Settings.Secure
+12-03 08:57:35.[номер скрыт] V GraphicsEnvironment: Currently set values for:
+12-03 08:57:35.[номер скрыт] V GraphicsEnvironment:   angle_gl_driver_selection_pkgs=[]
+12-03 08:57:35.[номер скрыт] V GraphicsEnvironment:   angle_gl_driver_selection_values=[]
+12-03 08:57:35.[номер скрыт] V GraphicsEnvironment: app.yougram is not listed in per-application setting
+12-03 08:57:35.[номер скрыт] V GraphicsEnvironment: No special selections for ANGLE, returning default driver choice
+12-03 08:57:35.[номер скрыт] V GraphicsEnvironment: Neither updatable production driver nor prerelease driver is supported.
+12-03 08:57:35.[номер скрыт] D WM-WrkMgrInitializer: Initializing WorkManager with default configuration.
+12-03 08:57:35.[номер скрыт] D WM-PackageManagerHelper: Skipping component enablement for androidx.work.impl.background.systemjob.SystemJobService
+12-03 08:57:35.[номер скрыт] D WM-Schedulers: Created SystemJobScheduler and enabled SystemJobService
+12-03 08:57:35.[номер скрыт] D WM-ForceStopRunnable: The default process name was not specified.
+12-03 08:57:35.[номер скрыт] D WM-ForceStopRunnable: Performing cleanup operations.
+12-03 08:57:35.[номер скрыт] D WM-PackageManagerHelper: Skipping component enablement for androidx.work.impl.background.systemalarm.RescheduleReceiver
+12-03 08:57:35.[номер скрыт] D nativeloader: Load /data/app/~~aVhAUuYZBW0r7qcnV5Ldqw==/app.yougram-vNf7gfntTZucaSCS9C4L6w==/base.apk!/lib/arm64-v8a/libyougram_plugin_host.so using class loader ns clns-15 (caller=/data/app/~~aVhAUuYZBW0r7qcnV5Ldqw==/app.yougram-vNf7gfntTZucaSCS9C4L6w==/base.apk): ok
+12-03 08:57:35.[номер скрыт] D nativeloader: Load /data/app/~~aVhAUuYZBW0r7qcnV5Ldqw==/app.yougram-vNf7gfntTZucaSCS9C4L6w==/base.apk!/lib/arm64-v8a/libtdjsonjava.so using class loader ns clns-15 (caller=/data/app/~~aVhAUuYZBW0r7qcnV5Ldqw==/app.yougram-vNf7gfntTZucaSCS9C4L6w==/base.apk!classes2.dex): ok
+12-03 08:57:35.[номер скрыт] D nativeloader: Load /data/app/~~aVhAUuYZBW0r7qcnV5Ldqw==/app.yougram-vNf7gfntTZucaSCS9C4L6w==/base.apk!/lib/arm64-v8a/libyg_example_hello.so using class loader ns clns-15 (caller=/data/app/~~aVhAUuYZBW0r7qcnV5Ldqw==/app.yougram-vNf7gfntTZucaSCS9C4L6w==/base.apk): ok
+12-03 08:57:35.[номер скрыт] D WM-GreedyScheduler: Cancelling work ID aaa7d7a4-562a-[номер скрыт]c7224ac44
+12-03 08:57:35.[номер скрыт] I YougramPlugins: [com.yougram.example.hello] loaded: id=com.yougram.example.hello, host API 2.3, data=/data/user/0/app.yougram/files/plugin_data/com.yougram.example.hello
+12-03 08:57:35.[номер скрыт] I YougramPlugins: [com.yougram.example.hello] enabled
+12-03 08:57:35.[номер скрыт] D WM-SystemJobScheduler: Scheduling work ID aaa7d7a4-562a-[номер скрыт]c7224ac44Job ID 48
+12-03 08:57:35.[номер скрыт] D MediaCodecList: codecHandlesFormat: no format, so no extra checks
+12-03 08:57:35.[номер скрыт] D MediaCodecList: codecHandlesFormat: no format, so no extra checks
+12-03 08:57:35.[номер скрыт] I MediaCodec: Retry enabled for HDCP failure
+12-03 08:57:35.[номер скрыт] I MediaCodec: Retry enabled for HDCP failure
+12-03 08:57:35.[номер скрыт] I ApexCodecsLazy: ApexCodecs loaded
+12-03 08:57:35.[номер скрыт] I Codec2Client: Available Codec2 services: "default" "default1" "software" "__ApexCodecs__"
+12-03 08:57:35.[номер скрыт] W app.yougram: Failed to query component store for system resources: 6
+12-03 08:57:35.[номер скрыт] D CCodec  : allocate(c2.android.mp3.decoder)
+12-03 08:57:35.[номер скрыт] I CCodec  : setting up 'default' as default (vendor) store
+12-03 08:57:35.[номер скрыт] W app.yougram: Failed to query component store for system resources: 6
+12-03 08:57:35.[номер скрыт] D CCodec  : allocate(c2.android.mp3.decoder)
+12-03 08:57:35.[номер скрыт] I CCodec  : setting up 'default' as default (vendor) store
+12-03 08:57:35.[номер скрыт] I app.yougram: Method exceeds compiler instruction limit: 42958 in java.lang.Object dev.g000sha256.tdl.a.mk0.a(java.lang.String, q83)
+12-03 08:57:35.[номер скрыт] I CCodec  : Created component [c2.android.mp3.decoder] for [c2.android.mp3.decoder]
+12-03 08:57:35.[номер скрыт] D CCodecConfig: read media type: audio/mpeg
+12-03 08:57:35.[номер скрыт] I CCodec  : Created component [c2.android.mp3.decoder] for [c2.android.mp3.decoder]
+12-03 08:57:35.[номер скрыт] D CCodecConfig: read media type: audio/mpeg
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.max-count.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.max-count.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: output.subscribed-indices.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: output.subscribed-indices.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: input.buffers.allocator-ids.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: input.buffers.allocator-ids.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.allocator-ids.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.allocator-ids.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.allocator-ids.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.pool-ids.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.allocator-ids.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.pool-ids.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.pool-ids.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.pool-ids.values
+12-03 08:57:35.[номер скрыт] I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-03 08:57:35.[номер скрыт] I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-03 08:57:35.[номер скрыт] D CCodecConfig: c2 config diff is Dict {
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 coded.bitrate.value = 64000
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 input.buffers.max-size.value = 8192
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 input.delay.value = 0
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   string input.media-type.value = "audio/mpeg"
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 output.large-frame.max-size = 0
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 output.large-frame.threshold-size = 0
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   string output.media-type.value = "audio/raw"
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 raw.channel-count.value = 2
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 raw.sample-rate.value = 44100
+12-03 08:57:35.[номер скрыт] D CCodecConfig: }
+12-03 08:57:35.[номер скрыт] D CCodecConfig: c2 config diff is Dict {
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 coded.bitrate.value = 64000
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 input.buffers.max-size.value = 8192
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 input.delay.value = 0
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   string input.media-type.value = "audio/mpeg"
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 output.large-frame.max-size = 0
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 output.large-frame.threshold-size = 0
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   string output.media-type.value = "audio/raw"
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 raw.channel-count.value = 2
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 raw.sample-rate.value = 44100
+12-03 08:57:35.[номер скрыт] D CCodecConfig: }
+12-03 08:57:35.[номер скрыт] I MediaCodec: media_quality service unavailable, skipping updatePictureProfile
+12-03 08:57:35.[номер скрыт] D CCodec  : [c2.android.mp3.decoder] buffers are bound to CCodec for this session
+12-03 08:57:35.[номер скрыт] D CCodecConfig: no c2 equivalents for durationUs
+12-03 08:57:35.[номер скрыт] D CCodecConfig: no c2 equivalents for track-id
+12-03 08:57:35.[номер скрыт] D CCodecConfig: no c2 equivalents for flags
+12-03 08:57:35.[номер скрыт] I MediaCodec: media_quality service unavailable, skipping updatePictureProfile
+12-03 08:57:35.[номер скрыт] D CCodec  : [c2.android.mp3.decoder] buffers are bound to CCodec for this session
+12-03 08:57:35.[номер скрыт] D CCodecConfig: no c2 equivalents for durationUs
+12-03 08:57:35.[номер скрыт] D CCodecConfig: no c2 equivalents for track-id
+12-03 08:57:35.[номер скрыт] D CCodecConfig: no c2 equivalents for flags
+12-03 08:57:35.[номер скрыт] D CCodecConfig: c2 config diff is   c2::u32 coded.bitrate.value = 16000
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 raw.channel-count.value = 1
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 raw.sample-rate.value = 11025
+12-03 08:57:35.[номер скрыт] W Codec2Client: query -- param skipped: index = [номер скрыт].
+12-03 08:57:35.[номер скрыт] D CCodec  : encoding statistics level = 0
+12-03 08:57:35.[номер скрыт] D CCodec  : setup formats input: AMessage(what = 0x00000000) = {
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t bitrate = 16000
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t channel-count = 1
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t max-input-size = 8192
+12-03 08:57:35.[номер скрыт] D CCodec  :   string mime = "audio/mpeg"
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t sample-rate = 11025
+12-03 08:57:35.[номер скрыт] D CCodec  : }
+12-03 08:57:35.[номер скрыт] D CCodecConfig: c2 config diff is   c2::u32 coded.bitrate.value = 8000
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 raw.channel-count.value = 1
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 raw.sample-rate.value = 8000
+12-03 08:57:35.[номер скрыт] D CCodec  : setup formats output: AMessage(what = 0x00000000) = {
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t buffer-batch-max-output-size = 0
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t buffer-batch-threshold-output-size = 0
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t channel-count = 1
+12-03 08:57:35.[номер скрыт] D CCodec  :   string mime = "audio/raw"
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t sample-rate = 11025
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t android._config-pcm-encoding = 2
+12-03 08:57:35.[номер скрыт] D CCodec  : }
+12-03 08:57:35.[номер скрыт] I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-03 08:57:35.[номер скрыт] E app.yougram: Failed to query component interface for required system resources: 6
+12-03 08:57:35.[номер скрыт] W Codec2Client: query -- param skipped: index = [номер скрыт].
+12-03 08:57:35.[номер скрыт] W Codec2Client: query -- param skipped: index = [номер скрыт].
+12-03 08:57:35.[номер скрыт] W Codec2Client: query -- param skipped: index = [номер скрыт].
+12-03 08:57:35.[номер скрыт] D CCodec  : encoding statistics level = 0
+12-03 08:57:35.[номер скрыт] D CCodec  : setup formats input: AMessage(what = 0x00000000) = {
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t bitrate = 8000
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t channel-count = 1
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t max-input-size = 8192
+12-03 08:57:35.[номер скрыт] D CCodec  :   string mime = "audio/mpeg"
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t sample-rate = 8000
+12-03 08:57:35.[номер скрыт] D CCodec  : }
+12-03 08:57:35.[номер скрыт] D CCodec  : setup formats output: AMessage(what = 0x00000000) = {
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t buffer-batch-max-output-size = 0
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t buffer-batch-threshold-output-size = 0
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t channel-count = 1
+12-03 08:57:35.[номер скрыт] D CCodec  :   string mime = "audio/raw"
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t sample-rate = 8000
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t android._config-pcm-encoding = 2
+12-03 08:57:35.[номер скрыт] D CCodec  : }
+12-03 08:57:35.[номер скрыт] D C2Store : debug.c2.use_dmabufheaps set, forcing DMABUF Heaps
+12-03 08:57:35.[номер скрыт] D C2Store : Using DMABUF Heaps
+12-03 08:57:35.[номер скрыт] I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-03 08:57:35.[номер скрыт] E app.yougram: Failed to query component interface for required system resources: 6
+12-03 08:57:35.[номер скрыт] W Codec2Client: query -- param skipped: index = [номер скрыт].
+12-03 08:57:35.[номер скрыт] W Codec2Client: query -- param skipped: index = [номер скрыт].
+12-03 08:57:35.[номер скрыт] D CCodecBufferChannel: [c2.android.mp3.decoder#163] Created input block pool with allocatorID 16 => poolID 17 - OK (0)
+12-03 08:57:35.[номер скрыт] D CCodecBufferChannel: [c2.android.mp3.decoder#431] Created input block pool with allocatorID 16 => poolID 18 - OK (0)
+12-03 08:57:35.[номер скрыт] I CCodecBufferChannel: [c2.android.mp3.decoder#163] Created output block pool with allocatorID 16 => poolID 557 - OK
+12-03 08:57:35.[номер скрыт] D CCodecBufferChannel: [c2.android.mp3.decoder#163] Configured output block pool ids 557 => OK
+12-03 08:57:35.[номер скрыт] I CCodecBufferChannel: [c2.android.mp3.decoder#431] Created output block pool with allocatorID 16 => poolID 558 - OK
+12-03 08:57:35.[номер скрыт] D CCodecBufferChannel: [c2.android.mp3.decoder#431] Configured output block pool ids 558 => OK
+12-03 08:57:35.[номер скрыт] I app.yougram: Method exceeds compiler instruction limit: 42958 in java.lang.Object dev.g000sha256.tdl.a.mk0.a(java.lang.String, q83)
+12-03 08:57:35.[номер скрыт] D CCodecBuffers: [c2.android.mp3.decoder#163:Output[N]] grabBuffer failed: -12
+12-03 08:57:35.[номер скрыт] D CCodecBuffers: [c2.android.mp3.decoder#163:Output[N]] reallocating with linear buffer of size 2304
+12-03 08:57:35.[номер скрыт] D CCodecBuffers: [c2.android.mp3.decoder#431:Output[N]] grabBuffer failed: -12
+12-03 08:57:35.[номер скрыт] D CCodecBuffers: [c2.android.mp3.decoder#431:Output[N]] reallocating with linear buffer of size 2304
+12-03 08:57:35.[номер скрыт] D CCodecBufferChannel: [c2.android.mp3.decoder#163] MediaCodec discarded an unknown buffer
+12-03 08:57:35.[номер скрыт] D CCodecBufferChannel: [c2.android.mp3.decoder#163] MediaCodec discarded an unknown buffer
+12-03 08:57:35.[номер скрыт] D CCodecBufferChannel: [c2.android.mp3.decoder#163] MediaCodec discarded an unknown buffer
+12-03 08:57:35.[номер скрыт] D CCodec  : hold CodecLooper(1) until release
+12-03 08:57:35.[номер скрыт] I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-03 08:57:35.[номер скрыт] D MediaCodecList: codecHandlesFormat: no format, so no extra checks
+12-03 08:57:35.[номер скрыт] I MediaCodec: Retry enabled for HDCP failure
+12-03 08:57:35.[номер скрыт] W app.yougram: Failed to query component store for system resources: 6
+12-03 08:57:35.[номер скрыт] D CCodec  : allocate(c2.android.mp3.decoder)
+12-03 08:57:35.[номер скрыт] I CCodec  : setting up 'default' as default (vendor) store
+12-03 08:57:35.[номер скрыт] I CCodec  : Created component [c2.android.mp3.decoder] for [c2.android.mp3.decoder]
+12-03 08:57:35.[номер скрыт] D CCodecConfig: read media type: audio/mpeg
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.max-count.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: output.subscribed-indices.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: input.buffers.allocator-ids.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.allocator-ids.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.allocator-ids.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.pool-ids.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.pool-ids.values
+12-03 08:57:35.[номер скрыт] I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-03 08:57:35.[номер скрыт] D CCodecConfig: c2 config diff is Dict {
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 coded.bitrate.value = 64000
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 input.buffers.max-size.value = 8192
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 input.delay.value = 0
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   string input.media-type.value = "audio/mpeg"
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 output.large-frame.max-size = 0
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 output.large-frame.threshold-size = 0
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   string output.media-type.value = "audio/raw"
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 raw.channel-count.value = 2
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 raw.sample-rate.value = 44100
+12-03 08:57:35.[номер скрыт] D CCodecConfig: }
+12-03 08:57:35.[номер скрыт] D CCodecBufferChannel: [c2.android.mp3.decoder#431] MediaCodec discarded an unknown buffer
+12-03 08:57:35.[номер скрыт] D CCodecBufferChannel: [c2.android.mp3.decoder#431] MediaCodec discarded an unknown buffer
+12-03 08:57:35.[номер скрыт] D CCodecBufferChannel: [c2.android.mp3.decoder#431] MediaCodec discarded an unknown buffer
+12-03 08:57:35.[номер скрыт] D CCodec  : hold CodecLooper(1) until release
+12-03 08:57:35.[номер скрыт] I MediaCodec: media_quality service unavailable, skipping updatePictureProfile
+12-03 08:57:35.[номер скрыт] D CCodec  : [c2.android.mp3.decoder] buffers are bound to CCodec for this session
+12-03 08:57:35.[номер скрыт] D CCodecConfig: no c2 equivalents for durationUs
+12-03 08:57:35.[номер скрыт] D CCodecConfig: no c2 equivalents for track-id
+12-03 08:57:35.[номер скрыт] D CCodecConfig: no c2 equivalents for flags
+12-03 08:57:35.[номер скрыт] I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-03 08:57:35.[номер скрыт] D CCodecConfig: c2 config diff is   c2::u32 coded.bitrate.value = 8000
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 raw.channel-count.value = 1
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 raw.sample-rate.value = 8000
+12-03 08:57:35.[номер скрыт] W Codec2Client: query -- param skipped: index = [номер скрыт].
+12-03 08:57:35.[номер скрыт] D CCodec  : encoding statistics level = 0
+12-03 08:57:35.[номер скрыт] D CCodec  : setup formats input: AMessage(what = 0x00000000) = {
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t bitrate = 8000
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t channel-count = 1
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t max-input-size = 8192
+12-03 08:57:35.[номер скрыт] D CCodec  :   string mime = "audio/mpeg"
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t sample-rate = 8000
+12-03 08:57:35.[номер скрыт] D CCodec  : }
+12-03 08:57:35.[номер скрыт] D CCodec  : setup formats output: AMessage(what = 0x00000000) = {
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t buffer-batch-max-output-size = 0
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t buffer-batch-threshold-output-size = 0
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t channel-count = 1
+12-03 08:57:35.[номер скрыт] D CCodec  :   string mime = "audio/raw"
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t sample-rate = 8000
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t android._config-pcm-encoding = 2
+12-03 08:57:35.[номер скрыт] D CCodec  : }
+12-03 08:57:35.[номер скрыт] I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-03 08:57:35.[номер скрыт] E app.yougram: Failed to query component interface for required system resources: 6
+12-03 08:57:35.[номер скрыт] W Codec2Client: query -- param skipped: index = [номер скрыт].
+12-03 08:57:35.[номер скрыт] W Codec2Client: query -- param skipped: index = [номер скрыт].
+12-03 08:57:35.[номер скрыт] D CCodecBufferChannel: [c2.android.mp3.decoder#40] Created input block pool with allocatorID 16 => poolID 19 - OK (0)
+12-03 08:57:35.[номер скрыт] I CCodecBufferChannel: [c2.android.mp3.decoder#40] Created output block pool with allocatorID 16 => poolID 560 - OK
+12-03 08:57:35.[номер скрыт] D MediaCodecList: codecHandlesFormat: no format, so no extra checks
+12-03 08:57:35.[номер скрыт] D CCodecBufferChannel: [c2.android.mp3.decoder#40] Configured output block pool ids 560 => OK
+12-03 08:57:35.[номер скрыт] I MediaCodec: Retry enabled for HDCP failure
+12-03 08:57:35.[номер скрыт] W app.yougram: Failed to query component store for system resources: 6
+12-03 08:57:35.[номер скрыт] D CCodec  : allocate(c2.android.mp3.decoder)
+12-03 08:57:35.[номер скрыт] I CCodec  : setting up 'default' as default (vendor) store
+12-03 08:57:35.[номер скрыт] I CCodec  : Created component [c2.android.mp3.decoder] for [c2.android.mp3.decoder]
+12-03 08:57:35.[номер скрыт] D CCodecConfig: read media type: audio/mpeg
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.max-count.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: output.subscribed-indices.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: input.buffers.allocator-ids.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.allocator-ids.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.allocator-ids.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.pool-ids.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.pool-ids.values
+12-03 08:57:35.[номер скрыт] I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-03 08:57:35.[номер скрыт] D CCodecConfig: c2 config diff is Dict {
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 coded.bitrate.value = 64000
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 input.buffers.max-size.value = 8192
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 input.delay.value = 0
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   string input.media-type.value = "audio/mpeg"
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 output.large-frame.max-size = 0
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 output.large-frame.threshold-size = 0
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   string output.media-type.value = "audio/raw"
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 raw.channel-count.value = 2
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 raw.sample-rate.value = 44100
+12-03 08:57:35.[номер скрыт] D CCodecConfig: }
+12-03 08:57:35.[номер скрыт] I MediaCodec: media_quality service unavailable, skipping updatePictureProfile
+12-03 08:57:35.[номер скрыт] D CCodec  : [c2.android.mp3.decoder] buffers are bound to CCodec for this session
+12-03 08:57:35.[номер скрыт] D CCodecConfig: no c2 equivalents for durationUs
+12-03 08:57:35.[номер скрыт] D CCodecConfig: no c2 equivalents for track-id
+12-03 08:57:35.[номер скрыт] D CCodecConfig: no c2 equivalents for flags
+12-03 08:57:35.[номер скрыт] D CCodecConfig: c2 config diff is   c2::u32 coded.bitrate.value = 16000
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 raw.channel-count.value = 1
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 raw.sample-rate.value = 11025
+12-03 08:57:35.[номер скрыт] W Codec2Client: query -- param skipped: index = [номер скрыт].
+12-03 08:57:35.[номер скрыт] D CCodec  : encoding statistics level = 0
+12-03 08:57:35.[номер скрыт] D CCodec  : setup formats input: AMessage(what = 0x00000000) = {
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t bitrate = 16000
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t channel-count = 1
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t max-input-size = 8192
+12-03 08:57:35.[номер скрыт] D CCodec  :   string mime = "audio/mpeg"
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t sample-rate = 11025
+12-03 08:57:35.[номер скрыт] D CCodec  : }
+12-03 08:57:35.[номер скрыт] D CCodec  : setup formats output: AMessage(what = 0x00000000) = {
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t buffer-batch-max-output-size = 0
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t buffer-batch-threshold-output-size = 0
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t channel-count = 1
+12-03 08:57:35.[номер скрыт] D CCodec  :   string mime = "audio/raw"
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t sample-rate = 11025
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t android._config-pcm-encoding = 2
+12-03 08:57:35.[номер скрыт] D CCodec  : }
+12-03 08:57:35.[номер скрыт] I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-03 08:57:35.[номер скрыт] E app.yougram: Failed to query component interface for required system resources: 6
+12-03 08:57:35.[номер скрыт] W Codec2Client: query -- param skipped: index = [номер скрыт].
+12-03 08:57:35.[номер скрыт] W Codec2Client: query -- param skipped: index = [номер скрыт].
+12-03 08:57:35.[номер скрыт] D CCodecBufferChannel: [c2.android.mp3.decoder#891] Created input block pool with allocatorID 16 => poolID 20 - OK (0)
+12-03 08:57:35.[номер скрыт] I CCodecBufferChannel: [c2.android.mp3.decoder#891] Created output block pool with allocatorID 16 => poolID 562 - OK
+12-03 08:57:35.[номер скрыт] D CCodecBufferChannel: [c2.android.mp3.decoder#891] Configured output block pool ids 562 => OK
+12-03 08:57:35.[номер скрыт] D CCodecBufferChannel: [c2.android.mp3.decoder#40] MediaCodec discarded an unknown buffer
+12-03 08:57:35.[номер скрыт] D CCodecBufferChannel: [c2.android.mp3.decoder#40] MediaCodec discarded an unknown buffer
+12-03 08:57:35.[номер скрыт] D CCodecBufferChannel: [c2.android.mp3.decoder#40] MediaCodec discarded an unknown buffer
+12-03 08:57:35.[номер скрыт] D CCodec  : hold CodecLooper(1) until release
+12-03 08:57:35.[номер скрыт] I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-03 08:57:35.[номер скрыт] D MediaCodecList: codecHandlesFormat: no format, so no extra checks
+12-03 08:57:35.[номер скрыт] I MediaCodec: Retry enabled for HDCP failure
+12-03 08:57:35.[номер скрыт] W app.yougram: Failed to query component store for system resources: 6
+12-03 08:57:35.[номер скрыт] D CCodec  : allocate(c2.android.mp3.decoder)
+12-03 08:57:35.[номер скрыт] I CCodec  : setting up 'default' as default (vendor) store
+12-03 08:57:35.[номер скрыт] I CCodec  : Created component [c2.android.mp3.decoder] for [c2.android.mp3.decoder]
+12-03 08:57:35.[номер скрыт] D CCodecConfig: read media type: audio/mpeg
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.max-count.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: output.subscribed-indices.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: input.buffers.allocator-ids.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.allocator-ids.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.allocator-ids.values
+12-03 08:57:35.[номер скрыт] D CCodec  : hold CodecLooper(1) until release
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.pool-ids.values
+12-03 08:57:35.[номер скрыт] D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.pool-ids.values
+12-03 08:57:35.[номер скрыт] I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-03 08:57:35.[номер скрыт] I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-03 08:57:35.[номер скрыт] W AMessage: failed to deliver message as target handler 12 is gone.
+12-03 08:57:35.[номер скрыт] D CCodecConfig: c2 config diff is Dict {
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 coded.bitrate.value = 64000
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 input.buffers.max-size.value = 8192
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 input.delay.value = 0
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   string input.media-type.value = "audio/mpeg"
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 output.large-frame.max-size = 0
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 output.large-frame.threshold-size = 0
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   string output.media-type.value = "audio/raw"
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 raw.channel-count.value = 2
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 raw.sample-rate.value = 44100
+12-03 08:57:35.[номер скрыт] D CCodecConfig: }
+12-03 08:57:35.[номер скрыт] I MediaCodec: media_quality service unavailable, skipping updatePictureProfile
+12-03 08:57:35.[номер скрыт] D CCodec  : [c2.android.mp3.decoder] buffers are bound to CCodec for this session
+12-03 08:57:35.[номер скрыт] D CCodecConfig: no c2 equivalents for durationUs
+12-03 08:57:35.[номер скрыт] D CCodecConfig: no c2 equivalents for track-id
+12-03 08:57:35.[номер скрыт] D CCodecConfig: no c2 equivalents for flags
+12-03 08:57:35.[номер скрыт] D CCodecConfig: c2 config diff is   c2::u32 coded.bitrate.value = 8000
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 raw.channel-count.value = 1
+12-03 08:57:35.[номер скрыт] D CCodecConfig:   c2::u32 raw.sample-rate.value = 8000
+12-03 08:57:35.[номер скрыт] W Codec2Client: query -- param skipped: index = [номер скрыт].
+12-03 08:57:35.[номер скрыт] D CCodec  : encoding statistics level = 0
+12-03 08:57:35.[номер скрыт] D CCodec  : setup formats input: AMessage(what = 0x00000000) = {
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t bitrate = 8000
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t channel-count = 1
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t max-input-size = 8192
+12-03 08:57:35.[номер скрыт] D CCodec  :   string mime = "audio/mpeg"
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t sample-rate = 8000
+12-03 08:57:35.[номер скрыт] D CCodec  : }
+12-03 08:57:35.[номер скрыт] D CCodec  : setup formats output: AMessage(what = 0x00000000) = {
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t buffer-batch-max-output-size = 0
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t buffer-batch-threshold-output-size = 0
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t channel-count = 1
+12-03 08:57:35.[номер скрыт] D CCodec  :   string mime = "audio/raw"
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t sample-rate = 8000
+12-03 08:57:35.[номер скрыт] D CCodec  :   int32_t android._config-pcm-encoding = 2
+12-03 08:57:35.[номер скрыт] D CCodec  : }
+12-03 08:57:35.[номер скрыт] I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-03 08:57:35.[номер скрыт] E app.yougram: Failed to query component interface for required system resources: 6
+12-03 08:57:35.[номер скрыт] W Codec2Client: query -- param skipped: index = [номер скрыт].
+12-03 08:57:35.[номер скрыт] W Codec2Client: query -- param skipped: index = [номер скрыт].
+12-03 08:57:35.[номер скрыт] D CCodecBufferChannel: [c2.android.mp3.decoder#365] Created input block pool with allocatorID 16 => poolID 21 - OK (0)
+12-03 08:57:35.[номер скрыт] I CCodecBufferChannel: [c2.android.mp3.decoder#365] Created output block pool with allocatorID 16 => poolID 564 - OK
+12-03 08:57:35.[номер скрыт] D CCodecBufferChannel: [c2.android.mp3.decoder#365] Configured output block pool ids 564 => OK
+12-03 08:57:35.[номер скрыт] D CCodecBufferChannel: [c2.android.mp3.decoder#365] MediaCodec discarded an unknown buffer
+12-03 08:57:35.[номер скрыт] D CCodecBufferChannel: [c2.android.mp3.decoder#365] MediaCodec discarded an unknown buffer
+12-03 08:57:35.[номер скрыт] D CCodecBufferChannel: [c2.android.mp3.decoder#365] MediaCodec discarded an unknown buffer
+12-03 08:57:35.[номер скрыт] D CCodec  : hold CodecLooper(1) until release
+12-03 08:57:35.[номер скрыт] I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-03 08:57:36.[номер скрыт] I app.yougram: Method exceeds compiler instruction limit: 42958 in java.lang.Object dev.g000sha256.tdl.a.mk0.a(java.lang.String, q83)
+12-03 08:57:37.[номер скрыт] I app.yougram: Method exceeds compiler instruction limit: 42958 in java.lang.Object dev.g000sha256.tdl.a.mk0.a(java.lang.String, q83)
+--------- beginning of system
+12-03 08:57:37.[номер скрыт] I DisplayManager: Choreographer implicitly registered for the refresh rate.
+12-03 08:57:37.[номер скрыт] D libMEOW : meow new tls: 0xb40000779ae18100
+12-03 08:57:37.[номер скрыт] D libMEOW : meow reload base cfg path: na
+12-03 08:57:37.[номер скрыт] D libMEOW : meow reload overlay cfg path: na
+12-03 08:57:37.[номер скрыт] W QT      : qt_process_init() called
+12-03 08:57:37.[номер скрыт] E QT      : [QT]file does not exist
+12-03 08:57:37.[номер скрыт] W QT      : Support!!
+12-03 08:57:37.[номер скрыт] D libMEOW : applied 0 plugin for [app.yougram].
+12-03 08:57:37.[номер скрыт] D DesktopExperienceFlags: Toggle override initialized to: false
+12-03 08:57:37.[номер скрыт] D CompatChangeReporter: Compat change id reported: 377864165; UID 10465; state: ENABLED
+12-03 08:57:38.[номер скрыт] D WindowOnBackDispatcher: setTopOnBackInvokedCallback (unwrapped): android.app.Activity$$ExternalSyntheticLambda0@176dde0
+12-03 08:57:38.[номер скрыт] D VRI[LauncherClassic]: WindowInsets changed: 1220x2712 statusBars:[0,102,0,0] navigationBars:[0,0,0,69] mandatorySystemGestures:[0,136,0,92] 
+12-03 08:57:38.[номер скрыт] I Surface : Creating surface for consumer unnamed-24723-0 with slotExpansion=1 for 64 slots
+12-03 08:57:38.[номер скрыт] I Surface : GED KPI: probe ioctl returned 0 eError=0 is_ged_kpi_enabled=1
+12-03 08:57:38.[номер скрыт] I Surface : Creating surface for consumer VRI[LauncherClassic]#0(BLAST Consumer)0 with slotExpansion=1 for 64 slots
+12-03 08:57:38.[номер скрыт] I app.yougram: Method exceeds compiler instruction limit: 42958 in java.lang.Object dev.g000sha256.tdl.a.mk0.a(java.lang.String, q83)
+12-03 08:57:38.[номер скрыт] D InsetsController: hide(ime())
+12-03 08:57:38.[номер скрыт] I ImeTracker: app.yougram:9e5a29aa: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-03 08:57:38.[номер скрыт] I app.yougram: Method exceeds compiler instruction limit: 42958 in java.lang.Object dev.g000sha256.tdl.a.mk0.a(java.lang.String, q83)
+12-03 08:57:38.[номер скрыт] I app.yougram: Method exceeds compiler instruction limit: 42958 in java.lang.Object dev.g000sha256.tdl.a.mk0.a(java.lang.String, q83)
+12-03 08:57:38.[номер скрыт] I app.yougram: Method exceeds compiler instruction limit: 42958 in java.lang.Object dev.g000sha256.tdl.a.mk0.a(java.lang.String, q83)
+12-03 08:57:38.[номер скрыт] I app.yougram: Method exceeds compiler instruction limit: 42958 in java.lang.Object dev.g000sha256.tdl.a.mk0.a(java.lang.String, q83)
+12-03 08:57:38.[номер скрыт] I app.yougram: Method exceeds compiler instruction limit: 42958 in java.lang.Object dev.g000sha256.tdl.a.mk0.a(java.lang.String, q83)
+12-03 08:57:38.[номер скрыт] W app.yougram: Missing inline cache for void lt0.c3(dev.g000sha256.tdl.dto.File)
+12-03 08:57:38.[номер скрыт] I app.yougram: Method exceeds compiler instruction limit: 42958 in java.lang.Object dev.g000sha256.tdl.a.mk0.a(java.lang.String, q83)
+12-03 08:57:39.[номер скрыт] I app.yougram: Compiler allocated 10MB to compile void np3.e(yo, hi2, vi2, java.lang.Long, vi2, hi2, hi2, fi2, i91, int)
+12-03 08:57:39.[номер скрыт] I app.yougram: Method exceeds compiler instruction limit: 42958 in java.lang.Object dev.g000sha256.tdl.a.mk0.a(java.lang.String, q83)
+12-03 08:57:39.[номер скрыт] I app.yougram: Method exceeds compiler instruction limit: 42958 in java.lang.Object dev.g000sha256.tdl.a.mk0.a(java.lang.String, q83)
+12-03 08:57:39.[номер скрыт] I app.yougram: Method exceeds compiler instruction limit: 42958 in java.lang.Object dev.g000sha256.tdl.a.mk0.a(java.lang.String, q83)
+12-03 08:57:39.[номер скрыт] I app.yougram: Method exceeds compiler instruction limit: 42958 in java.lang.Object dev.g000sha256.tdl.a.mk0.a(java.lang.String, q83)
+12-03 08:57:39.[номер скрыт] W app.yougram: Missing inline cache for bh qh0.b(qh0, long, ex1, float, int)
+12-03 08:57:39.[номер скрыт] I app.yougram: Method exceeds compiler instruction limit: 42958 in java.lang.Object dev.g000sha256.tdl.a.mk0.a(java.lang.String, q83)
+12-03 08:57:40.[номер скрыт] I app.yougram: Method exceeds compiler instruction limit: 42958 in java.lang.Object dev.g000sha256.tdl.a.mk0.a(java.lang.String, q83)
+12-03 08:57:40.[номер скрыт] D BufferPoolAccessor2.0: bufferpool2 0xb40000760ad68528 : 0(0 size) total buffers - 0(0 size) used buffers - 0/5 (recycle/alloc) - 4/136 (fetch/transfer)
+12-03 08:57:40.[номер скрыт] D BufferPoolAccessor2.0: evictor expired: 1, evicted: 1
+12-03 08:57:41.[номер скрыт] D ProfileInstaller: Skipping profile installation for app.yougram
+12-03 08:57:41.[номер скрыт] D WindowOnBackDispatcher: setTopOnBackInvokedCallback (unwrapped): ue4@b9d2a13
+12-03 08:57:41.[номер скрыт] D BufferPoolAccessor2.0: bufferpool2 0xb40000760ad63d78 : 0(0 size) total buffers - 0(0 size) used buffers - 0/5 (recycle/alloc) - 4/32 (fetch/transfer)
+12-03 08:57:41.[номер скрыт] D BufferPoolAccessor2.0: bufferpool2 0xb40000760ad5c2e8 : 0(0 size) total buffers - 0(0 size) used buffers - 0/5 (recycle/alloc) - 4/42 (fetch/transfer)
+12-03 08:57:41.[номер скрыт] D BufferPoolAccessor2.0: bufferpool2 0xb40000760ad4b8f8 : 0(0 size) total buffers - 0(0 size) used buffers - 0/5 (recycle/alloc) - 8/172 (fetch/transfer)
+12-03 08:57:41.[номер скрыт] D BufferPoolAccessor2.0: bufferpool2 0xb40000760ad61188 : 0(0 size) total buffers - 0(0 size) used buffers - 0/5 (recycle/alloc) - 10/32 (fetch/transfer)
+12-03 08:57:41.[номер скрыт] D BufferPoolAccessor2.0: evictor expired: 4, evicted: 4
+12-03 08:57:44.[номер скрыт] D WindowOnBackDispatcher: setTopOnBackInvokedCallback (unwrapped): android.app.Dialog$$ExternalSyntheticLambda2@3159e8e
+12-03 08:57:44.[номер скрыт] I Surface : Creating surface for consumer unnamed-24723-1 with slotExpansion=1 for 64 slots
+12-03 08:57:44.[номер скрыт] I Surface : Creating surface for consumer VRI[LauncherClassic]#1(BLAST Consumer)1 with slotExpansion=1 for 64 slots
+12-03 08:57:44.[номер скрыт] D InsetsController: hide(ime())
+12-03 08:57:44.[номер скрыт] I ImeTracker: app.yougram:ab71f90c: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-03 08:57:44.[номер скрыт] D WindowOnBackDispatcher: setTopOnBackInvokedCallback (unwrapped): ue4@b7afa02
+12-03 08:57:46.[номер скрыт] D WindowOnBackDispatcher: setTopOnBackInvokedCallback (unwrapped): null
+12-03 08:57:46.[номер скрыт] D WindowOnBackDispatcher: setTopOnBackInvokedCallback (unwrapped): android.app.Dialog$$ExternalSyntheticLambda2@d0db75b
+12-03 08:57:46.[номер скрыт] D WindowOnBackDispatcher: setTopOnBackInvokedCallback (unwrapped): ue4@816fbf8
+12-03 08:57:46.[номер скрыт] I Surface : Creating surface for consumer unnamed-24723-2 with slotExpansion=1 for 64 slots
+12-03 08:57:46.[номер скрыт] I Surface : Creating surface for consumer VRI[LauncherClassic]#2(BLAST Consumer)2 with slotExpansion=1 for 64 slots
+12-03 08:57:46.[номер скрыт] D InsetsController: hide(ime())
+12-03 08:57:46.[номер скрыт] I ImeTracker: app.yougram:f67d851f: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-03 08:57:49.[номер скрыт] I app.yougram: Method exceeds compiler instruction limit: 42958 in java.lang.Object dev.g000sha256.tdl.a.mk0.a(java.lang.String, q83)
+12-03 08:57:49.[номер скрыт] D WindowOnBackDispatcher: setTopOnBackInvokedCallback (unwrapped): null
+12-03 08:57:49.[номер скрыт] D InsetsController: hide(ime())
+12-03 08:57:49.[номер скрыт] I ImeTracker: app.yougram:a29a220f: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+---- crash_last.log ----
+thread=main
+java.lang.IllegalArgumentException: Key "" was already used. If you are using LazyColumn/Row please make sure you provide a unique key for each item.
+	at p13.a(SourceFile:2)
+	at bc3.s(SourceFile:155)
+	at je3.b(SourceFile:29)
+	at y10.u(SourceFile:13)
+	at wc3.C(SourceFile:20)
+	at xc3.b(SourceFile:54)
+	at yc3.a(SourceFile:883)
+	at yh1.invoke(SourceFile:117)
+	at dc3.b(SourceFile:70)
+	at d23.w(SourceFile:37)
+	at wo5.e(SourceFile:0)
+	at nb3.w(SourceFile:10)
+	at ud3.e(SourceFile:0)
+	at nb3.w(SourceFile:10)
+	at k92.e(SourceFile:105)
+	at nb3.w(SourceFile:10)
+	at nr3.a(SourceFile:405)
+	at ns5.d(SourceFile:232)
+	at or3.x0(SourceFile:146)
+	at or3.w(SourceFile:83)
+	at l55.l(SourceFile:298)
+	at u41.b(SourceFile:42)
+	at d23.w(SourceFile:37)
+	at fj4.e(SourceFile:32)
+	at nb3.w(SourceFile:10)
+	at op5.e(SourceFile:113)
+	at nb3.w(SourceFile:10)
+	at k92.e(SourceFile:105)
+	at nb3.w(SourceFile:10)
+	at nr3.a(SourceFile:405)
+	at ns5.d(SourceFile:301)
+	at or3.x0(SourceFile:146)
+	at mr3.e(SourceFile:55)
+	at mr3.p(SourceFile:42)
+	at mr3.m(SourceFile:164)
+	at he.r(SourceFile:34)
+	at he.dispatchDraw(SourceFile:16)
+	at android.view.View.draw(View.java:25529)
+	at android.view.View.updateDisplayListIfDirty(View.java:24373)
+	at android.view.ViewGroup.recreateChildDisplayList(ViewGroup.java:4697)
+	at android.view.ViewGroup.dispatchGetDisplayList(ViewGroup.java:4670)
+	at android.view.View.updateDisplayListIfDirty(View.java:24327)
+	at android.view.ViewGroup.recreateChildDisplayList(ViewGroup.java:4697)
+	at android.view.ViewGroup.dispatchGetDisplayList(ViewGroup.java:4670)
+	at android.view.View.updateDisplayListIfDirty(View.java:24327)
+	at android.view.ViewGroup.recreateChildDisplayList(ViewGroup.java:4697)
+	at android.view.ViewGroup.dispatchGetDisplayList(ViewGroup.java:4670)
+	at android.view.View.updateDisplayListIfDirty(View.java:24327)
+	at android.view.ViewGroup.recreateChildDisplayList(ViewGroup.java:4697)
+	at android.view.ViewGroup.dispatchGetDisplayList(ViewGroup.java:4670)
+	at android.view.View.updateDisplayListIfDirty(View.java:24327)
+	at android.view.ThreadedRenderer.updateViewTreeDisplayList(ThreadedRenderer.java:726)
+	at android.view.ThreadedRenderer.updateRootDisplayList(ThreadedRenderer.java:732)
+	at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:830)
+	at android.view.ViewRootImpl.draw(ViewRootImpl.java:6330)
+	at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:5980)
+	at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:4913)
+	at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:3357)
+	at android.view.ViewRootImpl$TraversalCallback.onVsync(ViewRootImpl.java:11465)
+	at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1673)
+	at android.view.Choreographer.doCallbacks(Choreographer.java:1261)
+	at android.view.Choreographer.doFrame(Choreographer.java:1218)
+	at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1649)
+	at android.os.Handler.handleCallback(Handler.java:1095)
+	at android.os.Handler.dispatchMessageImpl(Handler.java:135)
+	at android.os.Handler.dispatchMessage(Handler.java:125)
+	at android.os.Looper.loopOnce(Looper.java:296)
+	at android.os.Looper.loop(Looper.java:397)
+	at android.app.ActivityThread.main(ActivityThread.java:9593)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:580)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:976)

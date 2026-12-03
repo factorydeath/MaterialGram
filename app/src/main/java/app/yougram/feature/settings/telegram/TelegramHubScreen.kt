@@ -3,7 +3,6 @@ package app.yougram.feature.settings.telegram
 import app.yougram.core.i18n.tr
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CardGiftcard
@@ -16,6 +15,7 @@ import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import app.yougram.core.i18n.Text
+import app.yougram.core.ui.component.ReportErrorEffect
 import app.yougram.core.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -49,11 +48,12 @@ fun TelegramHubScreen(
     val state by viewModel.state.collectAsState()
     var askDialog by remember { mutableStateOf(false) }
 
-    val context = LocalContext.current
     val openUrl = app.yougram.core.ui.component.LocalOpenLink.current
-    LaunchedEffect(state.error) {
-        state.error?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
-    }
+    ReportErrorEffect(
+        error = state.error,
+        onDismiss = viewModel::dismissError,
+        title = tr("Не удалось выполнить действие"),
+    )
 
     SettingsPageColumn(contentPadding) {
         SettingGroup {

@@ -2,22 +2,20 @@ package app.yougram.feature.update.ui
 
 import app.yougram.core.i18n.tr
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import app.yougram.core.i18n.Text
 import app.yougram.core.ui.component.TextButton
+import app.yougram.core.ui.format.MarkdownContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.yougram.BuildConfig
@@ -43,12 +41,6 @@ fun UpdateAvailableDialog(
     }
     if (postponed == info.versionName) return
 
-    val lines = remember(info) {
-        info.notes.lines()
-            .map { it.trim().trimStart('-', '*', '•', '·').trim() }
-            .filter { it.isNotEmpty() }
-    }
-
     AlertDialog(
         onDismissRequest = { updater.postpone() },
         title = { Text(tr("Обновление {0}", info.versionName)) },
@@ -60,20 +52,19 @@ fun UpdateAvailableDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text("Что изменилось:", style = MaterialTheme.typography.titleSmall)
-                Column(
-                    Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp)
+                        .verticalScroll(rememberScrollState()),
                 ) {
-                    if (lines.isEmpty()) {
+                    if (info.notes.isBlank()) {
                         Text("Список изменений не указан.", style = MaterialTheme.typography.bodyMedium)
                     } else {
-                        lines.forEach { line ->
-                            Row {
-                                Text("•", color = MaterialTheme.colorScheme.primary)
-                                Spacer(Modifier.width(8.dp))
-                                Text(line, style = MaterialTheme.typography.bodyMedium)
-                            }
-                        }
+                        MarkdownContent(
+                            markdown = info.notes,
+                            bodyStyle = MaterialTheme.typography.bodyMedium,
+                        )
                     }
                 }
             }

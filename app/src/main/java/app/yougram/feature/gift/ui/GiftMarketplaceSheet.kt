@@ -76,7 +76,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.yougram.core.i18n.tr
+import app.yougram.core.ui.component.InlineErrorCard
 import app.yougram.core.ui.component.LoadingIndicator
+import app.yougram.core.ui.error.toUserError
+import app.yougram.core.ui.format.formatStars
 import app.yougram.core.ui.component.OutlinedButton
 import app.yougram.feature.chat.data.ChatRepository
 import app.yougram.feature.gift.data.AuctionInfoUi
@@ -128,6 +131,7 @@ fun GiftMarketplaceSheet(
     var detailsBusy by remember { mutableStateOf(false) }
     var auctionEntry by remember { mutableStateOf<GiftCatalogEntry?>(null) }
     var auctionInfo by remember { mutableStateOf<AuctionInfoUi?>(null) }
+    var auctionError by remember { mutableStateOf<String?>(null) }
     var sendRegular by remember { mutableStateOf<GiftCatalogEntry?>(null) }
 
     LaunchedEffect(catalogTick) {
@@ -189,8 +193,16 @@ fun GiftMarketplaceSheet(
     fun openAuction(item: GiftCatalogEntry) {
         auctionEntry = item
         auctionInfo = null
+        auctionError = null
         scope.launch {
-            auctionInfo = runCatching { giftRepository.auctionState(item.auctionId.orEmpty()) }.getOrNull()
+            try {
+                auctionInfo = giftRepository.auctionState(item.auctionId.orEmpty())
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Раньше ошибка молча превращалась в null — диалог навсегда оставался со спиннером.
+                auctionError = e.toUserError(tr("Не удалось загрузить аукцион")).message
+            }
         }
     }
 
@@ -228,7 +240,7 @@ fun GiftMarketplaceSheet(
                     MarketHeader(
                         title = tr("Подарки и NFT"),
                         subtitle = buildString {
-                            if (balance != null) append(tr("⭐ {0}", balance!!)) else append(tr("Загрузка баланса…"))
+                            if (balance != null) append(tr("⭐ {0}", formatStars(balance!!))) else append(tr("Загрузка баланса…"))
                             if (catalog.isNotEmpty()) append(" · ").append(tr("{0} коллекций", catalog.size))
                         },
                         onClose = onDismiss,
@@ -512,7 +524,13 @@ fun GiftMarketplaceSheet(
             title = { Text(tr("Аукцион: {0}", entry.title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (info == null) {
+                    val loadError = auctionError
+                    if (loadError != null) {
+                        InlineErrorCard(
+                            error = loadError.toUserError(tr("Не удалось загрузить аукцион")),
+                            onRetry = { openAuction(entry) },
+                        )
+                    } else if (info == null) {
                         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                             LoadingIndicator(Modifier.size(28.dp))
                         }
@@ -533,7 +551,7 @@ fun GiftMarketplaceSheet(
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                                 Text(
-                                    tr("Минимальная ставка: ⭐ {0}", info.minBid),
+                                    tr("Минимальная ставка: ⭐ {0}", formatStars(info.minBid)),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
                                 )
@@ -545,7 +563,7 @@ fun GiftMarketplaceSheet(
                                     modifier = Modifier.heightIn(min = 40.dp),
                                     selected = bidText == preset.toString(),
                                     onClick = { bidText = preset.toString() },
-                                    label = { Text("⭐ $preset") },
+                                    label = { Text("⭐ ${formatStars(preset)}") },
                                 )
                             }
                         }
@@ -554,11 +572,12 @@ fun GiftMarketplaceSheet(
                             onValueChange = { bidText = it.filter(Char::isDigit) },
                             label = { Text(tr("Ваша ставка (⭐)")) },
                             singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     } else {
-                        Text(tr("Аукцион завершён · средняя цена ⭐ {0}", info.minBid))
+                        Text(tr("Аукцион завершён · средняя цена ⭐ {0}", formatStars(info.minBid)))
                     }
                 }
             },
@@ -571,7 +590,7 @@ fun GiftMarketplaceSheet(
                                 runCatching {
                                     giftRepository.placeAuctionBid(entry.id, bid, defaultRecipientChatId, "", false)
                                 }.onSuccess {
-                                    Toast.makeText(context, tr("Ставка ⭐ {0} принята", bid), Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, tr("Ставка ⭐ {0} принята", formatStars(bid)), Toast.LENGTH_SHORT).show()
                                     auctionEntry = null
                                 }.onFailure {
                                     Toast.makeText(context, it.message ?: tr("Ошибка ставки"), Toast.LENGTH_LONG).show()
@@ -587,7 +606,7 @@ fun GiftMarketplaceSheet(
 
     sendRegular?.let { item ->
         RecipientPickerDialog(
-            title = tr("Отправить подарок · ⭐ {0}", item.starCount),
+            title = tr("Отправить подарок · ⭐ {0}", formatStars(item.starCount)),
             subtitle = item.title.ifBlank { tr("Выберите получателя") },
             chatRepository = chatRepository,
             includeSelf = true,
@@ -675,7 +694,7 @@ private fun CollectionHero(
     val edge = tdRgbColor(item.bgEdgeColor, Color(0xFF1B1B22))
     val soldOut = item.isSoldOut
     val hasResale = item.resaleCount > 0
-    val price = if (hasResale) tr("от ⭐ {0}", item.minResaleStarCount) else "⭐ ${item.starCount}"
+    val price = if (hasResale) tr("от ⭐ {0}", formatStars(item.minResaleStarCount)) else "⭐ ${formatStars(item.starCount)}"
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(
             Modifier
@@ -749,7 +768,7 @@ private fun CollectionHero(
             ) {
                 Icon(Icons.Filled.CardGiftcard, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(if (soldOut) tr("Распродано") else tr("Отправить · ⭐ {0}", item.starCount))
+                Text(if (soldOut) tr("Распродано") else tr("Отправить · ⭐ {0}", formatStars(item.starCount)))
             }
             if (item.auctionId != null) {
                 OutlinedButton(onClick = onAuction) {

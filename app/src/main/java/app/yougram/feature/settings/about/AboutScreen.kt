@@ -59,10 +59,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -95,13 +97,22 @@ private const val FORK_CHAT_URL = "https://t.me/yougramfork"
 private const val DISCORD_URL = "https://discord.gg/xzd2mpJWU"
 private const val TIKTOK_URL = "https://www.tiktok.com/@julfiy0"
 
-private data class Credit(val name: String, val role: String, val userId: Long)
+private data class Credit(
+    val name: String,
+    val role: String,
+    val url: String,
+    /** Локальная аватарка; null — рисуется иконка человека. */
+    val avatar: Int? = null,
+)
 
-// TODO: впиши реальных людей и их Telegram ID (числовой id аккаунта)
 private val credits = listOf(
-    Credit("julfy", "Разработка", 5558165896L),
-    Credit("Дизайнер", "Дизайн интерфейса", 5558165896L),
-    Credit("Переводчик", "Локализация", 123456789L),
+    Credit(
+        name = "factorydeath",
+        role = "Разработчик Yougram",
+        url = "https://github.com/factorydeath",
+        avatar = R.drawable.ava_factorydeath,
+    ),
+    Credit("julfy", "Разработка", "tg://user?id=5558165896"),
 )
 
 private enum class DebugConfirm { ExportLogs, ResetSettings, ClearDatabase }
@@ -305,8 +316,9 @@ fun AboutScreen(
                     SettingRow(
                         title = c.name,
                         subtitle = c.role,
-                        icon = Icons.Filled.Person,
-                        onClick = { openUrl("tg://user?id=${c.userId}") },
+                        icon = if (c.avatar == null) Icons.Filled.Person else null,
+                        iconImage = c.avatar?.let { ImageBitmap.imageResource(it) },
+                        onClick = { openUrl(c.url) },
                     )
                 }
             }

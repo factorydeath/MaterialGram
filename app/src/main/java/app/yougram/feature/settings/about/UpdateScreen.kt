@@ -54,6 +54,7 @@ import app.yougram.core.settings.GlassSettings
 import app.yougram.core.telegram.getOrThrow
 import app.yougram.core.ui.glass.BackdropState
 import app.yougram.core.ui.glass.glass
+import app.yougram.core.ui.format.MarkdownContent
 import app.yougram.feature.settings.component.SectionLabel
 import app.yougram.feature.settings.component.SettingGroup
 import app.yougram.feature.settings.component.SettingRow
@@ -171,32 +172,16 @@ fun UpdateScreen(
             }
             if (info.notes.isNotBlank()) {
                 SectionLabel("Что нового")
-                val lines = remember(info) { info.notes.changelogLines() }
                 Surface(
                     Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
-                    Column(
-                        Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (lines.isEmpty()) {
-                            Text(
-                                "Список изменений не указан.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        } else {
-                            lines.forEach { line ->
-                                Row {
-                                    Text("•", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(line, style = MaterialTheme.typography.bodyLarge)
-                                }
-                            }
-                        }
-                    }
+                    MarkdownContent(
+                        markdown = info.notes,
+                        bodyStyle = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                    )
                 }
             }
         } else {
@@ -344,9 +329,3 @@ private fun UpdateActions(updater: AppUpdater, s: UpdateState) {
         ) { Text(label, style = MaterialTheme.typography.titleMedium) }
     }
 }
-
-/** Разбивает текст `notes` на пункты: по строкам, убирая маркеры «-», «*», «•». */
-private fun String.changelogLines(): List<String> =
-    lines()
-        .map { it.trim().trimStart('-', '*', '•', '·').trim() }
-        .filter { it.isNotEmpty() }

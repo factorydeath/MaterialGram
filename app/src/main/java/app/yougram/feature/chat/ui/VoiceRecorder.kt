@@ -3,6 +3,7 @@ package app.yougram.feature.chat.ui
 import android.content.Context
 import android.media.MediaRecorder
 import java.io.File
+import kotlin.math.sqrt
 
 /** Запись голосового в ogg/opus — формат, который Telegram принимает как голосовое сообщение. */
 class VoiceRecorder(private val context: Context) {
@@ -11,6 +12,13 @@ class VoiceRecorder(private val context: Context) {
     private var startedAt = 0L
 
     val isRecording: Boolean get() = recorder != null
+
+    /** Текущая громкость записи 0..1 — для живой волны в интерфейсе. */
+    fun amplitude(): Float {
+        val r = recorder ?: return 0f
+        val raw = runCatching { r.maxAmplitude }.getOrDefault(0) / 32767f
+        return sqrt(raw.coerceIn(0f, 1f))
+    }
 
     fun start(): Boolean {
         if (recorder != null) return true

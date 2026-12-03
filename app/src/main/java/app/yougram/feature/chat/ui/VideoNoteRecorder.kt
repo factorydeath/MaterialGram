@@ -21,6 +21,16 @@ import androidx.camera.video.Recording
 import androidx.camera.video.VideoCapture
 import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,7 +42,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
@@ -55,6 +64,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,7 +72,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -70,6 +85,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import app.yougram.core.settings.CameraApiChoice
 import app.yougram.core.settings.CameraPrefs
 import app.yougram.core.settings.VideoCameraChoice
+import app.yougram.core.ui.rememberReduceMotion
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.io.File
@@ -155,6 +171,42 @@ fun VideoNoteRecorderOverlay(
         if (!closed) {
             closed = true
             onDismiss()
+        }
+    }
+
+    val reduceMotion = rememberReduceMotion()
+    var appeared by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { appeared = true }
+    val enter by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "roundEnter",
+    )
+    val pulseTransition = rememberInfiniteTransition(label = "roundPulse")
+    val pulse by pulseTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1700, easing = LinearEasing), RepeatMode.Restart),
+        label = "roundPulseValue",
+    )
+    val spin by pulseTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart),
+        label = "roundSpin",
+    )
+    // Прогресс кольца обновляется чаще секунды, чтобы дуга росла плавно, а не прыгала раз в секунду.
+    var recordProgress by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(recordingState) {
+        if (!recordingState) {
+            recordProgress = 0f
+            return@LaunchedEffect
+        }
+        val started = System.currentTimeMillis()
+        while (true) {
+            val elapsed = (System.currentTimeMillis() - started).coerceAtLeast(0L)
+            recordProgress = (elapsed % (MAX_SECONDS * 1000L)) / (MAX_SECONDS * 1000f)
+            delay(80)
         }
     }
 
@@ -350,7 +402,7 @@ fun VideoNoteRecorderOverlay(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.82f))
+            .background(Color.Black.copy(alpha = 0.82f * enter))
             .systemBarsPadding()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -359,20 +411,68 @@ fun VideoNoteRecorderOverlay(
             ),
     ) {
         Column(
-            Modifier.align(Alignment.Center).verticalScroll(rememberScrollState()),
+            Modifier
+                .align(Alignment.Center)
+                .graphicsLayer {
+                    alpha = enter
+                    val s = 0.9f + 0.1f * enter
+                    scaleX = s
+                    scaleY = s
+                }
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                val ring = when (hold) {
+            val ringColor by androidx.compose.animation.animateColorAsState(
+                targetValue = when (hold) {
                     HOLD_CANCELLED, HOLD_RELEASE_CANCEL -> MaterialTheme.colorScheme.error
                     HOLD_LOCKED -> MaterialTheme.colorScheme.primary
-                    else -> Color.White.copy(alpha = 0.24f)
+                    else -> Color.White.copy(alpha = 0.35f)
+                },
+                animationSpec = tween(200),
+                label = "roundRingColor",
+            )
+            Box(Modifier.size(296.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val stroke = 4.dp.toPx()
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    val radius = (size.minDimension - stroke) / 2f - 2.dp.toPx()
+                    val topLeft = Offset(center.x - radius, center.y - radius)
+                    val arcSize = Size(radius * 2f, radius * 2f)
+                    drawCircle(Color.White.copy(alpha = 0.18f), radius, center, style = Stroke(stroke))
+                    if (recordProgress > 0f) {
+                        drawArc(
+                            color = ringColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f * recordProgress.coerceIn(0f, 1f),
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(stroke, cap = StrokeCap.Round),
+                        )
+                    }
+                    if (recordingState) {
+                        drawArc(
+                            color = ringColor.copy(alpha = 0.7f),
+                            startAngle = (if (reduceMotion) -90f else spin - 90f),
+                            sweepAngle = 54f,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(stroke, cap = StrokeCap.Round),
+                        )
+                        if (!reduceMotion) {
+                            drawCircle(
+                                color = ringColor.copy(alpha = (1f - pulse) * 0.3f),
+                                radius = radius + 6.dp.toPx() + pulse * 10.dp.toPx(),
+                                center = center,
+                                style = Stroke(2.dp.toPx()),
+                            )
+                        }
+                    }
                 }
                 Box(
                     Modifier
                         .size(280.dp)
-                        .border(3.dp, ring, CircleShape)
-                        .padding(3.dp)
                         .clip(CircleShape),
                 ) {
                     AndroidView(
@@ -399,11 +499,26 @@ fun VideoNoteRecorderOverlay(
                 )
             }
             Spacer(Modifier.height(20.dp))
-            Text(
-                "%d:%02d".format(seconds / 60, seconds % 60),
-                color = Color.White,
-                style = MaterialTheme.typography.titleLarge,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val dotAlpha = if (recordingState && !reduceMotion) 0.4f + 0.6f * pulse else 1f
+                Box(
+                    Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (recordingState) MaterialTheme.colorScheme.error.copy(alpha = dotAlpha)
+                            else Color.White.copy(alpha = 0.5f),
+                        ),
+                )
+                Text(
+                    "%d:%02d".format(seconds / 60, seconds % 60),
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            }
             Spacer(Modifier.height(12.dp))
             when {
                 sending -> {
@@ -455,12 +570,33 @@ fun VideoNoteRecorderOverlay(
                                 close()
                             }
                             if (recordingState) {
-                                RoundButton(
-                                    Icons.AutoMirrored.Filled.Send, tr("Отправить"),
-                                    MaterialTheme.colorScheme.primary, size = 72,
-                                ) {
-                                    recordingState = false
-                                    handle.finish(send = true)
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (!reduceMotion) {
+                                        Box(
+                                            Modifier
+                                                .size((72 + 16 * pulse).dp)
+                                                .border(
+                                                    2.dp,
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = (1f - pulse) * 0.45f),
+                                                    CircleShape,
+                                                ),
+                                        )
+                                    }
+                                    val breath = if (reduceMotion) 1f else 1f + 0.045f * pulse
+                                    Box(
+                                        Modifier.graphicsLayer {
+                                            scaleX = breath
+                                            scaleY = breath
+                                        },
+                                    ) {
+                                        RoundButton(
+                                            Icons.AutoMirrored.Filled.Send, tr("Отправить"),
+                                            MaterialTheme.colorScheme.primary, size = 72,
+                                        ) {
+                                            recordingState = false
+                                            handle.finish(send = true)
+                                        }
+                                    }
                                 }
                             } else {
                                 RoundButton(

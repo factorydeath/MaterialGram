@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.core.content.ContextCompat
 import app.yougram.core.ui.component.LocalOwnCustomBanner
+import app.yougram.core.ui.component.GlobalErrorHost
 import app.yougram.core.ui.globalMotionBlur
 import app.yougram.core.ui.component.OwnCustomBanner
 import app.yougram.core.ui.glass.LocalGlass
@@ -202,6 +203,8 @@ class MainActivity : ComponentActivity() {
                         }
                         // Заставка при холодном запуске (при повороте экрана не повторяется).
                         if (showSplash) LaunchSplash(onFinished = { showSplash = false })
+                        // Ошибки действий из любого экрана: объяснение, подробности и повтор.
+                        GlobalErrorHost()
                         // Рассказ про ивент: после заставки и входа в аккаунт, один раз.
                         if (promoPending && !showSplash && authStep == AuthStep.Ready) {
                             HalloweenPromo(

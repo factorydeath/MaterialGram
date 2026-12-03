@@ -75,6 +75,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import app.yougram.core.ui.component.ExpressiveCheckbox
 import app.yougram.core.ui.component.ExpressiveIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -787,7 +788,7 @@ fun MainScreen(
                                     .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                androidx.compose.material3.Checkbox(
+                                ExpressiveCheckbox(
                                     checked = revokeAll,
                                     onCheckedChange = { revokeAll = it },
                                 )

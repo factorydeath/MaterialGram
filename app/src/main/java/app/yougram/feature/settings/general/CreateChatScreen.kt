@@ -25,7 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Checkbox
+import app.yougram.core.ui.component.ExpressiveCheckbox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
@@ -314,7 +314,7 @@ fun CreateChatScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                Checkbox(checked = checked, onCheckedChange = null)
+                                ExpressiveCheckbox(checked = checked, onCheckedChange = null)
                             }
                         }
                     }

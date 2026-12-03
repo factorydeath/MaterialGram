@@ -52,7 +52,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
+import app.yougram.core.ui.component.ExpressiveCheckbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -92,6 +92,7 @@ import app.yougram.core.settings.PlateArea
 import app.yougram.core.ui.component.Button
 import app.yougram.core.ui.component.FileAvatar
 import app.yougram.core.ui.component.LoadingIndicator
+import app.yougram.core.ui.component.ReportErrorEffect
 import app.yougram.core.ui.component.TextButton
 import app.yougram.core.ui.glass.plateColor
 import app.yougram.feature.chat.data.FileState
@@ -139,11 +140,11 @@ fun GroupAdminScreen(
     var promoteTarget by remember { mutableStateOf<GroupMemberItem?>(null) }
     var banTarget by remember { mutableStateOf<GroupMemberItem?>(null) }
 
-    LaunchedEffect(state.error) {
-        val message = state.error ?: return@LaunchedEffect
-        snackbar.showSnackbar(message)
-        viewModel.dismissError()
-    }
+    ReportErrorEffect(
+        error = state.error,
+        onDismiss = viewModel::dismissError,
+        title = tr("Не удалось выполнить действие"),
+    )
     LaunchedEffect(state.notice) {
         val message = state.notice ?: return@LaunchedEffect
         snackbar.showSnackbar(message)
@@ -909,7 +910,7 @@ private fun AddMembersDialog(
                                         )
                                     }
                                 }
-                                Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+                                ExpressiveCheckbox(checked = checked, onCheckedChange = null, enabled = enabled)
                             }
                         }
                     }

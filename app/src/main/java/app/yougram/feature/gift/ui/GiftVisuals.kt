@@ -56,12 +56,16 @@ import androidx.compose.ui.unit.sp
 import app.yougram.core.i18n.tr
 import app.yougram.core.ui.component.LoadingIndicator
 import app.yougram.core.ui.component.TextButton
+import app.yougram.core.ui.format.formatStars
 import app.yougram.feature.chat.data.FileState
 import app.yougram.feature.chat.data.GiftCatalogItem
 import app.yougram.feature.chat.data.StickerItem
 import app.yougram.feature.gift.data.GiftCatalogEntry
 import app.yougram.feature.gift.data.ResaleGiftItem
 import kotlinx.coroutines.flow.Flow
+import java.math.BigDecimal
+import java.text.NumberFormat
+import java.util.Currency
 import java.util.Locale
 
 /** Подарок нельзя купить в каталоге Telegram, если лимит исчерпан. */
@@ -72,6 +76,39 @@ internal val GiftCatalogItem.isSoldOut: Boolean get() = remainingCount == 0
 
 internal fun formatTon(cents: Long): String =
     String.format(Locale.US, "%.2f TON", cents / 100.0)
+
+/**
+ * Цена из `UpgradedGiftValueInfo` приходит в минимальных единицах валюты:
+ * XTR — звёзды, фиатные ISO 4217 — центы/копейки, TON — нанотоны.
+ * Раньше эти числа показывались как «сырые» звёзды, из-за чего оценка маркета
+ * выглядела сломанной и завышенной в сотни раз.
+ */
+internal fun formatMarketPrice(currency: String, smallestUnits: Long): String {
+    if (smallestUnits <= 0L) return "—"
+    val code = currency.trim().uppercase(Locale.ROOT)
+    if (code.isEmpty()) return "⭐ ${formatStars(smallestUnits)}"
+    return when (code) {
+        "XTR", "STARS" -> "⭐ ${formatStars(smallestUnits)}"
+        "TON", "GRAM" -> {
+            val amount = BigDecimal.valueOf(smallestUnits).movePointLeft(9).stripTrailingZeros()
+            "${amount.toPlainString()} $code"
+        }
+        else -> {
+            val javaCurrency = runCatching { Currency.getInstance(code) }.getOrNull()
+            if (javaCurrency == null) {
+                "${formatStars(smallestUnits)} $code"
+            } else {
+                val digits = javaCurrency.defaultFractionDigits.coerceAtLeast(0)
+                val amount = BigDecimal.valueOf(smallestUnits).movePointLeft(digits)
+                NumberFormat.getCurrencyInstance(Locale.getDefault()).apply {
+                    this.currency = javaCurrency
+                    minimumFractionDigits = digits
+                    maximumFractionDigits = digits
+                }.format(amount)
+            }
+        }
+    }
+}
 
 /**
  * Универсальная плитка подарка: градиент из TDLib, объёмный блик, стикер,
@@ -293,8 +330,8 @@ fun GiftCatalogCard(
     val enabled = !soldOut || hasResale || hasAuction
     val price = when {
         hasAuction -> tr("Ставка")
-        hasResale -> tr("от {0}", item.minResaleStarCount)
-        else -> item.starCount.toString()
+        hasResale -> tr("от {0}", formatStars(item.minResaleStarCount))
+        else -> formatStars(item.starCount)
     }
     val startIcon = when {
         hasAuction -> Icons.Filled.Gavel
@@ -346,7 +383,7 @@ fun GiftSendCard(
         fileState = fileState,
         download = download,
         modifier = modifier,
-        priceLabel = item.starCount.toString(),
+        priceLabel = formatStars(item.starCount),
         topEndText = item.remainingCount?.takeIf { it > 0 }?.let { "×$it" },
         soldOut = item.isSoldOut,
         selected = selected,
@@ -366,7 +403,7 @@ fun GiftLotCard(
 ) {
     val gift = lot.gift
     val price = when {
-        gift.resaleStars != null && !gift.toncoinOnly -> gift.resaleStars.toString()
+        gift.resaleStars != null && !gift.toncoinOnly -> formatStars(gift.resaleStars)
         gift.resaleTonCents != null -> formatTon(gift.resaleTonCents)
         else -> null
     }

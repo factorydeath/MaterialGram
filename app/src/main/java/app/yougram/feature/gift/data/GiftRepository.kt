@@ -3,6 +3,7 @@ package app.yougram.feature.gift.data
 import app.yougram.core.i18n.tr
 import app.yougram.core.telegram.TelegramClient
 import app.yougram.core.telegram.getOrThrow
+import app.yougram.core.ui.format.formatStars
 import app.yougram.feature.chat.data.ChatRepository
 import app.yougram.feature.chat.data.StickerItem
 import dev.g000sha256.tdl.dto.AcceptedGiftTypes
@@ -186,6 +187,7 @@ data class GiftCollectionUi(
 data class UpgradedGiftValueUi(
     val currency: String,
     val value: Long,
+    val isValueAverage: Boolean,
     val minimumPrice: Long,
     val averageSalePrice: Long,
     val lastSalePrice: Long,
@@ -495,6 +497,7 @@ class GiftRepository(
         UpgradedGiftValueUi(
             currency = info.currency,
             value = info.value,
+            isValueAverage = info.isValueAverage,
             minimumPrice = info.minimumPrice,
             averageSalePrice = info.averageSalePrice,
             lastSalePrice = info.lastSalePrice,
@@ -582,7 +585,7 @@ class GiftRepository(
             is GiftResaleResultPriceIncreased -> {
                 val p = res.price
                 val label = when (p) {
-                    is GiftResalePriceStar -> "${p.starCount} ⭐"
+                    is GiftResalePriceStar -> "${formatStars(p.starCount)} ⭐"
                     is GiftResalePriceTon -> String.format("%.2f TON", p.toncoinCentCount / 100.0)
                 }
                 error(tr("Цена изменилась ({0}). Обновите карточку подарка и попробуйте снова.", label))

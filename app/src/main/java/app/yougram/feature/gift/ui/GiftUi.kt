@@ -60,7 +60,6 @@ import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -110,6 +109,7 @@ import app.yougram.core.ui.component.LocalOpenLink
 import app.yougram.core.ui.component.OutlinedButton
 import app.yougram.core.ui.component.TextButton
 import app.yougram.core.ui.component.rememberFileBitmap
+import app.yougram.core.ui.format.formatStars
 import app.yougram.core.ui.rememberDeviceTier
 import app.yougram.feature.chat.data.ChatItem
 import app.yougram.feature.chat.data.ChatRepository
@@ -201,7 +201,7 @@ fun ProfileGiftGridCard(
         subtitle = gift.upgraded?.model?.name?.takeIf { it.isNotBlank() } ?: gift.senderName,
         priceLabel = when {
             gift.isUpgraded && gift.number > 0 -> "#${gift.number}"
-            gift.starCount > 0L -> gift.starCount.toString()
+            gift.starCount > 0L -> formatStars(gift.starCount)
             else -> null
         },
         priceIsStars = !gift.isUpgraded || gift.number <= 0,
@@ -250,6 +250,7 @@ fun RecipientPickerDialog(
                     onValueChange = { query = it },
                     placeholder = { Text("Поиск чата или канала…") },
                     singleLine = true,
+                    shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp)) {

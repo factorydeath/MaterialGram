@@ -75,6 +75,7 @@ import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VpnKey
 import app.yougram.core.ui.component.LoadingIndicator
+import app.yougram.core.ui.component.ReportErrorEffect
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonGroupDefaults
 import app.yougram.core.ui.component.Button
@@ -213,9 +214,11 @@ fun SettingsHomeScreen(
     val context = LocalContext.current
     val openAccountManager = LocalOpenAccountManager.current
 
-    LaunchedEffect(state.error) {
-        state.error?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
-    }
+    ReportErrorEffect(
+        error = state.error,
+        onDismiss = viewModel::dismissError,
+        title = tr("Не удалось выполнить действие"),
+    )
     val language = Locale.getDefault().let { it.getDisplayLanguage(it).replaceFirstChar { c -> c.uppercase() } }
 
     Column(
@@ -600,6 +603,8 @@ class SettingsHomeViewModel(private val repository: ChatRepository) : ViewModel(
             }
         }
     }
+
+    fun dismissError() = _state.update { it.copy(error = null) }
 
     fun openSupport(onResult: (Long) -> Unit) {
         viewModelScope.launch {

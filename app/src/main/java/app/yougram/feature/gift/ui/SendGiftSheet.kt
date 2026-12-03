@@ -29,7 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.Checkbox
+import app.yougram.core.ui.component.ExpressiveCheckbox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import app.yougram.core.i18n.tr
 import app.yougram.core.ui.component.Button
 import app.yougram.core.ui.component.LoadingIndicator
+import app.yougram.core.ui.format.formatStars
 import app.yougram.feature.chat.data.ChatRepository
 import app.yougram.feature.chat.data.GiftCatalogItem
 
@@ -224,7 +225,7 @@ fun SendGiftSheet(
                         Modifier.fillMaxWidth().clickable(enabled = !sending) { hideName = !hideName },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(checked = hideName, onCheckedChange = { if (!sending) hideName = it })
+                        ExpressiveCheckbox(checked = hideName, onCheckedChange = { if (!sending) hideName = it })
                         Text(tr("Скрыть моё имя"), style = MaterialTheme.typography.bodySmall)
                     }
                     if (picked != null && picked.upgradeStarCount > 0L) {
@@ -232,9 +233,9 @@ fun SendGiftSheet(
                             Modifier.fillMaxWidth().clickable(enabled = !sending) { payUpgrade = !payUpgrade },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Checkbox(checked = payUpgrade, onCheckedChange = { if (!sending) payUpgrade = it })
+                            ExpressiveCheckbox(checked = payUpgrade, onCheckedChange = { if (!sending) payUpgrade = it })
                             Text(
-                                tr("Оплатить улучшение (+{0} ⭐)", picked.upgradeStarCount),
+                                tr("Оплатить улучшение (+{0} ⭐)", formatStars(picked.upgradeStarCount)),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
@@ -253,7 +254,7 @@ fun SendGiftSheet(
                             Spacer(Modifier.width(8.dp))
                             Text(tr("Отправка…"))
                         } else {
-                            Text(tr("Отправить · ⭐ {0}", totalStars))
+                            Text(tr("Отправить · ⭐ {0}", formatStars(totalStars)))
                         }
                     }
                 }
@@ -297,7 +298,7 @@ private fun SelectedGiftPreview(item: GiftCatalogItem, chatRepository: ChatRepos
                     )
                     Spacer(Modifier.width(3.dp))
                     Text(
-                        item.starCount.toString(),
+                        formatStars(item.starCount),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                     )
@@ -314,7 +315,7 @@ private fun SelectedGiftPreview(item: GiftCatalogItem, chatRepository: ChatRepos
                 }
                 if (item.upgradeStarCount > 0L) {
                     Text(
-                        tr("Улучшение до NFT: +⭐ {0}", item.upgradeStarCount),
+                        tr("Улучшение до NFT: +⭐ {0}", formatStars(item.upgradeStarCount)),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.tertiary,
                     )

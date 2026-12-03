@@ -20,7 +20,10 @@ data class ChatUiState(
     val messages: List<MessageItem> = emptyList(),
     val loading: Boolean = true,
     val loadingOlder: Boolean = false,
+    /** Ошибка действия: показывается диалогом с подробностями и повтором. */
     val error: String? = null,
+    /** Короткое подтверждение успешного действия; показывается snackbar и сразу сбрасывается. */
+    val notice: String? = null,
     val canSendMessages: Boolean = true,
     val isChannel: Boolean = false,
     val isGroup: Boolean = false,
