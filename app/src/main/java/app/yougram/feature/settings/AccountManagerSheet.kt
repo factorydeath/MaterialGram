@@ -33,7 +33,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import app.yougram.core.ui.component.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
@@ -43,7 +43,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import app.yougram.core.i18n.Text
-import androidx.compose.material3.TextButton
+import app.yougram.core.ui.component.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -133,7 +133,7 @@ fun AccountManagerContent(
             Spacer(Modifier.width(12.dp))
             FilledTonalIconButton(
                 onClick = onDismiss,
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(44.dp),
                 shapes = IconButtonDefaults.shapes(),
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
                     containerColor = scheme.onSurface.copy(alpha = 0.10f),
@@ -149,7 +149,7 @@ fun AccountManagerContent(
             verticalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier.heightIn(max = 360.dp),
         ) {
-            itemsIndexed(accounts, key = { _, acc -> acc.id }) { index, acc ->
+            itemsIndexed(accounts, key = { _, acc -> acc.id }, contentType = { _, _ -> "account" }) { index, acc ->
                 val isActive = acc.id == activeId
                 AccountTile(
                     account = acc,
@@ -309,7 +309,7 @@ private fun AccountTile(
                 Spacer(Modifier.width(8.dp))
                 FilledTonalIconButton(
                     onClick = onRemove,
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(44.dp),
                     shapes = IconButtonDefaults.shapes(),
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                         containerColor = scheme.error.copy(alpha = 0.14f),

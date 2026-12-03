@@ -492,9 +492,9 @@ private fun ProfileHeader(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
                     ) {
-                        androidx.compose.material3.Button(
+                        Button(
                             onClick = onOpenAccountManager,
-                            modifier = Modifier.weight(1f, fill = false).heightIn(min = 44.dp),
+                            modifier = Modifier.weight(1f, fill = false).heightIn(min = 48.dp),
                             shapes = androidx.compose.material3.ButtonDefaults.shapes(
                                 shape = RoundedCornerShape(
                                     topStart = groupOuter, bottomStart = groupOuter,
@@ -515,10 +515,10 @@ private fun ProfileHeader(
                             )
                         }
                         // Быстрый вход в редактирование: имя, «О себе», username, день рождения, телефон.
-                        androidx.compose.material3.Button(
+                        Button(
                             onClick = onEditProfile,
-                            // Квадрат 1:1, высота равна высоте кнопки «Аккаунты» (44dp).
-                            modifier = Modifier.size(44.dp),
+                            // Квадрат 1:1, высота равна высоте кнопки «Аккаунты» (48dp).
+                            modifier = Modifier.size(48.dp),
                             shapes = androidx.compose.material3.ButtonDefaults.shapes(
                                 shape = RoundedCornerShape(
                                     topStart = groupInner, bottomStart = groupInner,

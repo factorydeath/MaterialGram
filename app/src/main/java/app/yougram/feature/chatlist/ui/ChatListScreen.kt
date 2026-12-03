@@ -190,7 +190,7 @@ fun ChatListScreen(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (showSupportBanner) {
-                item(key = "support-banner") {
+                item(key = "support-banner", contentType = "support-banner") {
                     SupportBanner(
                         onOpen = { openLink(SUPPORT_CHAT_URL) },
                         onDismiss = { supportStore.dismiss() },
@@ -198,21 +198,25 @@ fun ChatListScreen(
                     )
                 }
             }
-            item(key = "plugin-header") {
+            item(key = "plugin-header", contentType = "plugin-header") {
                 app.yougram.plugin.PluginSlot(
                     app.yougram.plugin.PluginUi.CHAT_LIST_HEADER,
                     Modifier.padding(bottom = 6.dp),
                 )
             }
             if (key == null && query.isBlank() && archivedChats.isNotEmpty() && onOpenArchive != null) {
-                item(key = "archive-entry") {
+                item(key = "archive-entry", contentType = "archive-entry") {
                     ArchiveEntryRow(
                         archived = archivedChats,
                         onClick = onOpenArchive,
                     )
                 }
             }
-            itemsIndexed(chats, key = { _, c -> c.id }) { index, chat ->
+            itemsIndexed(
+                chats,
+                key = { _, c -> c.id },
+                contentType = { _, _ -> "chat" },
+            ) { index, chat ->
                 val haptics = app.yougram.core.ui.rememberHaptics()
                 val selected = chat.id in selection
                 val highlighted = selected || chat.id == selectedChatId

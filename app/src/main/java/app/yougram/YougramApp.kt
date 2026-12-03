@@ -7,6 +7,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import app.yougram.core.di.AppContainer
+import app.yougram.core.ui.component.trimBitmapCache
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -54,6 +55,12 @@ class YougramApp : Application() {
         installProcessLifecycle()
         app.yougram.feature.update.UpdateCheckWorker.schedule(this)
         app.yougram.feature.update.UpdatePoller.start(this)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Общий кэш картинок не должен переживать давление памяти: освобождаем его раньше системного убийства.
+        trimBitmapCache(level)
     }
 
     /**

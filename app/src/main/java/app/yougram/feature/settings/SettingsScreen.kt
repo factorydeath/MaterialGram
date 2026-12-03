@@ -131,10 +131,10 @@ private fun NavOrderSection(settings: SettingsRepository) {
                     icon = tab.icon,
                     trailing = {
                         Row {
-                            IconButton(onClick = { move(i, -1) }, enabled = i > 0, modifier = Modifier.size(40.dp)) {
+                            IconButton(onClick = { move(i, -1) }, enabled = i > 0, modifier = Modifier.size(44.dp)) {
                                 Icon(Icons.Filled.KeyboardArrowUp, tr("{0}: выше", tab.title))
                             }
-                            IconButton(onClick = { move(i, 1) }, enabled = i < order.lastIndex, modifier = Modifier.size(40.dp)) {
+                            IconButton(onClick = { move(i, 1) }, enabled = i < order.lastIndex, modifier = Modifier.size(44.dp)) {
                                 Icon(Icons.Filled.KeyboardArrowDown, tr("{0}: ниже", tab.title))
                             }
                         }

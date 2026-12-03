@@ -74,7 +74,7 @@ fun StickerSetSheet(setId: Long, viewModel: ChatViewModel, onDismiss: () -> Unit
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        items(current.stickers, key = { it.fileId }) { sticker ->
+                        items(current.stickers, key = { it.fileId }, contentType = { "sticker" }) { sticker ->
                             StickerThumb(sticker, viewModel, 76.dp) {
                                 viewModel.sendSticker(sticker)
                                 onDismiss()

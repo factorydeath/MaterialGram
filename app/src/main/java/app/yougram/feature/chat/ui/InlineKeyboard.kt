@@ -221,7 +221,7 @@ private fun InlineButtonCell(
     )
     Surface(
         modifier = modifier
-            .heightIn(min = 42.dp)
+            .heightIn(min = 48.dp)
             .alpha(if (pending) 0.55f else 1f),
         shape = shape,
         color = btnColor,

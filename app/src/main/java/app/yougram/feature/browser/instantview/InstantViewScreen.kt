@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -32,7 +33,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextButton
+import app.yougram.core.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -95,7 +96,11 @@ fun InstantViewScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(p.blocks) { block -> IvBlockView(block, container, onOpenLink, onOpenInBrowser, url) }
+                itemsIndexed(
+                    p.blocks,
+                    key = { index, _ -> index },
+                    contentType = { _, block -> block::class.simpleName ?: "block" },
+                ) { _, block -> IvBlockView(block, container, onOpenLink, onOpenInBrowser, url) }
             }
             failed -> Column(
                 Modifier.fillMaxSize().padding(32.dp),

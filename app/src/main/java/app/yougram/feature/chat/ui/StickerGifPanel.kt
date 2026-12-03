@@ -112,12 +112,12 @@ fun StickerTab(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            item {
+            item(contentType = "recent-tab") {
                 TextButton(onClick = { selected = 0L }) {
                     Text(if (selected == 0L) "✓ Недавние" else "🕘 Недавние")
                 }
             }
-            items(sets, key = { it.id }) { set ->
+            items(sets, key = { it.id }, contentType = { "sticker-set" }) { set ->
                 val cover = set.cover
                 if (cover != null) {
                     StickerThumb(cover, viewModel, 44.dp) { selected = set.id }
@@ -125,7 +125,7 @@ fun StickerTab(
                     TextButton(onClick = { selected = set.id }) { Text(set.title.take(2)) }
                 }
             }
-            item {
+            item(contentType = "pick-file-tab") {
                 TextButton(onClick = onPickFile) { Text("Из файла") }
             }
         }
@@ -144,7 +144,7 @@ fun StickerTab(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentPadding = PaddingValues(12.dp),
             ) {
-                items(stickers, key = { it.fileId }) { sticker ->
+                items(stickers, key = { it.fileId }, contentType = { "sticker" }) { sticker ->
                     StickerThumb(sticker, viewModel, 76.dp) {
                         viewModel.sendSticker(sticker)
                         onSent()
@@ -205,7 +205,7 @@ fun GifTab(viewModel: ChatViewModel, onPickFile: () -> Unit, onSent: () -> Unit)
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                items(gifs, key = { it.fileId }) { gif ->
+                items(gifs, key = { it.fileId }, contentType = { "gif" }) { gif ->
                     GifThumb(gif, viewModel) {
                         viewModel.sendGif(gif)
                         onSent()

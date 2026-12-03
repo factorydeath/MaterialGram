@@ -445,7 +445,7 @@ fun GiftSheet(
                 }
             }
             if (shown.isNotEmpty()) item { GiftSection("Контакты") }
-            items(shown, key = { it.id }) { c ->
+            items(shown, key = { it.id }, contentType = { "gift-person" }) { c ->
                 GiftPerson(c.name, c.statusText, c.avatarFileId, repository) { open(c.id) }
             }
         }

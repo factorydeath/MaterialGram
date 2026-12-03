@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.yougram.core.i18n.tr
 import app.yougram.feature.chat.data.ChatRepository
 import app.yougram.feature.chat.data.FileState
 import app.yougram.feature.chat.data.GiftCatalogItem
@@ -189,6 +190,10 @@ class ProfileViewModel(
     }
 
     suspend fun sendGift(giftId: Long, text: String, isPrivate: Boolean, payForUpgrade: Boolean) {
+        val catalogItem = _state.value.availableGifts.firstOrNull { it.id == giftId }
+        if (catalogItem?.remainingCount == 0) {
+            error(tr("Подарок распродан"))
+        }
         _state.update { it.copy(sendingGift = true) }
         try {
             repository.sendGift(chatId, giftId, text, isPrivate, payForUpgrade)

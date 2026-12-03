@@ -110,7 +110,7 @@ fun EmojiTab(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            itemsIndexed(EmojiCategories) { index, (icon, _) ->
+            itemsIndexed(EmojiCategories, key = { index, _ -> index }, contentType = { _, _ -> "emoji-category" }) { index, (icon, _) ->
                 Surface(
                     onClick = { previous = safeCat; category = index },
                     shape = CircleShape,
@@ -121,7 +121,7 @@ fun EmojiTab(
                     }
                 }
             }
-            itemsIndexed(customSets, key = { _, s -> "ce_${s.id}" }) { idx, set ->
+            itemsIndexed(customSets, key = { _, s -> "ce_${s.id}" }, contentType = { _, _ -> "emoji-set" }) { idx, set ->
                 val tabIndex = stdCount + idx
                 val cover = set.stickers.firstOrNull()
                 Surface(
@@ -150,7 +150,7 @@ fun EmojiTab(
         ) {
             if (!isCustom) {
                 val items = EmojiCategories[safeCat].second
-                gridItemsIndexed(items, key = { _, e -> "$safeCat$e" }) { _, emoji ->
+                gridItemsIndexed(items, key = { _, e -> "$safeCat$e" }, contentType = { _, _ -> "emoji" }) { _, emoji ->
                     Box(
                         Modifier.size(44.dp).clip(CircleShape).clickable { onPick(emoji) },
                         contentAlignment = Alignment.Center,
@@ -160,7 +160,7 @@ fun EmojiTab(
                 }
             } else if (viewModel != null) {
                 val stickers = customSets[safeCat - stdCount].stickers
-                gridItemsIndexed(stickers, key = { idx, s -> "ce_${s.customEmojiId}_${s.fileId}_$idx" }) { _, st ->
+                gridItemsIndexed(stickers, key = { idx, s -> "ce_${s.customEmojiId}_${s.fileId}_$idx" }, contentType = { _, _ -> "emoji-sticker" }) { _, st ->
                     Box(
                         Modifier.size(44.dp).clip(CircleShape).clickable {
                             if (st.customEmojiId != 0L && onPickCustom != null) onPickCustom(st)

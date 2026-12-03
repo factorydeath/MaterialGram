@@ -53,10 +53,10 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import app.yougram.core.ui.component.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
+import app.yougram.core.ui.component.OutlinedButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -147,8 +147,8 @@ fun PluginStoreTopBar() {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                item { CategoryChip(tr("Все"), category == null) { PluginStoreSearch.category = null } }
-                items(categories) { c ->
+                item(contentType = "plugin-category") { CategoryChip(tr("Все"), category == null) { PluginStoreSearch.category = null } }
+                items(categories, key = { it }, contentType = { "plugin-category" }) { c ->
                     CategoryChip(c, category == c) { PluginStoreSearch.category = if (category == c) null else c }
                 }
             }
@@ -460,7 +460,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.storeGroup(
     onDelete: (StorePlugin) -> Unit,
 ) {
     val connected = list.size > 2
-    itemsIndexed(list, key = { _, p -> p.id }) { index, p ->
+    itemsIndexed(list, key = { _, p -> p.id }, contentType = { _, _ -> "store-plugin" }) { index, p ->
         StoreCard(
             modifier = Modifier.animateItem(),
             shape = if (connected) segmentShape(index, list.size) else StoreCardShape,

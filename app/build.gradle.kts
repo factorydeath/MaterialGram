@@ -68,8 +68,8 @@ android {
         targetSdk = 36
 
         // Суффикс версии: -b — бета, -r — релиз.
-        val appVersion = "1.5.3-r"
-        versionCode = 48
+        val appVersion = "1.5.4-r"
+        versionCode = 49
         versionName = appVersion
         buildConfigField("String", "RELEASE_TYPE", "\"${if (appVersion.endsWith("-r")) "release" else "beta"}\"")
 

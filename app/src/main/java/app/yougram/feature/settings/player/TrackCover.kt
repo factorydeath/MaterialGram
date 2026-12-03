@@ -29,6 +29,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.yougram.core.ui.component.rememberFileBitmap
+import app.yougram.core.ui.component.rememberMiniThumb
 import app.yougram.feature.chat.data.FileState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
@@ -36,7 +38,11 @@ import kotlinx.coroutines.withContext
 
 /** Кэш встроенных обложек файлов с устройства (null в карте не хранится — промахи помним отдельно). */
 private object EmbeddedCovers {
-    private val cache = object : android.util.LruCache<String, ImageBitmap>(24) {}
+    // Обложки из тегов бывают крупными, поэтому ограничиваем кэш памятью, а не числом записей.
+    private val cache = object : android.util.LruCache<String, ImageBitmap>(16 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            (value.width * value.height * 4 / 1024).coerceAtLeast(1)
+    }
     private val misses = HashSet<String>()
 
     fun load(context: Context, uri: String): ImageBitmap? {
@@ -78,27 +84,17 @@ fun TrackCover(track: MusicTrack?, modifier: Modifier, shape: Shape, iconSize: D
     LaunchedEffect(coverId, state.path) {
         if (coverId != null && state.path == null && !state.active) MusicPlayer.download(coverId)
     }
-    val bitmap by produceState<ImageBitmap?>(null, state.path, track?.id) {
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                val path = state.path
-                when {
-                    track == null -> null
-                    track.uri != null -> EmbeddedCovers.load(context, track.uri)
-                    path != null -> {
-                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                        BitmapFactory.decodeFile(path, bounds)
-                        val opts = BitmapFactory.Options().apply {
-                            var s = 1
-                            while (bounds.outWidth / (s * 2) >= 1024) s *= 2
-                            inSampleSize = s
-                        }
-                        BitmapFactory.decodeFile(path, opts)?.asImageBitmap()
-                    }
-                    else -> track.miniThumb?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
-                }
-            }.getOrNull()
-        }
+    // Telegram-файл идёт через общий LRU-кэш картинок; встроенная обложка и миниатюра — свои источники.
+    val fileBitmap = rememberFileBitmap(state.path, 512)
+    val embedded by produceState<ImageBitmap?>(null, track?.uri) {
+        val uri = track?.uri
+        value = if (uri == null) null else withContext(Dispatchers.IO) { EmbeddedCovers.load(context, uri) }
+    }
+    val mini = rememberMiniThumb(track?.miniThumb)
+    val bitmap = when {
+        track == null -> null
+        track.uri != null -> embedded ?: mini
+        else -> fileBitmap ?: mini
     }
     Box(
         modifier.clip(shape).background(MaterialTheme.colorScheme.primaryContainer),

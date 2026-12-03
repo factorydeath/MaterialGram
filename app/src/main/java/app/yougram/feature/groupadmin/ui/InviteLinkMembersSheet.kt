@@ -120,7 +120,7 @@ fun InviteLinkMembersSheet(
                 )
 
                 else -> LazyColumn(Modifier.heightIn(max = 440.dp)) {
-                    items(state.items, key = { it.userId }) { member ->
+                    items(state.items, key = { it.userId }, contentType = { "invite-member" }) { member ->
                         InviteLinkMemberRow(
                             member = member,
                             fileState = fileState,

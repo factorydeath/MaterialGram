@@ -4,7 +4,6 @@ import app.yougram.core.i18n.tr
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
 import android.widget.ImageView
@@ -66,12 +65,12 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.yougram.core.ui.component.rememberFileBitmap
+import app.yougram.core.ui.component.rememberMiniThumb
 import app.yougram.core.util.ApkInstaller
 import app.yougram.core.util.SharedFiles
 import app.yougram.feature.chat.data.FileState
@@ -211,9 +210,7 @@ private fun LockedPaidMedia(
     onClick: (() -> Unit)?,
 ) {
     val lowTier = app.yougram.core.ui.rememberDeviceTier() == app.yougram.core.ui.DeviceTier.Low
-    val mini = remember(media.miniThumb) {
-        media.miniThumb?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
-    }
+    val mini = rememberMiniThumb(media.miniThumb)
     val ratio = if (media.width > 0 && media.height > 0) {
         (media.width.toFloat() / media.height).coerceIn(0.6f, 1.8f)
     } else 1f
@@ -363,9 +360,7 @@ private fun VisualMedia(media: MediaItem, viewModel: ChatViewModel, full: FileSt
     LaunchedEffect(media.fileId) {
         if (autoLoad) viewModel.autoDownload(media.fileId, 8, media.size)
     }
-    val mini = remember(media.miniThumb) {
-        media.miniThumb?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
-    }
+    val mini = rememberMiniThumb(media.miniThumb)
     val previewBitmap = rememberFileBitmap(preview.path, 640)
     val ratio = if (media.width > 0 && media.height > 0) {
         (media.width.toFloat() / media.height).coerceIn(0.6f, 1.8f)

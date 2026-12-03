@@ -233,7 +233,7 @@ fun ForumTopicsScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    itemsIndexed(list, key = { _, t -> t.id }) { index, topic ->
+                    itemsIndexed(list, key = { _, t -> t.id }, contentType = { _, _ -> "forum-topic" }) { index, topic ->
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = segmentShape(index, list.size),

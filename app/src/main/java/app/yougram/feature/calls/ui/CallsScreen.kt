@@ -103,7 +103,7 @@ fun CallsScreen(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                 )
             }
-            itemsIndexed(calls, key = { _, c -> c.messageId }) { index, call ->
+            itemsIndexed(calls, key = { _, c -> c.messageId }, contentType = { _, _ -> "call" }) { index, call ->
                 Surface(
                     modifier = Modifier.fillMaxWidth().animateItem(),
                     shape = segmentShape(index, calls.size),

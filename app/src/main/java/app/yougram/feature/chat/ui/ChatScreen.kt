@@ -142,7 +142,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialShapes
 import androidx.graphics.shapes.Morph
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
+import app.yougram.core.ui.component.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -848,8 +848,6 @@ fun ChatScreen(
         }
     }
     var topBarPx by remember { mutableIntStateOf(0) }
-    // Высота выдвижных панелей (эмодзи / вложения): список едет вместе с ними через translationY, без перекомпоновки.
-    var panelPx by remember { mutableIntStateOf(0) }
 
     // Размытие чата, пока открыто меню сообщения (внутри приложения — не зависит от системного blur окон).
     val menuBlur by androidx.compose.animation.core.animateDpAsState(
@@ -1118,7 +1116,7 @@ fun ChatScreen(
                         androidx.compose.foundation.lazy.LazyColumn(
                             Modifier.fillMaxWidth().heightIn(max = 180.dp).padding(horizontal = 8.dp, vertical = 4.dp),
                         ) {
-                            items(commandMatches, key = { it.first }) { (cmd, desc) ->
+                            items(commandMatches, key = { it.first }, contentType = { "command" }) { (cmd, desc) ->
                                 Row(
                                     Modifier
                                         .fillMaxWidth()
@@ -1360,7 +1358,7 @@ fun ChatScreen(
                         onSendOptions = { if (!state.isSecret) scheduleOpen = true },
                     )
 
-                    Column(Modifier.onSizeChanged { panelPx = it.height }) {
+                    Column {
                         // Reply-клавиатура бота под полем ввода.
                         AnimatedVisibility(
                             visible = replyKbOpen && replyKb != null && !pickerOpen && !attachOpen,
@@ -2251,10 +2249,10 @@ private fun ChatSearchBar(
                 style = MaterialTheme.typography.labelMedium,
                 color = scheme.onSurfaceVariant,
             )
-            IconButton(onClick = onPrev, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onPrev, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Filled.KeyboardArrowUp, contentDescription = tr("Раньше"))
             }
-            IconButton(onClick = onNext, enabled = state.index > 0, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onNext, enabled = state.index > 0, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Filled.KeyboardArrowDown, contentDescription = tr("Позже"))
             }
         }
@@ -2297,7 +2295,7 @@ private fun PinnedBar(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onClick = onOpenList, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = onOpenList, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Filled.PushPin, contentDescription = tr("Все закреплённые"), tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
             }
         }
@@ -2986,7 +2984,7 @@ private fun MessageRow(
                     modifier = Modifier.fillMaxWidth().longPressFirst(m.id, fireLongPress),
                 ) {
                     Row(
-                        Modifier.heightIn(min = 44.dp).padding(horizontal = 14.dp, vertical = 6.dp),
+                        Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(Icons.Filled.ChatBubble, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(18.dp))
@@ -3194,7 +3192,7 @@ private fun InlineResultsBar(
             if (state.loading) {
                 LoadingIndicator(Modifier.size(18.dp))
             }
-            IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
                 Icon(
                     Icons.Filled.Close,
                     contentDescription = tr("Закрыть"),
@@ -3226,7 +3224,7 @@ private fun InlineResultsBar(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(state.items, key = { it.queryId.toString() + ":" + it.id }) { item ->
+                items(state.items, key = { it.queryId.toString() + ":" + it.id }, contentType = { "inline-result" }) { item ->
                     InlineResultCard(
                         item = item,
                         fileState = fileState,
@@ -3242,7 +3240,7 @@ private fun InlineResultsBar(
             }
         }
         state.button?.let { button ->
-            androidx.compose.material3.TextButton(
+            TextButton(
                 onClick = { onButton(button) },
                 modifier = Modifier.align(Alignment.End).padding(horizontal = 8.dp),
             ) {
@@ -3418,7 +3416,7 @@ private fun Composer(
                     Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(hashtags, key = { it }) { tag ->
+                    items(hashtags, key = { it }, contentType = { "hashtag" }) { tag ->
                         Surface(
                             shape = CircleShape,
                             color = Color.Black.copy(alpha = 0.5f),
@@ -3499,7 +3497,7 @@ private fun Composer(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        IconButton(onClick = onCancelMode, modifier = Modifier.size(36.dp)) {
+                        IconButton(onClick = onCancelMode, modifier = Modifier.size(40.dp)) {
                             Icon(Icons.Filled.Close, tr("Отмена"), tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(18.dp))
                         }
                     }
@@ -3612,7 +3610,7 @@ private fun Composer(
                     trailingIcon = if (hasReplyKeyboard || hasBotCommands) ({
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (hasBotCommands) {
-                                IconButton(onClick = onToggleBotCommands, modifier = Modifier.size(36.dp)) {
+                                IconButton(onClick = onToggleBotCommands, modifier = Modifier.size(40.dp)) {
                                     Icon(
                                         Icons.Filled.Terminal,
                                         tr("Команды"),
@@ -3622,7 +3620,7 @@ private fun Composer(
                                 }
                             }
                             if (hasReplyKeyboard) {
-                                IconButton(onClick = onToggleReplyKeyboard, modifier = Modifier.size(36.dp)) {
+                                IconButton(onClick = onToggleReplyKeyboard, modifier = Modifier.size(40.dp)) {
                                     Icon(
                                         if (replyKeyboardOpen) Icons.Filled.Keyboard else Icons.Filled.SmartButton,
                                         tr("Клавиатура бота"),
@@ -4126,7 +4124,7 @@ private fun PinnedMessagesSheet(
             }
             Spacer(Modifier.height(8.dp))
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
-                items(items, key = { it.id }) { pin ->
+                items(items, key = { it.id }, contentType = { "pin" }) { pin ->
                     val annotated = remember(pin.text, pin.emojis) { annotatedWithCustomEmojis(pin.text, pin.emojis) }
                     val inline = rememberEmojiInlineContent(pin.emojis, viewModel, 14.sp, viewModel.animateEmoji)
                     Row(
@@ -4145,7 +4143,7 @@ private fun PinnedMessagesSheet(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        IconButton(onClick = { onUnpin(pin.id) }, modifier = Modifier.size(34.dp)) {
+                        IconButton(onClick = { onUnpin(pin.id) }, modifier = Modifier.size(40.dp)) {
                             Icon(Icons.Filled.Close, contentDescription = tr("Открепить"), modifier = Modifier.size(18.dp))
                         }
                     }
@@ -4204,7 +4202,7 @@ private fun ForwardTargetSheet(
             }
             Spacer(Modifier.height(6.dp))
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
-                items(filtered, key = { it.id }) { item ->
+                items(filtered, key = { it.id }, contentType = { "forward-target" }) { item ->
                     Row(
                         Modifier
                             .fillMaxWidth()

@@ -164,20 +164,20 @@ fun StickersScreen(client: TdlClient, contentPadding: PaddingValues) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                                     when (current) {
                                         StickerTab.Mine -> {
-                                            IconButton(onClick = { move(index, -1) }, enabled = index > 0, modifier = Modifier.size(34.dp)) { Icon(Icons.Filled.ArrowUpward, tr("Выше"), modifier = Modifier.size(18.dp)) }
-                                            IconButton(onClick = { move(index, 1) }, enabled = index < list.lastIndex, modifier = Modifier.size(34.dp)) { Icon(Icons.Filled.ArrowDownward, tr("Ниже"), modifier = Modifier.size(18.dp)) }
-                                            IconButton(onClick = { change(s.id, installed = true, archived = true) }, modifier = Modifier.size(34.dp)) { Icon(Icons.Filled.Archive, tr("В архив"), modifier = Modifier.size(18.dp)) }
-                                            IconButton(onClick = { change(s.id, installed = false, archived = false) }, modifier = Modifier.size(34.dp)) {
+                                            IconButton(onClick = { move(index, -1) }, enabled = index > 0, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.ArrowUpward, tr("Выше"), modifier = Modifier.size(18.dp)) }
+                                            IconButton(onClick = { move(index, 1) }, enabled = index < list.lastIndex, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.ArrowDownward, tr("Ниже"), modifier = Modifier.size(18.dp)) }
+                                            IconButton(onClick = { change(s.id, installed = true, archived = true) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Archive, tr("В архив"), modifier = Modifier.size(18.dp)) }
+                                            IconButton(onClick = { change(s.id, installed = false, archived = false) }, modifier = Modifier.size(40.dp)) {
                                                 Icon(Icons.Filled.Delete, tr("Удалить"), tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                                             }
                                         }
                                         StickerTab.Archived -> {
-                                            IconButton(onClick = { change(s.id, installed = true, archived = false) }, modifier = Modifier.size(34.dp)) { Icon(Icons.Filled.Unarchive, tr("Вернуть"), modifier = Modifier.size(18.dp)) }
-                                            IconButton(onClick = { change(s.id, installed = false, archived = false) }, modifier = Modifier.size(34.dp)) {
+                                            IconButton(onClick = { change(s.id, installed = true, archived = false) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Unarchive, tr("Вернуть"), modifier = Modifier.size(18.dp)) }
+                                            IconButton(onClick = { change(s.id, installed = false, archived = false) }, modifier = Modifier.size(40.dp)) {
                                                 Icon(Icons.Filled.Delete, tr("Удалить"), tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                                             }
                                         }
-                                        StickerTab.Trending -> IconButton(onClick = { change(s.id, installed = true, archived = false) }, modifier = Modifier.size(34.dp)) {
+                                        StickerTab.Trending -> IconButton(onClick = { change(s.id, installed = true, archived = false) }, modifier = Modifier.size(40.dp)) {
                                             Icon(Icons.Filled.Add, tr("Добавить"), modifier = Modifier.size(18.dp))
                                         }
                                     }

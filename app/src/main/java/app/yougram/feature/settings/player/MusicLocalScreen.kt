@@ -167,7 +167,7 @@ fun MusicLocalScreen(repository: ChatRepository, contentPadding: PaddingValues) 
             }
         } else {
             item("header") { MusicSectionHeader(tr("Треки"), visible.size, Modifier.animateItem()) }
-            itemsIndexed(visible, key = { _, t -> "t:" + t.id }) { i, t ->
+            itemsIndexed(visible, key = { _, t -> "t:" + t.id }, contentType = { _, _ -> "track" }) { i, t ->
                 MusicTrackCard(
                     track = t,
                     shape = segmentShape(i, visible.size),

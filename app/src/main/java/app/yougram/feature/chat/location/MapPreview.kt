@@ -37,7 +37,10 @@ import kotlin.math.ln
 import kotlin.math.roundToInt
 import kotlin.math.tan
 
-private val tileCache = LruCache<String, Bitmap>(48)
+// Плитки 256×256: ограничиваем кэш 8 МБ, чтобы длинный просмотр карты не держал десятки мегабайт.
+private val tileCache = object : LruCache<String, Bitmap>(8 * 1024) {
+    override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
+}
 
 private fun tileKey(z: Int, x: Int, y: Int) = "$z/$x/$y"
 

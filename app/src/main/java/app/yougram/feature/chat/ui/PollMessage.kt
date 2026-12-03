@@ -124,7 +124,7 @@ fun PollMessage(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(content.copy(alpha = 0.08f))
                     .clickable(enabled = !locked && !busy) {
@@ -312,7 +312,11 @@ private fun PollVotersSheet(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    itemsIndexed(poll.options) { index, option ->
+                    itemsIndexed(
+                        poll.options,
+                        key = { index, _ -> index },
+                        contentType = { _, _ -> "poll-option" },
+                    ) { index, option ->
                         FilterChip(
                             selected = index == optionId,
                             onClick = { optionId = index },
@@ -336,7 +340,7 @@ private fun PollVotersSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 else -> LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                    items(list, key = { it.key }) { voter ->
+                    items(list, key = { it.key }, contentType = { "poll-voter" }) { voter ->
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,

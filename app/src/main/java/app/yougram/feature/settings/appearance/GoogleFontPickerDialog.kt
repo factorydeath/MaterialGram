@@ -85,7 +85,7 @@ fun GoogleFontPickerDialog(
                             )
                         }
                     }
-                    items(filtered, key = { it }) { name ->
+                    items(filtered, key = { it }, contentType = { "font" }) { name ->
                         GoogleFontRow(
                             name = name,
                             caption = "Привет, мир! Hello 123",

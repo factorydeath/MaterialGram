@@ -14,6 +14,15 @@ import java.util.function.Consumer
 const val OWN_PHONE_MASK = "+•• ••• ••• ••••"
 const val OWN_USERNAME_MASK = "@••••••••"
 
+/** Анонимный номер Telegram в читаемом виде: 88812345678 → +888 1234 5678. */
+fun formatAnonymousPhone(phone: String): String {
+    val digits = phone.filter(Char::isDigit)
+    if (digits.length > 3 && digits.startsWith("888")) {
+        return "+888 " + digits.drop(3).chunked(4).joinToString(" ")
+    }
+    return if (phone.startsWith("+")) phone else "+$phone"
+}
+
 /**
  * Скрытие собственных номера телефона и юзернейма в интерфейсе клиента.
  * Скрывается всегда ([hideAlways]) или только пока идёт запись/трансляция экрана ([hideOnRecord] + [recording]).
