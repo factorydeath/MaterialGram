@@ -5219,38 +5219,16 @@ class ChatRepository(
     }
 
     /** Премиум-эмодзи из форматированного текста или подписи; обычный текст без сущностей даёт пустой список. */
-    private fun emojisOf(c: MessageContent): List<CustomEmojiSpan> {
-        val formatted = formattedOf(c) ?: return emptyList()
-        return formatted.entities.orEmpty().filterNotNull().mapNotNull { e ->
-            (e.type as? TextEntityTypeCustomEmoji)?.let { CustomEmojiSpan(e.offset, e.length, it.customEmojiId) }
-        }
-    }
+    private fun emojisOf(c: MessageContent): List<CustomEmojiSpan> =
+        emojisOfFormatted(formattedOf(c))
 
     /** Ссылки, спрятанные за текстом (TextUrl): без них «слово со ссылкой» было бы просто словом. */
-    private fun linksOf(c: MessageContent): List<LinkSpan> {
-        val formatted = formattedOf(c) ?: return emptyList()
-        return formatted.entities.orEmpty().filterNotNull().mapNotNull { e ->
-            (e.type as? TextEntityTypeTextUrl)?.let { LinkSpan(e.offset, e.length, it.url) }
-        }
-    }
+    private fun linksOf(c: MessageContent): List<LinkSpan> =
+        linksOfFormatted(formattedOf(c))
 
     /** Сущности форматирования текста (жирный, курсив, подчёркнутый, код, спойлер, цитата). */
-    private fun stylesOf(c: MessageContent): List<StyleSpan> {
-        val formatted = formattedOf(c) ?: return emptyList()
-        return formatted.entities.orEmpty().filterNotNull().mapNotNull { e ->
-            val kind = when (e.type) {
-                is TextEntityTypeBold -> StyleKind.BOLD
-                is TextEntityTypeItalic -> StyleKind.ITALIC
-                is TextEntityTypeUnderline -> StyleKind.UNDERLINE
-                is TextEntityTypeStrikethrough -> StyleKind.STRIKETHROUGH
-                is TextEntityTypeCode, is TextEntityTypePre, is TextEntityTypePreCode -> StyleKind.CODE
-                is TextEntityTypeSpoiler -> StyleKind.SPOILER
-                is TextEntityTypeBlockQuote, is TextEntityTypeExpandableBlockQuote -> StyleKind.QUOTE
-                else -> null
-            } ?: return@mapNotNull null
-            StyleSpan(e.offset, e.length, kind)
-        }
-    }
+    private fun stylesOf(c: MessageContent): List<StyleSpan> =
+        stylesOfFormatted(formattedOf(c))
 
     private val customEmojiCache = ConcurrentHashMap<Long, StickerItem>()
     private val customEmojiInFlight = ConcurrentHashMap<Long, CompletableDeferred<StickerItem?>>()

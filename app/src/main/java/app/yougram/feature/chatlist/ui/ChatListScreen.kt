@@ -37,16 +37,20 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.toShape
@@ -67,6 +71,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.clip
@@ -78,13 +83,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.yougram.core.settings.PlateArea
 import app.yougram.core.ui.component.Avatar
+import app.yougram.core.ui.component.LocalOpenLink
 import app.yougram.core.ui.chatplate.ChatPlateImage
 import app.yougram.core.ui.chatplate.ChatPlateStore
 import app.yougram.core.ui.DeviceTier
 import app.yougram.core.ui.glass.LocalPlates
 import app.yougram.core.ui.glass.plateColor
 import app.yougram.core.ui.rememberDeviceTier
+import app.yougram.feature.badge.ui.YougramBadge
 import app.yougram.feature.chat.data.ChatItem
+import app.yougram.feature.chatlist.data.SupportBannerStore
 import app.yougram.feature.chat.ui.CustomEmojiView
 import app.yougram.feature.chat.ui.annotatedWithCustomEmojis
 import app.yougram.feature.chat.ui.rememberEmojiInlineContent
@@ -92,6 +100,9 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+
+/** Чат поддержки форка: та же ссылка, что в «О проекте». */
+private const val SUPPORT_CHAT_URL = "https://t.me/yougramfork"
 
 /**
  * Список чатов одной вкладки: «Все» ([folderId] = null) или выбранной папки.
@@ -159,6 +170,10 @@ fun ChatListScreen(
     }
 
     val showArchiveRow = key == null && query.isBlank() && archivedChats.isNotEmpty() && onOpenArchive != null
+    val supportStore = remember(context) { SupportBannerStore.get(context) }
+    val supportDismissed by supportStore.dismissed.collectAsState()
+    val openLink = LocalOpenLink.current
+    val showSupportBanner = key == null && query.isBlank() && !supportDismissed
     Box(Modifier.fillMaxSize()) {
         if (chats.isEmpty() && !showArchiveRow) {
             EmptyChats(Modifier.align(Alignment.Center).padding(contentPadding))
@@ -174,6 +189,15 @@ fun ChatListScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            if (showSupportBanner) {
+                item(key = "support-banner") {
+                    SupportBanner(
+                        onOpen = { openLink(SUPPORT_CHAT_URL) },
+                        onDismiss = { supportStore.dismiss() },
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
+                }
+            }
             item(key = "plugin-header") {
                 app.yougram.plugin.PluginSlot(
                     app.yougram.plugin.PluginUi.CHAT_LIST_HEADER,
@@ -223,6 +247,7 @@ fun ChatListScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .graphicsLayer {
+                            // Появление строки и свайп живут в одном слое: меньше offscreen-слоёв на каждый видимый чат.
                             val t = appear.value
                             if (t < 1f) {
                                 alpha = t
@@ -231,8 +256,8 @@ fun ChatListScreen(
                                 scaleX = sc
                                 scaleY = sc
                             }
+                            translationX = shownX
                         }
-                        .graphicsLayer { translationX = shownX }
                         .swipeAfterLongPress(
                             armed = { armed },
                             onDrag = { dragX = it },
@@ -381,7 +406,7 @@ private fun ArchiveEntryRow(archived: List<ChatItem>, onClick: () -> Unit) {
                     modifier = Modifier.padding(start = 8.dp).defaultMinSize(minWidth = 22.dp, minHeight = 22.dp),
                 ) {
                     Box(Modifier.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-                        Text(unread.toString(), style = MaterialTheme.typography.labelSmall)
+                        Text(unread.toString(), style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -395,6 +420,76 @@ private fun roundedRowShape(index: Int, count: Int, round: Float): RoundedCorner
     val top = lerp(if (index == 0) RowOuterCorner else RowInnerCorner, RowMaxCorner, t)
     val bottom = lerp(if (index == count - 1) RowOuterCorner else RowInnerCorner, RowMaxCorner, t)
     return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
+/** Одноразовая плашка поддержки в самом верху списка чатов. */
+@Composable
+private fun SupportBanner(
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(22.dp)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(scheme.primaryContainer, scheme.tertiaryContainer)))
+            .border(1.dp, scheme.primary.copy(alpha = 0.12f), shape)
+            .clickable(onClick = onOpen)
+            .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 2.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Surface(
+                shape = CircleShape,
+                color = scheme.primary,
+                contentColor = scheme.onPrimary,
+                modifier = Modifier.size(42.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Filled.ChatBubbleOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Возникли вопросы?",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onSurface,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Обратитесь в чат поддержки — поможем с настройкой и ответим на вопросы.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Открыть чат поддержки →",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.primary,
+                )
+            }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = tr("Скрыть уведомление"),
+                    tint = scheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
 }
 
 /** Пустое состояние: «цветочная» форма Expressive с иконкой, крупный заголовок и пояснение. */
@@ -473,6 +568,7 @@ private fun ChatRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
+                    YougramBadge(chat.id, Modifier.padding(start = 4.dp), size = 14.dp)
                     if (chat.emojiStatusId != 0L) {
                         Spacer(Modifier.width(4.dp))
                         Box(Modifier.size(16.dp)) {
@@ -521,7 +617,7 @@ private fun ChatRow(
                         Box(Modifier.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
                             Text(
                                 time,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
                             )
                         }
@@ -575,7 +671,7 @@ private fun ChatRow(
                         Box(Modifier.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
                             Text(
                                 if (chat.unreadCount > 999) "999+" else chat.unreadCount.toString(),
-                                style = MaterialTheme.typography.labelSmallEmphasized,
+                                style = MaterialTheme.typography.labelMediumEmphasized,
                             )
                         }
                     }

@@ -22,6 +22,9 @@ import androidx.camera.video.VideoCapture
 import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +32,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
@@ -46,6 +50,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.Surface
 import app.yougram.core.i18n.Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -59,15 +64,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import app.yougram.core.settings.CameraApiChoice
 import app.yougram.core.settings.CameraPrefs
 import app.yougram.core.settings.VideoCameraChoice
-import app.yougram.core.ui.rememberDeviceTier
-import app.yougram.core.ui.DeviceTier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.io.File
@@ -109,15 +111,18 @@ const val HOLD_NONE = 0 // обычный режим: запись старту�
 const val HOLD_ACTIVE = 1 // палец зажат: идёт запись
 const val HOLD_LOCKED = 2 // закреплено свайпом вверх: палец можно убрать
 const val HOLD_RELEASED = 3 // палец отпущен: остановить и отправить
-const val HOLD_CANCELLED = 4 // свайп влево: отменить
+const val HOLD_CANCELLED = 4 // свайп влево: отмена «взведена», палец ещё на экране
+const val HOLD_RELEASE_CANCEL = 5 // палец отпущен после свайпа влево: отменить запись
 
 /**
- * Полноэкранная запись кружка: круглое превью, переключение камеры, таймер.
+ * Запись кружка поверх текущего экрана. Это не Dialog: окно записи живёт в том же
+ * composition, поэтому начатый на кнопке жест продолжает приходить сюда — удержание,
+ * свайп вверх для закрепа, свайп влево для отмены и отпускание работают как в Telegram.
  * Видео обрезается до квадрата (ViewPort 1:1), так что Telegram принимает его как видеосообщение.
  * Нужны разрешения CAMERA и RECORD_AUDIO — запрашиваются снаружи до показа.
  */
 @Composable
-fun VideoNoteRecorderDialog(
+fun VideoNoteRecorderOverlay(
     onSend: (path: String, seconds: Int, length: Int) -> Unit,
     onDismiss: () -> Unit,
     autoStart: Boolean = false,
@@ -144,6 +149,14 @@ fun VideoNoteRecorderDialog(
     var videoCapture by remember { mutableStateOf<VideoCapture<Recorder>?>(null) }
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
     var sending by remember { mutableStateOf(false) }
+    // Окно закрывается ровно один раз, даже если отмена и onDispose сработали одновременно.
+    var closed by remember { mutableStateOf(false) }
+    fun close() {
+        if (!closed) {
+            closed = true
+            onDismiss()
+        }
+    }
 
     val handle = remember { RecordingHandle() }
     val scope = sendScope ?: rememberCoroutineScope()
@@ -153,6 +166,8 @@ fun VideoNoteRecorderDialog(
         val view = previewView ?: return@LaunchedEffect
         val provider = ProcessCameraProvider.getInstance(context)
         provider.addListener({
+            // Пока камера инициализировалась, окно могли закрыть: не включаем камеру «в никуда».
+            if (closed) return@addListener
             runCatching {
                 val cameraProvider = provider.get()
                 val preview = buildVideoNotePreview(view, useCamera2 = camera.cameraApi == CameraApiChoice.Camera2)
@@ -196,6 +211,7 @@ fun VideoNoteRecorderDialog(
 
     DisposableEffect(Unit) {
         onDispose {
+            closed = true
             handle.finish(send = false)
             runCatching { ProcessCameraProvider.getInstance(context).get().unbindAll() }
         }
@@ -203,12 +219,14 @@ fun VideoNoteRecorderDialog(
 
     /** Склеивает куски (до/после переворота камеры) и отправляет результат не блокируя главный поток. */
     fun deliver(segments: List<File>, startedAt: Long) {
+        if (handle.delivered) return
+        handle.delivered = true
         sending = true
         val elapsed = ((System.currentTimeMillis() - startedAt) / 1000).toInt().coerceAtLeast(1)
         fun fail() {
             segments.forEach { it.delete() }
             sending = false
-            onDismiss()
+            close()
         }
         val valid = segments.filter { it.exists() && it.length() > 0 }
         if (valid.isEmpty() || elapsed < 1) return fail()
@@ -218,7 +236,7 @@ fun VideoNoteRecorderDialog(
                 val side = squareSide(file)
                 withContext(Dispatchers.Main) {
                     onSend(file.absolutePath, elapsed.coerceAtMost(MAX_SECONDS), side)
-                    onDismiss()
+                    close()
                 }
             }
             return
@@ -231,14 +249,14 @@ fun VideoNoteRecorderDialog(
                     val side = squareSide(out)
                     withContext(Dispatchers.Main) {
                         onSend(out.absolutePath, elapsed.coerceAtMost(MAX_SECONDS), side)
-                        onDismiss()
+                        close()
                     }
                 }
             } else {
                 out.delete()
                 sending = false
                 android.widget.Toast.makeText(context, tr("Не удалось склеить запись"), android.widget.Toast.LENGTH_SHORT).show()
-                onDismiss()
+                close()
             }
         }
     }
@@ -246,6 +264,7 @@ fun VideoNoteRecorderDialog(
     handle.pendingDeliver = { segs -> deliver(segs, handle.startedAt) }
 
     fun start() {
+        if (closed || handle.finished) return
         val capture = videoCapture ?: return
         if (handle.recording != null) return
         val file = File(context.cacheDir, "round_${System.currentTimeMillis()}.mp4")
@@ -269,10 +288,15 @@ fun VideoNoteRecorderDialog(
                             handle.switching = false
                             val segs = handle.segments.toList()
                             handle.segments.clear()
-                            if (handle.sendOnFinalize) deliver(segs, handle.startedAt)
-                            else {
+                            if (handle.sendOnFinalize && !handle.delivered && segs.isNotEmpty()) {
+                                deliver(segs, handle.startedAt)
+                            } else {
                                 segs.forEach { it.delete() }
-                                // слишком короткая запись при отпускании: окно всё равно закрываем
+                                // Запись не состоялась, но отправку просили — закрываем окно, иначе оно зависнет.
+                                if (handle.sendOnFinalize && !handle.delivered) {
+                                    handle.delivered = true
+                                    close()
+                                }
                             }
                         }
                     }
@@ -296,123 +320,167 @@ fun VideoNoteRecorderDialog(
         }
     }
 
+    // Окно закрывается ровно один раз, даже если отмена и onDispose сработали одновременно.
+    // (close объявлен выше, до привязки камеры.)
+
     // Запись зажатием: стартуем, как только камера готова; дальше управляет состояние hold.
     LaunchedEffect(videoCapture) {
-        if (autoStart && videoCapture != null && !recordingState && !handle.resumeAfterBind && hold != HOLD_RELEASED && hold != HOLD_CANCELLED) start()
+        if (autoStart && videoCapture != null && !recordingState && !handle.resumeAfterBind &&
+            hold != HOLD_RELEASED && hold != HOLD_RELEASE_CANCEL && hold != HOLD_CANCELLED
+        ) start()
     }
     LaunchedEffect(hold) {
         when (hold) {
-            HOLD_RELEASED -> if (handle.recording != null || handle.switching) handle.finish(send = true) else onDismiss()
-            HOLD_CANCELLED -> {
+            HOLD_RELEASED -> {
+                val pending = handle.recording != null || handle.switching || handle.segments.isNotEmpty()
+                if (!handle.finished && pending) handle.finish(send = true) else close()
+            }
+            HOLD_RELEASE_CANCEL -> {
                 handle.finish(send = false)
-                onDismiss()
+                close()
             }
         }
     }
 
-    Dialog(
-        onDismissRequest = { if (!sending) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, decorFitsSystemWindows = false),
+    BackHandler(enabled = !sending && !closed) {
+        handle.finish(send = false)
+        close()
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.82f))
+            .systemBarsPadding()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+            ),
     ) {
-        // Всё за окном записи размывается (как под меню сообщения); на слабых устройствах — плотное затемнение вместо блюра.
-        val lowTier = rememberDeviceTier() == DeviceTier.Low
-        DialogWindowBlur(radius = if (lowTier) 0.dp else 28.dp, dim = if (lowTier) 0.45f else 0.30f)
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (lowTier) 0.85f else 0.15f)).systemBarsPadding()) {
-            Column(
-                Modifier.align(Alignment.Center).verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Box(
-                        Modifier
-                            .size(280.dp)
-                            .clip(CircleShape),
-                    ) {
-                        AndroidView(
-                            modifier = Modifier.fillMaxSize(),
-                            factory = { ctx ->
-                                PreviewView(ctx).apply {
-                                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                                    scaleType = PreviewView.ScaleType.FILL_CENTER
-                                    previewView = this
-                                }
-                            },
-                        )
-                    }
+        Column(
+            Modifier.align(Alignment.Center).verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                val ring = when (hold) {
+                    HOLD_CANCELLED, HOLD_RELEASE_CANCEL -> MaterialTheme.colorScheme.error
+                    HOLD_LOCKED -> MaterialTheme.colorScheme.primary
+                    else -> Color.White.copy(alpha = 0.24f)
                 }
-                if (advanced && camera.zoomSlider) {
-                    Spacer(Modifier.height(12.dp))
-                    val zoomState = rememberSliderState(value = zoom)
-                    zoomState.value = zoom
-                    Slider(
-                        state = zoomState,
-                        onValueChange = { zoom = it },
-                        onValueChangeFinished = { if (!camera.staticZoom) zoom = 0f },
-                        modifier = Modifier.width(220.dp),
+                Box(
+                    Modifier
+                        .size(280.dp)
+                        .border(3.dp, ring, CircleShape)
+                        .padding(3.dp)
+                        .clip(CircleShape),
+                ) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { ctx ->
+                            PreviewView(ctx).apply {
+                                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                                scaleType = PreviewView.ScaleType.FILL_CENTER
+                                previewView = this
+                            }
+                        },
                     )
                 }
-                Spacer(Modifier.height(20.dp))
-                Text(
-                    "%d:%02d".format(seconds / 60, seconds % 60),
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleLarge,
+            }
+            if (advanced && camera.zoomSlider) {
+                Spacer(Modifier.height(12.dp))
+                val zoomState = rememberSliderState(value = zoom)
+                zoomState.value = zoom
+                Slider(
+                    state = zoomState,
+                    onValueChange = { zoom = it },
+                    onValueChangeFinished = { if (!camera.staticZoom) zoom = 0f },
+                    modifier = Modifier.width(220.dp),
                 )
-                Spacer(Modifier.height(24.dp))
-                when {
-                    sending -> {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            app.yougram.core.ui.component.LoadingIndicator(Modifier.size(28.dp))
-                            Text(
-                                "Отправка кружка…",
-                                color = Color.White,
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                        }
-                    }
-                    hold == HOLD_ACTIVE -> {
+            }
+            Spacer(Modifier.height(20.dp))
+            Text(
+                "%d:%02d".format(seconds / 60, seconds % 60),
+                color = Color.White,
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Spacer(Modifier.height(12.dp))
+            when {
+                sending -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        app.yougram.core.ui.component.LoadingIndicator(Modifier.size(28.dp))
                         Text(
-                            "Вверх — закрепить, влево — отмена",
-                            color = Color.White.copy(alpha = 0.8f),
-                            style = MaterialTheme.typography.bodyMedium,
+                            "Отправка кружка…",
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium,
                         )
                     }
-                    else -> Row(
-                        horizontalArrangement = Arrangement.spacedBy(28.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RoundButton(Icons.Filled.Close, tr("Отмена"), Color.White.copy(alpha = 0.18f)) {
-                            handle.finish(send = false)
-                            onDismiss()
-                        }
-                        if (recordingState) {
-                            RoundButton(
-                                Icons.AutoMirrored.Filled.Send, tr("Отправить"),
-                                MaterialTheme.colorScheme.primary, size = 72,
-                            ) {
-                                recordingState = false
-                                handle.finish(send = true)
-                            }
-                        } else {
-                            RoundButton(
-                                Icons.Filled.FiberManualRecord, tr("Запись"),
-                                MaterialTheme.colorScheme.error, size = 72,
-                            ) { start() }
-                        }
-                        RoundButton(
-                            Icons.Filled.FlipCameraAndroid, tr("Сменить камеру"),
-                            Color.White.copy(alpha = 0.18f),
+                }
+                hold == HOLD_CANCELLED || hold == HOLD_RELEASE_CANCEL -> {
+                    Text(
+                        "Отпустите, чтобы отменить",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+                hold == HOLD_RELEASED -> {
+                    Text(
+                        "Завершаем запись…",
+                        color = Color.White.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+                else -> {
+                    Text(
+                        when (hold) {
+                            HOLD_ACTIVE -> "Вверх — закрепить, влево — отмена"
+                            HOLD_LOCKED -> "Запись закреплена"
+                            else -> "Удерживайте кнопку, чтобы записать кружок"
+                        },
+                        color = Color.White.copy(alpha = 0.8f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                    if (hold != HOLD_ACTIVE) {
+                        Spacer(Modifier.height(20.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(28.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            RoundButton(Icons.Filled.Close, tr("Отмена"), Color.White.copy(alpha = 0.18f)) {
+                                handle.finish(send = false)
+                                close()
+                            }
                             if (recordingState) {
-                                if (!handle.switching && handle.recording != null) {
-                                    handle.switching = true
-                                    runCatching { handle.recording?.stop() }
+                                RoundButton(
+                                    Icons.AutoMirrored.Filled.Send, tr("Отправить"),
+                                    MaterialTheme.colorScheme.primary, size = 72,
+                                ) {
+                                    recordingState = false
+                                    handle.finish(send = true)
                                 }
                             } else {
-                                front = !front
-                                onCameraUsed(front)
+                                RoundButton(
+                                    Icons.Filled.FiberManualRecord, tr("Запись"),
+                                    MaterialTheme.colorScheme.error, size = 72,
+                                ) { start() }
+                            }
+                            RoundButton(
+                                Icons.Filled.FlipCameraAndroid, tr("Сменить камеру"),
+                                Color.White.copy(alpha = 0.18f),
+                            ) {
+                                if (recordingState) {
+                                    if (!handle.switching && handle.recording != null) {
+                                        handle.switching = true
+                                        runCatching { handle.recording?.stop() }
+                                    }
+                                } else {
+                                    front = !front
+                                    onCameraUsed(front)
+                                }
                             }
                         }
                     }
@@ -445,8 +513,14 @@ private class RecordingHandle {
     var switching: Boolean = false
     var finishRequested: Boolean = false
     var resumeAfterBind: Boolean = false
+    /** Завершение записи уже запрошено: повторные вызовы (onDispose, кнопки) ничего не ломают. */
+    var finished: Boolean = false
+    /** Результат уже передан в отправку: не отправляем один и тот же ролик дважды. */
+    var delivered: Boolean = false
 
     fun finish(send: Boolean) {
+        if (finished) return
+        finished = true
         sendOnFinalize = send
         val r = recording
         if (r == null) {
@@ -464,7 +538,7 @@ private class RecordingHandle {
             // результат всё равно нужно отдать, иначе окно навсегда залипает в «Отправке».
             val segs = segments.toList()
             segments.clear()
-            if (send && segs.isNotEmpty()) pendingDeliver?.invoke(segs) else segs.forEach { it.delete() }
+            if (send) pendingDeliver?.invoke(segs) else segs.forEach { it.delete() }
             return
         }
         recording = null

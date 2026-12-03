@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.Person
@@ -26,12 +27,14 @@ import app.yougram.feature.gift.data.CollectibleDetails
 import app.yougram.feature.gift.data.GiftRepository
 import app.yougram.feature.gift.ui.CollectibleInfoDialog
 import app.yougram.feature.gift.ui.ManageUsernamesDialog
+import app.yougram.feature.gift.ui.copyClip
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import app.yougram.core.i18n.Text
 import app.yougram.core.ui.component.TextButton
@@ -170,6 +173,16 @@ fun AccountScreen(
                         if (account?.isAnonymousPhone == true && giftRepository != null) inspectCollectible(phone = p)
                         else if (account != null) dialog = AccountDialog.Phone
                     }),
+                    trailing = if (hideOwn) null else ({
+                        IconButton(onClick = { account?.phone?.takeIf { it.isNotBlank() }?.let { copyClip(context, it) } }) {
+                            Icon(
+                                Icons.Filled.ContentCopy,
+                                contentDescription = tr("Копировать номер"),
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }),
                 )
             }
             item {
@@ -187,6 +200,16 @@ fun AccountScreen(
                     onClick = if (hideOwn) null else ({
                         if (account != null) {
                             dialog = if (hasExtras) AccountDialog.Usernames else AccountDialog.Username
+                        }
+                    }),
+                    trailing = if (hideOwn) null else ({
+                        IconButton(onClick = { account?.username?.takeIf { it.isNotBlank() }?.let { copyClip(context, "@$it") } }) {
+                            Icon(
+                                Icons.Filled.ContentCopy,
+                                contentDescription = tr("Копировать username"),
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }),
                 )

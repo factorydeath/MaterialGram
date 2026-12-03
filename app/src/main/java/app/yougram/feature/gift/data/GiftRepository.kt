@@ -151,7 +151,14 @@ data class ProfileGiftUi(
 data class ResaleGiftItem(
     val receivedGiftId: String,
     val gift: UpgradedGiftDetails,
-)
+) {
+    /**
+     * Стабильный ключ лота для списков. TDLib отдаёт `receivedGiftId` только для подарков,
+     * которыми владеет текущий пользователь; у чужих лотов маркета поле пустое, поэтому
+     * опираемся на уникальный id самого подарка.
+     */
+    val key: String get() = receivedGiftId.ifBlank { "gift-${gift.upgradedId}" }
+}
 
 data class ResaleFilterOption(
     val idLong: Long = 0L,

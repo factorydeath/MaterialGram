@@ -80,7 +80,7 @@ class TelegramClient(
     private val _connectionStatus = MutableStateFlow(ConnectionStatus.Connecting)
     val connectionStatus: StateFlow<ConnectionStatus> = _connectionStatus.asStateFlow()
 
-    /** true, если в local.properties не заданы TG_API_ID / TG_API_HASH. */
+    /** true, если в сборке нет встроенных TG_API_ID / TG_API_HASH и пользователь их ещё не ввёл. */
     private val _credentialsMissing = MutableStateFlow(false)
     val credentialsMissing: StateFlow<Boolean> = _credentialsMissing.asStateFlow()
 

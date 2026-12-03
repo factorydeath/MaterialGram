@@ -68,6 +68,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.AdminPanelSettings
@@ -1122,8 +1123,7 @@ private fun ActionsGroup(actions: List<ProfileAction>) {
                     Icon(action.icon, contentDescription = null, modifier = Modifier.size(20.dp))
                     Text(
                         action.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1165,56 +1165,105 @@ private fun InfoGroup(
         details.phone?.let { phone ->
             if (hideOwn) {
                 add(InfoRowData(app.yougram.core.ui.OWN_PHONE_MASK, "Телефон", null, null))
-            } else {
-                val label = if (details.isAnonymousPhone) tr("Анонимный номер (+888) · нажмите для NFT-инфо") else "Телефон"
-                val click: () -> Unit = if (details.isAnonymousPhone) {
-                    { onCollectiblePhone(phone) }
-                } else {
-                    { copyText(context, phone) }
-                }
-                add(InfoRowData(phone, label, if (details.isAnonymousPhone) Icons.Filled.Diamond else null, click))
+            } else if (!details.isAnonymousPhone) {
+                add(
+                    InfoRowData(
+                        phone,
+                        "Телефон",
+                        null,
+                        { copyText(context, phone) },
+                        copyValue = phone,
+                    ),
+                )
             }
         }
         if (isUser) {
             details.username?.let { u ->
                 val isColl = u in details.collectibleUsernames
                 val label = buildString {
-                    append(if (isColl) tr("Коллекционный @username") else tr("Имя пользователя"))
+                    append(tr("Имя пользователя"))
                     if (others.isNotEmpty()) append(tr(" · также {0}", others))
                 }
                 if (hideOwn) add(InfoRowData(app.yougram.core.ui.OWN_USERNAME_MASK, label, null, null))
-                else add(
+                else if (!isColl) add(
                     InfoRowData(
                         "@$u",
                         label,
-                        if (isColl) Icons.Filled.Diamond else Icons.Filled.QrCode2,
-                        if (isColl) ({ onCollectibleUsername(u) }) else ({ copyText(context, "@$u") }),
+                        Icons.Filled.QrCode2,
+                        { copyText(context, "@$u") },
+                        copyValue = "@$u",
                     ),
                 )
             }
         } else {
             details.link?.let { l ->
                 val label = tr("Ссылка-приглашение") + if (others.isNotEmpty()) tr(" · также {0}", others) else ""
-                add(InfoRowData(l, label, Icons.Filled.QrCode2) { copyText(context, l) })
+                add(InfoRowData(l, label, Icons.Filled.QrCode2, { copyText(context, l) }, copyValue = l))
             }
         }
+        if (showId) {
+            add(
+                InfoRowData(
+                    details.id.toString(),
+                    "ID",
+                    null,
+                    { copyText(context, details.id.toString()) },
+                    copyValue = details.id.toString(),
+                ),
+            )
+        }
+        if (details.kind == ProfileKind.USER) {
+            add(InfoRowData("Досье", "Всё, что известно клиенту об этом контакте", null, onDossier))
+        }
+    }
+    val collectibleRows = buildList {
         if (!hideOwn) {
+            details.phone?.takeIf { details.isAnonymousPhone }?.let { phone ->
+                add(
+                    InfoRowData(
+                        phone,
+                        tr("Анонимный номер +888 · нажмите для NFT-инфо"),
+                        Icons.Filled.Diamond,
+                        { onCollectiblePhone(phone) },
+                        copyValue = phone,
+                    ),
+                )
+            }
+            details.username?.takeIf { it in details.collectibleUsernames }?.let { u ->
+                add(
+                    InfoRowData(
+                        "@$u",
+                        tr("Коллекционный @username · нажмите"),
+                        Icons.Filled.Diamond,
+                        { onCollectibleUsername(u) },
+                        copyValue = "@$u",
+                    ),
+                )
+            }
             details.collectibleUsernames.filter { it != details.username }.forEach { coll ->
                 add(
                     InfoRowData(
                         "@$coll",
                         tr("Коллекционное имя Fragment · нажмите"),
                         Icons.Filled.Diamond,
-                    ) { onCollectibleUsername(coll) },
+                        { onCollectibleUsername(coll) },
+                        copyValue = "@$coll",
+                    ),
                 )
             }
         }
-        if (showId) {
-            add(InfoRowData(details.id.toString(), "ID", null) { copyText(context, details.id.toString()) })
-        }
     }
-    val showDossierRow = details.kind == ProfileKind.USER
     SectionLabel(if (isUser) "О пользователе" else "Информация")
+    InfoRows(rows, context)
+    if (collectibleRows.isNotEmpty()) {
+        SectionLabel(tr("Коллекционные"))
+        InfoRows(collectibleRows, context)
+    }
+}
+
+/** Список строк профиля с отдельной кнопкой копирования у телефона, username и ID. */
+@Composable
+private fun InfoRows(rows: List<InfoRowData>, context: Context) {
     SettingGroup {
         rows.forEach { row ->
             item {
@@ -1222,19 +1271,42 @@ private fun InfoGroup(
                     title = row.value,
                     subtitle = row.label,
                     onClick = row.onClick,
-                    trailing = row.trailing?.let { icon ->
-                        { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
-                    },
+                    trailing = if (row.trailing != null || row.copyValue != null) {
+                        {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                row.trailing?.let { icon ->
+                                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                }
+                                row.copyValue?.let { value ->
+                                    IconButton(
+                                        onClick = { copyText(context, value) },
+                                        modifier = Modifier.size(32.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.ContentCopy,
+                                            contentDescription = tr("Копировать"),
+                                            modifier = Modifier.size(17.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else null,
                 )
             }
-        }
-        if (showDossierRow) {
-            item { SettingRow(title = "Досье", subtitle = "Всё, что известно клиенту об этом контакте", onClick = onDossier) }
         }
     }
 }
 
-private class InfoRowData(val value: String, val label: String, val trailing: ImageVector?, val onClick: (() -> Unit)? = null)
+private class InfoRowData(
+    val value: String,
+    val label: String,
+    val trailing: ImageVector?,
+    val onClick: (() -> Unit)? = null,
+    /** Полное значение для отдельной кнопки копирования; null — кнопки нет. */
+    val copyValue: String? = null,
+)
 
 /** Удалённые сообщения из архива шпиона. */
 @Composable
@@ -1743,7 +1815,6 @@ private fun SendGiftDialog(
                                                     Text(
                                                         tr("ост. {0}", rem),
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        fontSize = 10.sp,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         maxLines = 1,
                                                     )

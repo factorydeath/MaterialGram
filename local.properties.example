@@ -1,7 +1,8 @@
 # Скопируйте в local.properties (этот файл не попадает в git)
-# Получить api_id и api_hash: https://my.telegram.org -> API development tools
+# api_id и api_hash уже встроены в app/build.gradle.kts — приложение не спрашивает их при входе.
+# Свои значения (https://my.telegram.org -> API development tools) можно указать здесь как переопределение.
 sdk.dir=/path/to/Android/Sdk
-TG_API_ID=0
+TG_API_ID=
 TG_API_HASH=
 GOOGLE_FONTS_API_KEY=
 

@@ -15,6 +15,13 @@ val localProps = Properties().apply {
     }
 }
 
+// Встроенные ключи Telegram API: вход начинается сразу, без запроса api_id/api_hash.
+// local.properties может переопределить их своими значениями (0 и пустая строка = использовать встроенные).
+val builtInTgApiId = 39064697
+val builtInTgApiHash = "d0e40a4d238397c49009df23bdb8bba0"
+val configuredTgApiId = localProps.getProperty("TG_API_ID")?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: builtInTgApiId
+val configuredTgApiHash = localProps.getProperty("TG_API_HASH")?.trim()?.takeIf { it.isNotEmpty() } ?: builtInTgApiHash
+
 /** Подпись release: значения берутся из окружения или keystore.properties, не из git. */
 val keystoreProps = Properties().apply {
     val f = rootProject.file("keystore.properties")
@@ -61,22 +68,13 @@ android {
         targetSdk = 36
 
         // Суффикс версии: -b — бета, -r — релиз.
-        val appVersion = "1.5.1-r"
-        versionCode = 46
+        val appVersion = "1.5.3-r"
+        versionCode = 48
         versionName = appVersion
         buildConfigField("String", "RELEASE_TYPE", "\"${if (appVersion.endsWith("-r")) "release" else "beta"}\"")
 
-        buildConfigField(
-            "int",
-            "TG_API_ID",
-            localProps.getProperty("TG_API_ID") ?: "0"
-        )
-
-        buildConfigField(
-            "String",
-            "TG_API_HASH",
-            "\"${localProps.getProperty("TG_API_HASH") ?: ""}\""
-        )
+        buildConfigField("int", "TG_API_ID", configuredTgApiId.toString())
+        buildConfigField("String", "TG_API_HASH", "\"$configuredTgApiHash\"")
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
