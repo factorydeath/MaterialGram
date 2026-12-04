@@ -6,13 +6,9 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.layout.height
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.ui.graphics.RectangleShape
@@ -96,13 +92,11 @@ import app.materialgram.feature.assistant.data.AiAction
 import app.materialgram.feature.assistant.data.AiAssistant
 import app.materialgram.feature.assistant.data.AiMessage
 import app.materialgram.feature.assistant.data.AiModelState
-import app.materialgram.feature.assistant.data.AiModel
 import app.materialgram.feature.settings.extras.PendingPlugin
 import app.materialgram.feature.settings.extras.PluginScanDialog
 import app.materialgram.plugin.SuspiciousPluginException
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.RadioButton
 import app.materialgram.feature.settings.SettingsPage
 
 /**
@@ -117,7 +111,7 @@ fun AssistantScreen(
     onNavigate: (SettingsPage) -> Unit,
     plugins: app.materialgram.plugin.NativePluginManager,
 ) {
-    val model by assistant.models.state.collectAsState()
+    val model by assistant.model.state.collectAsState()
     val context = LocalContext.current
     val importScope = androidx.compose.runtime.rememberCoroutineScope()
     var confirmImport by remember { mutableStateOf(false) }
@@ -202,69 +196,6 @@ fun AssistantScreen(
                 ) {
                     Text("Облачная модель NVIDIA Nemotron недоступна.", style = MaterialTheme.typography.titleMedium)
                     Text(s.message, color = MaterialTheme.colorScheme.error)
-                }
-            }
-        }
-    }
-}
-
-/**
- * Выбор нейросети в стиле Material 3 Expressive: «соединённая» группа карточек.
- * Крайние карточки — крупные скругления снаружи и малые между собой; выбранная морфится в «таблетку»
- * и перекрашивается в primaryContainer (пружинная анимация из motionScheme).
- */
-@Composable
-private fun ModelPicker(selected: AiModel) {
-    val motion = MaterialTheme.motionScheme
-    val all = listOf(AiModel.CLOUD)
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            "Нейросеть",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 8.dp, bottom = 6.dp),
-        )
-        all.forEachIndexed { i, m ->
-            val isSelected = m == selected
-            val big = 28.dp
-            val small = 6.dp
-            val topTarget = if (isSelected || i == 0) big else small
-            val bottomTarget = if (isSelected || i == all.lastIndex) big else small
-            val top by animateDpAsState(topTarget, motion.fastSpatialSpec(), label = "modelTop")
-            val bottom by animateDpAsState(bottomTarget, motion.fastSpatialSpec(), label = "modelBottom")
-            val container by animateColorAsState(
-                if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                motion.defaultEffectsSpec(), label = "modelContainer",
-            )
-            val content by animateColorAsState(
-                if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                motion.defaultEffectsSpec(), label = "modelContent",
-            )
-            val meta = "Облако · интернет"
-            Surface(
-                onClick = {},
-                shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
-                color = container,
-                contentColor = content,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(m.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                        Text(
-                            meta,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = content.copy(alpha = 0.72f),
-                        )
-                        Text(m.note, style = MaterialTheme.typography.bodySmall, color = content.copy(alpha = 0.85f))
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    if (isSelected) {
-                        Icon(Icons.Filled.Check, tr("Выбрано"), modifier = Modifier.size(24.dp))
-                    }
                 }
             }
         }
