@@ -3,7 +3,6 @@ package app.materialgram.feature.assistant.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.layout.height
@@ -15,7 +14,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
@@ -99,13 +97,11 @@ import app.materialgram.feature.assistant.data.AiAssistant
 import app.materialgram.feature.assistant.data.AiMessage
 import app.materialgram.feature.assistant.data.AiModelState
 import app.materialgram.feature.assistant.data.AiModel
-import app.materialgram.feature.assistant.data.AiModelManager
 import app.materialgram.feature.settings.extras.PendingPlugin
 import app.materialgram.feature.settings.extras.PluginScanDialog
 import app.materialgram.plugin.SuspiciousPluginException
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.RadioButton
 import app.materialgram.feature.settings.SettingsPage
 
@@ -198,44 +194,14 @@ fun AssistantScreen(
                 .fillMaxSize()
                 .imePadding(),
         ) {
-            val selected by assistant.models.selected.collectAsState()
-            when {
-                // 32-битные устройства не тянут MediaPipe, но облачная модель доступна — даём её выбрать.
-                !assistant.usable -> Column(
+            when (val s = model) {
+                is AiModelState.CloudReady -> Chat(assistant, top, chatPrefs.textSize, chatPrefs.bubbleRadius, chatPrefs.ownBubbleColor, chatPrefs.otherBubbleColor, chatPrefs.bubbleOpacity, onNavigate) { confirmImport = true }
+                is AiModelState.Error -> Column(
                     Modifier.windowInsetsPadding(WindowInsets.navigationBars).verticalScroll(rememberScrollState()).padding(top = top + 16.dp, start = 16.dp, end = 16.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    ModelPicker(selected, assistant.models, assistant::select)
-                    Text(
-                        "Локальные модели работают только на 64-битных устройствах. Выберите облачную модель NVIDIA — ей нужен интернет.",
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                else -> when (val s = model) {
-                    is AiModelState.Ready, is AiModelState.CloudReady -> Chat(assistant, top, chatPrefs.textSize, chatPrefs.bubbleRadius, chatPrefs.ownBubbleColor, chatPrefs.otherBubbleColor, chatPrefs.bubbleOpacity, onNavigate) { confirmImport = true }
-                    is AiModelState.Downloading -> Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(top = top + 16.dp, start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Загрузка ${selected.title}… ${(s.progress * 100).toInt()}% (${s.downloaded / 1_000_000} из ${s.total / 1_000_000} МБ)")
-                        app.materialgram.core.ui.component.LinearWavyProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth(), thick = true)
-                        TextButton(onClick = assistant::cancelDownload) { Text("Отмена") }
-                    }
-                    else -> Column(
-                        Modifier.windowInsetsPadding(WindowInsets.navigationBars).verticalScroll(rememberScrollState()).padding(top = top + 16.dp, start = 16.dp, end = 16.dp, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        ModelPicker(selected, assistant.models, assistant::select)
-                        when {
-                            selected.remote -> {
-                                Text("Облачная модель работает через интернет и не занимает место на устройстве. Сообщения диалога отправляются на сервер NVIDIA.")
-                                if (s is AiModelState.Error) Text(s.message, color = MaterialTheme.colorScheme.error)
-                            }
-                            !selected.configured -> Text("Ссылка на эту модель не задана в local.properties. Выберите другую или добавьте ссылку.", color = MaterialTheme.colorScheme.error)
-                            else -> {
-                                Text("Модель работает на устройстве, без интернета. Её нужно один раз скачать (около ${selected.approxSizeMb} МБ) — лучше по Wi-Fi.")
-                                if (s is AiModelState.Error) Text(s.message, color = MaterialTheme.colorScheme.error)
-                                Button(onClick = assistant::download, modifier = Modifier.fillMaxWidth()) { Text(if (s is AiModelState.Error) "Повторить" else "Скачать модель") }
-                            }
-                        }
-                    }
+                    Text("Облачная модель NVIDIA Nemotron недоступна.", style = MaterialTheme.typography.titleMedium)
+                    Text(s.message, color = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -248,9 +214,9 @@ fun AssistantScreen(
  * и перекрашивается в primaryContainer (пружинная анимация из motionScheme).
  */
 @Composable
-private fun ModelPicker(selected: AiModel, manager: AiModelManager, onSelect: (AiModel) -> Unit) {
+private fun ModelPicker(selected: AiModel) {
     val motion = MaterialTheme.motionScheme
-    val all = AiModel.entries
+    val all = listOf(AiModel.CLOUD)
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             "Нейросеть",
@@ -274,14 +240,9 @@ private fun ModelPicker(selected: AiModel, manager: AiModelManager, onSelect: (A
                 if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                 motion.defaultEffectsSpec(), label = "modelContent",
             )
-            val downloaded = manager.isDownloaded(m)
-            val meta = if (m.remote) {
-                "Облако · интернет"
-            } else {
-                "${m.approxSizeMb} МБ" + if (downloaded) " · скачана" else ""
-            }
+            val meta = "Облако · интернет"
             Surface(
-                onClick = { onSelect(m) },
+                onClick = {},
                 shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
                 color = container,
                 contentColor = content,
@@ -303,13 +264,6 @@ private fun ModelPicker(selected: AiModel, manager: AiModelManager, onSelect: (A
                     Spacer(Modifier.width(12.dp))
                     if (isSelected) {
                         Icon(Icons.Filled.Check, tr("Выбрано"), modifier = Modifier.size(24.dp))
-                    } else if (downloaded) {
-                        Icon(
-                            if (m.remote) Icons.Filled.Cloud else Icons.Filled.DownloadDone,
-                            if (m.remote) tr("Облако") else tr("Скачана"),
-                            modifier = Modifier.size(22.dp),
-                            tint = content.copy(alpha = 0.6f),
-                        )
                     }
                 }
             }
@@ -489,7 +443,6 @@ fun AssistantTopBar(
 ) {
     val messages by assistant.messages.collectAsState()
     val model by assistant.models.state.collectAsState()
-    val selectedModel by assistant.models.selected.collectAsState()
     var menuOpen by remember { mutableStateOf(false) }
     Box(
         modifier
@@ -516,11 +469,6 @@ fun AssistantTopBar(
                 maxLines = 1,
             )
             when (model) {
-                is AiModelState.Ready -> Icon(
-                    Icons.Outlined.VerifiedUser, tr("Работает на устройстве"),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp).size(24.dp),
-                )
                 is AiModelState.CloudReady -> Icon(
                     Icons.Filled.Cloud, tr("Облачная модель"),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -531,24 +479,11 @@ fun AssistantTopBar(
             Box {
                 IconButton(onClick = { menuOpen = true }) { Icon(Icons.Filled.MoreVert, tr("Меню")) }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    AiModel.entries.forEach { m ->
-                        DropdownMenuItem(
-                            text = { Text((if (m == selectedModel) "✓ " else "      ") + m.title) },
-                            onClick = { menuOpen = false; assistant.select(m) },
-                        )
-                    }
-                    HorizontalDivider()
                     DropdownMenuItem(
                         text = { Text("Очистить чат") },
                         enabled = messages.isNotEmpty(),
                         onClick = { menuOpen = false; assistant.clear() },
                     )
-                    if (!selectedModel.remote) {
-                        DropdownMenuItem(
-                            text = { Text("Удалить модель") },
-                            onClick = { menuOpen = false; assistant.deleteModel() },
-                        )
-                    }
                 }
             }
         }

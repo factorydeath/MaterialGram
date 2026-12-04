@@ -6,12 +6,7 @@ TG_API_ID=
 TG_API_HASH=
 GOOGLE_FONTS_API_KEY=
 
-# Шаблон запроса локальной ИИ-модели: gemma (Gemma 3 1B) или chatml (Qwen2.5).
-# При пустых значениях используются встроенные ссылки из app/build.gradle.kts.
-AI_MODEL_TEMPLATE=gemma
-AI_URL_QWEN=https://github.com/julfy-0/Yougram-ai/releases/download/au/Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task
-AI_SIZE_QWEN=546660344
-AI_URL_GEMMA=https://github.com/julfy-0/Yougram-ai/releases/download/au/Gemma3-1B-IT_multi-prefill-seq_q4_ekv2048.task
-AI_SIZE_GEMMA=554661246
-AI_URL_DEEPSEEK=https://github.com/julfy-0/Yougram-ai/releases/download/au/DeepSeek-R1-Distill-Qwen-1.5B_multi-prefill-seq_q8_ekv4096.task
-AI_SIZE_DEEPSEEK=1834078546
+# Облачная модель NVIDIA Nemotron. Ключ не хранится в Git.
+AI_CLOUD_BASE_URL=https://integrate.api.nvidia.com/v1
+AI_CLOUD_MODEL=nvidia/nemotron-3-ultra-550b-a55b
+NVIDIA_API_KEY=
