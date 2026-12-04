@@ -74,7 +74,7 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
     val spy: SpyStore = previous?.spy ?: SpyStore(context.applicationContext)
     val updater: AppUpdater = previous?.updater ?: AppUpdater(context.applicationContext, processScope, materialgramOtaConfig())
     val assistant: app.materialgram.feature.assistant.data.AiAssistant =
-        previous?.assistant ?: app.materialgram.feature.assistant.data.AiAssistant(context.applicationContext, processScope, settings)
+        previous?.assistant ?: app.materialgram.feature.assistant.data.AiAssistant(processScope, settings)
 
     // Всё ниже привязано к аккаунту и пересоздаётся при его смене.
     val telegram = TelegramClient(

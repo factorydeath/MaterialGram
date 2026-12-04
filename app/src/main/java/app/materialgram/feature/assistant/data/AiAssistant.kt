@@ -1,6 +1,5 @@
 package app.materialgram.feature.assistant.data
 
-import android.content.Context
 import app.materialgram.BuildConfig
 import app.materialgram.core.settings.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
@@ -18,13 +17,12 @@ data class AiMessage(
     val time: Long = System.currentTimeMillis(),
 )
 
-/** Состояние ассистента: загрузка модели, история диалога, генерация. Живёт весь процесс. */
+/** Состояние ассистента: история диалога и генерация. Живёт весь процесс. */
 class AiAssistant(
-    context: Context,
     private val scope: CoroutineScope,
     private val settings: SettingsRepository,
 ) {
-    val models = AiModelManager(context.applicationContext)
+    val model = AiModelManager()
 
     private val _messages = MutableStateFlow<List<AiMessage>>(emptyList())
     val messages: StateFlow<List<AiMessage>> = _messages.asStateFlow()
@@ -38,9 +36,7 @@ class AiAssistant(
     private var cloud: AiCloudEngine? = null
     private var genJob: Job? = null
 
-    val usable: Boolean get() = true
-
-    /** Переключает нейросеть: отменяет загрузку и генерацию, выгружает текущую модель из памяти. */
+    /** Сбрасывает диалог и отменяет текущую генерацию. */
     fun clear() {
         genJob?.cancel()
         cloud?.cancel()
@@ -65,7 +61,7 @@ class AiAssistant(
 
     fun send(text: String) {
         val q = text.trim()
-        val state = models.state.value
+        val state = model.state.value
         val ready = state is AiModelState.CloudReady
         if (!ready || q.isEmpty() || _busy.value) return
         _error.value = null
@@ -79,8 +75,8 @@ class AiAssistant(
             _messages.update { it + AiMessage(true, q) + AiMessage(false, "Могу сделать это — нажмите кнопку.", intent) }
             return
         }
-        // Справка о проекте: на вопрос «расскажи / как / что такое» отвечаем напрямую из базы знаний —
-        // слабая модель с контекстом 1280 токенов иначе выдумывает. Страницу настроек предлагаем кнопкой.
+        // Справка о проекте: на вопрос «расскажи / как / что такое» отвечаем напрямую из базы знаний,
+        // чтобы не тратить запрос к облачной модели. Страницу настроек предлагаем кнопкой.
         val facts = AiKnowledge.find(q)
         val lower = q.lowercase().replace('ё', 'е')
         if (AiKnowledge.isInfoQuery(q) && (lower.contains("что ты знаешь") || lower.contains("о чем можно") || lower.contains("о чём можно"))) {
@@ -109,7 +105,7 @@ class AiAssistant(
                 if (_messages.value.lastOrNull()?.text.isNullOrBlank()) setLast(AiMessage(false, "(пустой ответ)"))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
-            } catch (t: Throwable) { // в т.ч. UnsatisfiedLinkError на неподдерживаемом устройстве
+            } catch (t: Throwable) {
                 _error.value = t.message ?: t.javaClass.simpleName
                 _messages.update { list -> if (list.lastOrNull()?.let { !it.fromUser && it.text.isEmpty() } == true) list.dropLast(1) else list }
             } finally {
@@ -139,9 +135,4 @@ class AiAssistant(
         apiKey = BuildConfig.AI_CLOUD_API_KEY,
         model = BuildConfig.AI_CLOUD_MODEL,
     ).also { cloud = it }
-
-    private fun closeEngine() {
-        cloud?.cancel()
-        cloud = null
-    }
 }
