@@ -373,7 +373,7 @@ fun AssistantTopBar(
     modifier: Modifier = Modifier,
 ) {
     val messages by assistant.messages.collectAsState()
-    val model by assistant.models.state.collectAsState()
+    val model by assistant.model.state.collectAsState()
     var menuOpen by remember { mutableStateOf(false) }
     Box(
         modifier

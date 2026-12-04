@@ -13,6 +13,11 @@ import kotlinx.coroutines.flow.flowOn
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** Реплика диалога для запроса к облачной модели. */
+data class AiTurn(val role: Role, val text: String) {
+    enum class Role { USER, ASSISTANT }
+}
+
 /**
  * Облачная модель через OpenAI-совместимый API NVIDIA.
  * Ответ читается потоком SSE: каждое значение — накопленный текст на текущий момент.
