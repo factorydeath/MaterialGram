@@ -80,50 +80,14 @@ android {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
 
-        // Шаблон чата локальной ИИ-модели: gemma | chatml (должен совпадать с файлом модели).
-        // Меняется в local.properties без правки кода; по умолчанию gemma.
-        val aiTemplate = (localProps.getProperty("AI_MODEL_TEMPLATE") ?: "gemma").trim().lowercase()
-        require(aiTemplate == "gemma" || aiTemplate == "chatml") {
-            "AI_MODEL_TEMPLATE в local.properties: допустимо gemma или chatml, получено '$aiTemplate'"
-        }
-        buildConfigField("String", "AI_MODEL_TEMPLATE", "\"$aiTemplate\"")
-
-        // Прямые ссылки и размеры ИИ-моделей (.task) заданы по умолчанию; при желании переопределяются в local.properties.
         fun prop(name: String): String? = localProps.getProperty(name)?.trim()?.takeIf { it.isNotEmpty() }
-        val defaultQwenUrl = "https://github.com/julfy-0/Yougram-ai/releases/download/au/Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task"
-        val defaultGemmaUrl = "https://github.com/julfy-0/Yougram-ai/releases/download/au/Gemma3-1B-IT_multi-prefill-seq_q4_ekv2048.task"
-        val defaultDeepSeekUrl = "https://github.com/julfy-0/Yougram-ai/releases/download/au/DeepSeek-R1-Distill-Qwen-1.5B_multi-prefill-seq_q8_ekv4096.task"
-        buildConfigField("String", "AI_URL_QWEN", "\"${prop("AI_URL_QWEN") ?: prop("AI_MODEL_URL") ?: defaultQwenUrl}\"")
-        buildConfigField("long", "AI_SIZE_QWEN", "${prop("AI_SIZE_QWEN") ?: prop("AI_MODEL_SIZE") ?: "546660344"}L")
-        buildConfigField("String", "AI_URL_GEMMA", "\"${prop("AI_URL_GEMMA") ?: defaultGemmaUrl}\"")
-        buildConfigField("long", "AI_SIZE_GEMMA", "${prop("AI_SIZE_GEMMA") ?: "554661246"}L")
-        buildConfigField("String", "AI_URL_DEEPSEEK", "\"${prop("AI_URL_DEEPSEEK") ?: defaultDeepSeekUrl}\"")
-        buildConfigField("long", "AI_SIZE_DEEPSEEK", "${prop("AI_SIZE_DEEPSEEK") ?: "1834078546"}L")
-
-        // SHA-256 файлов моделей: проверяются после загрузки, чтобы подменённый файл не попал в исполнение.
-        // Значения соответствуют файлам из релиза julfy-0/Yougram-ai (digest GitHub Releases).
-        buildConfigField(
-            "String",
-            "AI_SHA256_QWEN",
-            "\"${prop("AI_SHA256_QWEN") ?: "e608953f169aeb1bd7b9155fec2559825e08453fc209b84eda3a781ed0452fd2"}\"",
-        )
-        buildConfigField(
-            "String",
-            "AI_SHA256_GEMMA",
-            "\"${prop("AI_SHA256_GEMMA") ?: "ddfaf1210d8b4d1b812b5fadb6652999e852c8be6dd9abe353b9213a25262c10"}\"",
-        )
-        buildConfigField(
-            "String",
-            "AI_SHA256_DEEPSEEK",
-            "\"${prop("AI_SHA256_DEEPSEEK") ?: "16e43481814512d9fa339447d2e0ebf60d27d79281a083711ec1feda1ffe17bd"}\"",
-        )
 
         // Облачная модель NVIDIA (OpenAI-совместимый API). Ключ задаётся в local.properties
         // или переменной окружения NVIDIA_API_KEY и не попадает в git.
         val cloudBase = (prop("AI_CLOUD_BASE_URL") ?: "https://integrate.api.nvidia.com/v1").trimEnd('/')
         val cloudModel = prop("AI_CLOUD_MODEL") ?: "nvidia/nemotron-3-ultra-550b-a55b"
         // Ключ не хранится в исходниках: только local.properties или переменная окружения.
-        // Без ключа облачная модель просто недоступна (см. AiModel.configured), сборка не падает.
+        // Без ключа облачная модель просто недоступна, сборка не падает.
         val cloudKey = prop("NVIDIA_API_KEY")
             ?: System.getenv("NVIDIA_API_KEY")?.trim()?.takeIf { it.isNotEmpty() }
             ?: ""
@@ -233,9 +197,6 @@ dependencies {
     implementation("com.airbnb.android:lottie-compose:6.6.7")
 
     implementation("androidx.graphics:graphics-shapes:1.1.0")
-
-    // Локальная ИИ-модель (.task). Только для запуска на устройстве.
-    implementation("com.google.mediapipe:tasks-genai:0.10.24")
 
     // JVM-тесты чистой логики (OTA-версии, сканер плагинов, ключи сообщений).
     testImplementation("junit:junit:4.13.2")

@@ -24,8 +24,7 @@ class AiAssistant(
     private val scope: CoroutineScope,
     private val settings: SettingsRepository,
 ) {
-    private val appContext = context.applicationContext
-    val models = AiModelManager(appContext)
+    val models = AiModelManager(context.applicationContext)
 
     private val _messages = MutableStateFlow<List<AiMessage>>(emptyList())
     val messages: StateFlow<List<AiMessage>> = _messages.asStateFlow()
@@ -36,41 +35,12 @@ class AiAssistant(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
-    private var engine: AiEngine? = null
     private var cloud: AiCloudEngine? = null
-    private var downloadJob: Job? = null
     private var genJob: Job? = null
 
-    /** MediaPipe GenAI собран только под 64-бит; облачной модели это ограничение не мешает. */
-    val supported: Boolean get() = android.os.Build.SUPPORTED_64_BIT_ABIS.isNotEmpty()
-
-    /** Доступна ли выбранная модель на этом устройстве (облако не зависит от ABI). */
-    val usable: Boolean get() = models.selected.value.remote || supported
-
-    fun download() {
-        if (downloadJob?.isActive == true) return
-        downloadJob = scope.launch { models.download() }
-    }
-
-    fun cancelDownload() { downloadJob?.cancel() }
+    val usable: Boolean get() = true
 
     /** Переключает нейросеть: отменяет загрузку и генерацию, выгружает текущую модель из памяти. */
-    fun select(model: AiModel) {
-        if (model == models.selected.value) return
-        downloadJob?.cancel()
-        genJob?.cancel()
-        closeEngine()
-        _busy.value = false
-        _error.value = null
-        models.select(model)
-    }
-
-    fun deleteModel() {
-        genJob?.cancel()
-        closeEngine()
-        models.delete()
-    }
-
     fun clear() {
         genJob?.cancel()
         cloud?.cancel()
@@ -96,8 +66,7 @@ class AiAssistant(
     fun send(text: String) {
         val q = text.trim()
         val state = models.state.value
-        val model = models.selected.value
-        val ready = state is AiModelState.Ready || state is AiModelState.CloudReady
+        val ready = state is AiModelState.CloudReady
         if (!ready || q.isEmpty() || _busy.value) return
         _error.value = null
         val intent = AiActions.fromUserText(q)
@@ -130,21 +99,9 @@ class AiAssistant(
         _busy.value = true
         genJob = scope.launch {
             try {
-                val remote = model.remote
                 val system = AiActions.systemPrompt + context
-                // Локальные модели крошечные — историю режем жёстко. Облако держит длинный контекст.
-                val history = trimmed(
-                    _messages.value.dropLast(1),
-                    budgetChars = if (remote) 12_000 else if (context.isEmpty()) 1000 else 600,
-                )
-                val stream = if (remote) {
-                    cloudEngine().stream(system, history)
-                } else {
-                    val file = (models.state.value as? AiModelState.Ready)?.file
-                        ?: throw IllegalStateException("Модель не готова")
-                    (engine ?: AiEngine(appContext, file, template = model.template, maxTokens = model.maxTokens)
-                        .also { engine = it }).stream(system, history)
-                }
+                val history = trimmed(_messages.value.dropLast(1), budgetChars = 12_000)
+                val stream = cloudEngine().stream(system, history)
                 stream.collect { raw ->
                     val (clean, actions) = AiActions.parse(raw)
                     setLast(AiMessage(false, clean, (intent + actions).distinct().take(3)))
@@ -155,8 +112,6 @@ class AiAssistant(
             } catch (t: Throwable) { // в т.ч. UnsatisfiedLinkError на неподдерживаемом устройстве
                 _error.value = t.message ?: t.javaClass.simpleName
                 _messages.update { list -> if (list.lastOrNull()?.let { !it.fromUser && it.text.isEmpty() } == true) list.dropLast(1) else list }
-                // Облачный движок переиспользуем после сетевой ошибки; локальный выгружаем.
-                if (!model.remote) closeEngine()
             } finally {
                 _busy.value = false
             }
@@ -186,8 +141,6 @@ class AiAssistant(
     ).also { cloud = it }
 
     private fun closeEngine() {
-        engine?.close()
-        engine = null
         cloud?.cancel()
         cloud = null
     }
