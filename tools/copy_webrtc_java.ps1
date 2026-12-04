@@ -1,4 +1,4 @@
-﻿# Копирует Java-часть WebRTC (org.webrtc.*) из клона Telegram в проект Yougram (Windows).
+﻿# Копирует Java-часть WebRTC (org.webrtc.*) из клона Telegram в проект MaterialGram (Windows).
 # Берите ТОТ ЖЕ клон и коммит, из которого взяты voip/ и third_party/:
 # нативная сборка и эти классы должны совпадать по версии.
 #

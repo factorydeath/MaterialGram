@@ -1,16 +1,16 @@
 <div align="center">
 
-# Yougram
+# MaterialGram
 
 **Современный Android-клиент Telegram на Kotlin + Jetpack Compose (Material 3 Expressive) и TDLib**
 
-[![Version](https://img.shields.io/badge/version-v1.5.3--r-6750A4?style=for-the-badge)](https://github.com/factorydeath/YougramForked/releases/tag/v1.5.3-r)
+[![Version](https://img.shields.io/badge/version-v1.5.3--r-6750A4?style=for-the-badge)](https://github.com/factorydeath/MaterialGram/releases/tag/v1.5.3-r)
 [![License: MIT](https://img.shields.io/badge/License-MIT-2ea44f?style=for-the-badge)](LICENSE)
-[![Android](https://img.shields.io/badge/Android-10%2B%20(API%2029--36)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/factorydeath/YougramForked/releases/latest)
+[![Android](https://img.shields.io/badge/Android-10%2B%20(API%2029--36)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/factorydeath/MaterialGram/releases/latest)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](#технологии)
 [![TDLib](https://img.shields.io/badge/TDLib-1.8.65-26A5E4?style=for-the-badge&logo=telegram&logoColor=white)](#архитектура)
 
-[Скачать APK (GitHub Releases)](https://github.com/factorydeath/YougramForked/releases/latest) •
+[Скачать APK (GitHub Releases)](https://github.com/factorydeath/MaterialGram/releases/latest) •
 [Возможности](#-возможности) •
 [Архитектура](#-архитектура) •
 [Сборка](#-быстрая-сборка) •
@@ -22,7 +22,7 @@
 
 ## О проекте
 
-**Yougram** — самостоятельный Android-клиент Telegram с интерфейсом **Material 3 Expressive**, стеклянным эффектом панелей (Blur / Liquid Glass), полноценной поддержкой **Telegram Gifts & NFT**, **Маркета перепродаж**, **Telegram Stars**, **коллекционных имён Fragment и анонимных номеров `+888`**, а также фирменными инструментами приватности и кастомизации.
+**MaterialGram** — самостоятельный Android-клиент Telegram с интерфейсом **Material 3 Expressive**, стеклянным эффектом панелей (Blur / Liquid Glass), полноценной поддержкой **Telegram Gifts & NFT**, **Маркета перепродаж**, **Telegram Stars**, **коллекционных имён Fragment и анонимных номеров `+888`**, а также фирменными инструментами приватности и кастомизации.
 
 ---
 
@@ -42,7 +42,7 @@
 - **Кошелёк Stars:** актуальный баланс звёзд и история транзакций с фильтрацией (все, пополнения, списания).
 
 ### Приватность, звонки и расширения
-- **Режимы приватности Yougram:** режим призрака (не отправлять статус «прочитано»/«печатает»), архив удалённых сообщений и истории редактирований, скрытие собственных контактов, теневой бан, локальные заметки, автоответчик и фильтры сообщений.
+- **Режимы приватности MaterialGram:** режим призрака (не отправлять статус «прочитано»/«печатает»), архив удалённых сообщений и истории редактирований, скрытие собственных контактов, теневой бан, локальные заметки, автоответчик и фильтры сообщений.
 - **Аудио- и видеозвонки:** нативный VoIP-движок на базе C++/JNI (`:voip` / `tgcalls`) с проверкой ключа эмодзи.
 - **Безопасность:** облачный пароль 2FA, активные сеансы и QR-авторизация, PIN / графический ключ / биометрия, защита экрана для секретных чатов, мультиаккаунт.
 - **Нативные плагины и OTA:** система плагинов (`:plugin-host`), встроенный браузер + Instant View и проверка обновлений через GitHub Releases (`:ota`).
@@ -65,7 +65,7 @@
 ## Архитектура
 
 ```text
-Yougram
+MaterialGram
 ├── :app          # UI, навигация, чаты, профили, NFT-маркет, Stars, настройки, Stories
 ├── :voip         # Нативная библиотека звонков (C++ / JNI / WebRTC / tgcalls)
 ├── :navbar       # Нижняя навигационная панель с эффектами
@@ -86,8 +86,8 @@ Yougram
 ### 2. Конфигурация
 
 ```bash
-git clone https://github.com/factorydeath/YougramForked.git
-cd Yougram
+git clone https://github.com/factorydeath/MaterialGram.git
+cd MaterialGram
 cp local.properties.example local.properties
 ```
 

@@ -1,7 +1,7 @@
-# :ota — клиент OTA-обновлений Yougram
+# :ota — клиент OTA-обновлений MaterialGram
 
-Gradle-модуль (`app.yougram.ota`) без UI и без зависимостей от остального приложения: сеть, проверка APK, установка и состояние обновления.
-Источник обновлений — GitHub Releases (`julfy-0/Yougram`, теги `v1.4.4-r` / `v1.4.4-b1`), публикация — `tools/ota-publish.mjs`.
+Gradle-модуль (`app.materialgram.ota`) без UI и без зависимостей от остального приложения: сеть, проверка APK, установка и состояние обновления.
+Источник обновлений — GitHub Releases (`julfy-0/MaterialGram`, теги `v1.4.4-r` / `v1.4.4-b1`), публикация — `tools/ota-publish.mjs`.
 
 | Файл | Роль |
 |---|---|
@@ -27,7 +27,7 @@ val updater = AppUpdater(
     context = applicationContext,
     scope = processScope,
     config = OtaConfig(
-        githubRepo = "julfy-0/Yougram",
+        githubRepo = "julfy-0/MaterialGram",
         versionCode = BuildConfig.VERSION_CODE,
         versionName = BuildConfig.VERSION_NAME,
         isReleaseBuild = BuildConfig.RELEASE_TYPE == "release",
@@ -36,7 +36,7 @@ val updater = AppUpdater(
 )
 ```
 
-В приложении конфиг собирает `feature/update/OtaSetup.kt` (`yougramOtaConfig()`).
+В приложении конфиг собирает `feature/update/OtaSetup.kt` (`materialgramOtaConfig()`).
 
 ## Что остаётся на стороне приложения
 

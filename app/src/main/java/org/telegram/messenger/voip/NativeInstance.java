@@ -7,7 +7,7 @@ import java.util.concurrent.TimeUnit;
 
 public class NativeInstance {
     static {
-        System.loadLibrary("yougram_voip");
+        System.loadLibrary("materialgram_voip");
     }
 
     private long nativePtr; // читается из C++ по имени

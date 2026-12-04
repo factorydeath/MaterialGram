@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "app.yougram.pluginhost"
+    namespace = "app.materialgram.pluginhost"
     compileSdk = 37
 
     defaultConfig {

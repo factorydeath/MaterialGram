@@ -1,9 +1,9 @@
 // Пример плагина SDK 2.3: команда /ping отвечает текстом из настроек плагина.
-// Без STL: плагину не нужна libc++, достаточно libc и yougram_plugin.h.
+// Без STL: плагину не нужна libc++, достаточно libc и materialgram_plugin.h.
 #include <stdio.h>
 #include <string.h>
 
-#include "yougram_plugin.h"
+#include "materialgram_plugin.h"
 
 namespace {
 
@@ -74,4 +74,4 @@ const YgPlugin kPlugin = {YG_PLUGIN_API_VERSION, onLoad, onEnable, onDisable, on
 
 }  // namespace
 
-extern "C" YG_EXPORT const YgPlugin* yougram_plugin_entry(void) { return &kPlugin; }
+extern "C" YG_EXPORT const YgPlugin* materialgram_plugin_entry(void) { return &kPlugin; }

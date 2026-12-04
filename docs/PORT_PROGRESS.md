@@ -1,4 +1,4 @@
-# Журнал переноса функций Telegram → Yougram
+# Журнал переноса функций Telegram → MaterialGram
 Обновлён: 2026-11-07 (этап 7)
 
 ## Статус
@@ -43,7 +43,7 @@
 - Допущение: вместо полного сброса исключения — переключатель звука (через ChatRepository.setMuted).
 
 ### Анимации
-- Изменены: `feature/main/ui/MainScreen.kt` (направление по глубине страницы: открытие справа налево, закрытие слева направо, закрываемый экран уезжает поверх), `navigation/YougramNavHost.kt` (истории), `core/ui/adaptive/TwoPane.kt` (правая панель на планшете).
+- Изменены: `feature/main/ui/MainScreen.kt` (направление по глубине страницы: открытие справа налево, закрытие слева направо, закрываемый экран уезжает поверх), `navigation/MaterialGramNavHost.kt` (истории), `core/ui/adaptive/TwoPane.kt` (правая панель на планшете).
 
 ### Магазин плагинов
 - Изменены: `plugin/PluginStoreScreen.kt` (PluginStoreTopBar, состояние поиска и категории в PluginStoreSearch), `feature/main/ui/MainScreen.kt` (поиск и категории в верхней панели, плавная высота).
@@ -65,7 +65,7 @@
 
 ### Этап 5 — Хэштеги — 2026-11-07
 - Файлы (новые): `feature/chat/search/ui/HashtagSearchScreen.kt`
-- Файлы (изменены): `core/ui/component/Links.kt` (токен #тега, LocalOpenHashtag, параметр onHashtag), `navigation/YougramNavHost.kt` (маршрут hashtag/{tag}, LocalOpenHashtag), `feature/chat/ui/ChatScreen.kt` (подсказки над полем ввода), `feature/chat/data/ChatRepository.kt` (searchHashtags, removeRecentHashtag)
+- Файлы (изменены): `core/ui/component/Links.kt` (токен #тега, LocalOpenHashtag, параметр onHashtag), `navigation/MaterialGramNavHost.kt` (маршрут hashtag/{tag}, LocalOpenHashtag), `feature/chat/ui/ChatScreen.kt` (подсказки над полем ввода), `feature/chat/data/ChatRepository.kt` (searchHashtags, removeRecentHashtag)
 - Что делает: #теги в тексте сообщений подсвечены и кликабельны; нажатие открывает экран результатов поиска сообщений по тегу (на базе глобального поиска). При наборе «#…» в конце черновика над полем появляются подсказки (недавние при пустом префиксе); нажатие подставляет тег, долгое нажатие убирает его из недавних.
 - Допущения: подсказки считаются по хвосту черновика (курсор считается стоящим в конце); числовые «#1» тегами не считаются; в планшетном режиме экран тега закрывается при открытии найденного сообщения.
 - Риски / не проверено компилятором: client.searchHashtags(prefix, limit) и поле hashtags у результата, client.removeRecentHashtag(hashtag). Нажатие на тег в сообщении полагается на то, что LinkAnnotation.Clickable срабатывает внутри ClickableText (как у @упоминаний).
@@ -73,7 +73,7 @@
 
 ### Этап 6 — Instant View — 2026-11-07
 - Файлы (новые): `feature/browser/instantview/InstantViewModel.kt`, `InstantViewMapper.kt`, `InstantViewScreen.kt`
-- Файлы (изменены): `feature/chat/data/ChatRepository.kt` (loadInstantView, cachedInstantView), `navigation/YougramNavHost.kt` (маршрут iv/{url}, проверка Instant View в openLink)
+- Файлы (изменены): `feature/chat/data/ChatRepository.kt` (loadInstantView, cachedInstantView), `navigation/MaterialGramNavHost.kt` (маршрут iv/{url}, проверка Instant View в openLink)
 - Что делает: при нажатии на веб-ссылку сначала проверяется Instant View (telegra.ph, graph.org — из сети; остальные сайты — если страница уже в кэше TDLib после превью в чате). Если есть — открывается нативная статья (заголовки, текст со стилями и ссылками, фото, списки, цитаты, таблицы, раскрывающиеся блоки, похожие статьи); иначе ссылка открывается как раньше. Кнопка «В браузере» открывает исходную страницу.
 - Допущения: видео, анимации, аудио, встраивания и карты показываются заглушкой с переходом в браузер; якоря внутри статьи не поддерживаются; настройки отключения Instant View нет.
 - Риски / не проверено компилятором: client.getWebPageInstantView(url, onlyLocal), WebPageInstantView.pageBlocks, все PageBlock* и RichText* DTO и их поля (title, text, credit, caption, items, pageBlocks, cells, articles и др.), Photo.sizes / PhotoSize.photo.id. Все обращения к DTO собраны в InstantViewMapper.kt. В этой версии TDLib pageBlocks переименован в blocks; у PageBlockBlockQuote вместо text — вложенные blocks.

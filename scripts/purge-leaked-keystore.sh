@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Удаляет скомпрометированный yougram.jks из всей истории git.
+# Удаляет скомпрометированный materialgram.jks из всей истории git.
 # Требует git-filter-repo и чистый рабочий каталог: перезапись истории
 # пересоздаёт коммиты, поэтому незакоммиченные изменения будут потеряны.
 set -euo pipefail
@@ -18,7 +18,7 @@ fi
 
 remote_url="$(git remote get-url origin 2>/dev/null || true)"
 
-git filter-repo --path yougram.jks --invert-paths --force
+git filter-repo --path materialgram.jks --invert-paths --force
 
 # filter-repo по умолчанию удаляет remote, чтобы случайно не запушить переписанную историю.
 if [ -n "$remote_url" ]; then

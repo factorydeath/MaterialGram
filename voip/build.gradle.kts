@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "app.yougram.voip"
+    namespace = "app.materialgram.voip"
     compileSdk = 37
 
     defaultConfig {

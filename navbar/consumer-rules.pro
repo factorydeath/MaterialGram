@@ -1,1 +1,1 @@
--keep class app.yougram.navbar.** { *; }
+-keep class app.materialgram.navbar.** { *; }

@@ -9,10 +9,10 @@
 ## Переменные окружения
 
 ```bash
-export YOUGRAM_KEYSTORE_FILE=/absolute/path/fork-release.jks
-export YOUGRAM_KEYSTORE_PASSWORD=...
-export YOUGRAM_KEY_ALIAS=yougram
-export YOUGRAM_KEY_PASSWORD=...
+export MATERIALGRAM_KEYSTORE_FILE=/absolute/path/fork-release.jks
+export MATERIALGRAM_KEYSTORE_PASSWORD=...
+export MATERIALGRAM_KEY_ALIAS=materialgram
+export MATERIALGRAM_KEY_PASSWORD=...
 ```
 
 ## keystore.properties
@@ -22,7 +22,7 @@ export YOUGRAM_KEY_PASSWORD=...
 ```properties
 storeFile=fork-release.jks
 storePassword=...
-keyAlias=yougram
+keyAlias=materialgram
 keyPassword=...
 ```
 
@@ -30,7 +30,7 @@ keyPassword=...
 
 ## Какие ключи используются
 
-- `yougram.jks` — старый ключ, попавший в публичную историю git. Он снят с учёта (`git rm --cached`) и больше не используется для сборки. Считать его скомпрометированным.
+- `materialgram.jks` — старый ключ, попавший в публичную историю git. Он снят с учёта (`git rm --cached`) и больше не используется для сборки. Считать его скомпрометированным.
 - `fork-release.jks` — действующий ключ форка, в git не добавлялся. Именно он указан в локальном `keystore.properties`.
 
 Если `fork-release.jks` тоже где-то публиковался, сгенерируйте новый ключ:
@@ -38,7 +38,7 @@ keyPassword=...
 ```bash
 keytool -genkeypair -v \
   -keystore fork-release-new.jks \
-  -alias yougram \
+  -alias materialgram \
   -keyalg RSA -keysize 4096 -validity 10000
 ```
 
@@ -46,7 +46,7 @@ keytool -genkeypair -v \
 
 ## Очистка истории git
 
-Сам файл `yougram.jks` остался в старых коммитах и на GitHub. Удалить его из истории можно только перезаписью истории и force-push. Для этого нужен чистый рабочий каталог:
+Сам файл `materialgram.jks` остался в старых коммитах и на GitHub. Удалить его из истории можно только перезаписью истории и force-push. Для этого нужен чистый рабочий каталог:
 
 ```bash
 ./scripts/purge-leaked-keystore.sh

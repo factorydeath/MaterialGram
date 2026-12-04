@@ -1,4 +1,4 @@
-# TDLib API coverage — Yougram
+# TDLib API coverage — MaterialGram
 
 - TDLib-методов в `tdl-coroutines 13.0.0`: **1001**
 - Используется в коде: **225** (22.5%)

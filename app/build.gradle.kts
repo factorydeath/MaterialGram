@@ -36,15 +36,15 @@ fun secret(env: String, key: String): String? =
         ?: keystoreProps.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() }
 
 // KS_* — старые ключи из local.properties; поддержаны, чтобы существующие сборки не сломались.
-val releaseStorePass = secret("YOUGRAM_KEYSTORE_PASSWORD", "storePassword")
+val releaseStorePass = secret("MATERIALGRAM_KEYSTORE_PASSWORD", "storePassword")
     ?: localProps.getProperty("KS_PASS")?.trim()?.takeIf { it.isNotEmpty() }
-val releaseKeyPass = secret("YOUGRAM_KEY_PASSWORD", "keyPassword")
+val releaseKeyPass = secret("MATERIALGRAM_KEY_PASSWORD", "keyPassword")
     ?: localProps.getProperty("KS_PASS")?.trim()?.takeIf { it.isNotEmpty() }
     ?: releaseStorePass
-val releaseAlias = secret("YOUGRAM_KEY_ALIAS", "keyAlias")
+val releaseAlias = secret("MATERIALGRAM_KEY_ALIAS", "keyAlias")
     ?: localProps.getProperty("KS_ALIAS")?.trim()?.takeIf { it.isNotEmpty() }
-    ?: "yougram"
-val releaseStoreName = secret("YOUGRAM_KEYSTORE_FILE", "storeFile")
+    ?: "materialgram"
+val releaseStoreName = secret("MATERIALGRAM_KEYSTORE_FILE", "storeFile")
     ?: localProps.getProperty("KS_FILE")?.trim()?.takeIf { it.isNotEmpty() }
 val releaseStoreFile = releaseStoreName?.let { rootProject.file(it) }?.takeIf { it.exists() }
 val releaseSigningReady = releaseStorePass != null && releaseKeyPass != null && releaseStoreFile != null
@@ -58,12 +58,12 @@ androidComponents {
 }
 
 android {
-    namespace = "app.yougram"
+    namespace = "app.materialgram"
     // API 37 — стабильный Android 17; targetSdk 36. Material3 1.5.0-beta01 требует compileSdk 37.
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "app.yougram"
+        applicationId = "app.materialgram"
         minSdk = 29
         targetSdk = 36
 
@@ -186,7 +186,7 @@ kotlin {
 }
 
 dependencies {
-    // Нативный код (плагины, tgcalls/libyougram_voip) вынесен в модуль :cpp
+    // Нативный код (плагины, tgcalls/libmaterialgram_voip) вынесен в модуль :cpp
     implementation(project(":plugin-host"))
     implementation(project(":voip"))
     implementation(project(":navbar"))
@@ -241,7 +241,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
 }
 // Видео-рендерер из Telegram (org.webrtc.TextureViewRenderer) тянет их UI-классы LiteMode и VoIPService.
-// Видеозвонков в Yougram нет, поэтому файл не компилируем; сам исходник остаётся на месте и переживает повторное копирование.
+// Видеозвонков в MaterialGram нет, поэтому файл не компилируем; сам исходник остаётся на месте и переживает повторное копирование.
 tasks.withType<JavaCompile>().configureEach {
     exclude("org/webrtc/TextureViewRenderer.java")
 }
@@ -260,8 +260,8 @@ gradle.taskGraph.whenReady {
     if (releaseRequested && !releaseSigningReady) {
         throw GradleException(
             "Release-подпись не настроена. Задайте storeFile/storePassword/keyAlias/keyPassword " +
-                "в keystore.properties или переменные YOUGRAM_KEYSTORE_FILE, YOUGRAM_KEYSTORE_PASSWORD, " +
-                "YOUGRAM_KEY_ALIAS, YOUGRAM_KEY_PASSWORD."
+                "в keystore.properties или переменные MATERIALGRAM_KEYSTORE_FILE, MATERIALGRAM_KEYSTORE_PASSWORD, " +
+                "MATERIALGRAM_KEY_ALIAS, MATERIALGRAM_KEY_PASSWORD."
         )
     }
 }

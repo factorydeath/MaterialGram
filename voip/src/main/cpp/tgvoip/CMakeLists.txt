@@ -47,10 +47,10 @@ endforeach()
 # Определяет openh264, wasm, rnnoise, tgcalls_tp, tgcalls, voipandroid.
 include(${CMAKE_CURRENT_SOURCE_DIR}/voip/CMakeLists.txt)
 
-add_library(yougram_voip SHARED yg_voip_jni.cpp)
-target_link_options(yougram_voip PRIVATE
+add_library(materialgram_voip SHARED yg_voip_jni.cpp)
+target_link_options(materialgram_voip PRIVATE
         -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384)
-target_link_libraries(yougram_voip
+target_link_libraries(materialgram_voip
         -Wl,--whole-archive rnnoise openh264 voipandroid -Wl,--no-whole-archive
         -Wl,--start-group
         webrtc_absl tgcalls wasm tgcalls_tp
