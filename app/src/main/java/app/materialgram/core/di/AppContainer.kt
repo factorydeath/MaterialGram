@@ -113,6 +113,9 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
     /** Чат, который нужно открыть по тапу на уведомление; навигация сбрасывает значение после открытия. */
     val pendingOpenChat = MutableStateFlow<Long?>(null)
 
+    /** Открыть раздел «Музыка» по тапу на медиауведомление; MainScreen сбрасывает значение. */
+    val pendingOpenMusic = MutableStateFlow(false)
+
     /** Ссылка t.me / tg://, пришедшая снаружи (из браузера или другого приложения); навигация сбрасывает значение. */
     val pendingOpenUrl = MutableStateFlow<String?>(null)
 

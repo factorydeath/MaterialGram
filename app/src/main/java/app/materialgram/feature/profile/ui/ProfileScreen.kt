@@ -1269,11 +1269,15 @@ private fun InfoGroup(
             }
         }
     }
-    SectionLabel(if (isUser) "О пользователе" else "Информация")
-    InfoRows(rows, context)
-    if (collectibleAssets.isNotEmpty()) {
-        SectionLabel(tr("Коллекционные активы"))
-        CollectibleAssetsGroup(collectibleAssets)
+    // Appear кладёт содержимое в Box, поэтому несколько групп нужно явно сложить в Column,
+    // иначе строки профиля и карточка коллекционных активов рисуются друг поверх друга.
+    Column(Modifier.fillMaxWidth()) {
+        SectionLabel(if (isUser) "О пользователе" else "Информация")
+        InfoRows(rows, context)
+        if (collectibleAssets.isNotEmpty()) {
+            SectionLabel(tr("Коллекционные активы"))
+            CollectibleAssetsGroup(collectibleAssets)
+        }
     }
 }
 

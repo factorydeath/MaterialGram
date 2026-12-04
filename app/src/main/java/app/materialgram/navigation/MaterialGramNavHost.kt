@@ -205,6 +205,21 @@ fun MaterialGramNavHost(container: AppContainer) {
         container.pendingOpenChat.value = null
     }
 
+    // Тап по медиауведомлению: возвращаемся к списку, а раздел «Музыка» откроет MainScreen.
+    val pendingMusic by container.pendingOpenMusic.collectAsState()
+    LaunchedEffect(pendingMusic, step) {
+        if (!pendingMusic || step != AuthStep.Ready) return@LaunchedEffect
+        val route = navController.currentDestination?.route
+        if (route !in READY_ROUTES) {
+            navController.navigate(ROUTE_CHATS) { popUpTo(0) { inclusive = true } }
+        } else if (route != ROUTE_CHATS) {
+            navController.navigate(ROUTE_CHATS) {
+                popUpTo(ROUTE_CHATS) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
+
     val context = LocalContext.current
     val inAppBrowser by container.settings.inAppBrowser.collectAsState()
     val scope = rememberCoroutineScope()

@@ -11,6 +11,10 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -125,6 +129,13 @@ fun VoiceNoteRow(media: MediaItem, viewModel: ChatViewModel, full: FileState) {
     val buttonCorner by animateDpAsState(if (active) 22.dp else 14.dp, cornerSpec, label = "voiceButtonCorner")
     val played = androidx.compose.material3.LocalContentColor.current
     val rest = played.copy(alpha = 0.35f)
+    val waveformTransition = rememberInfiniteTransition(label = "voiceWaveform")
+    val waveformPulse by waveformTransition.animateFloat(
+        initialValue = 0.92f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+        label = "voiceWaveformPulse",
+    )
 
     Row(
         Modifier.widthIn(max = 240.dp).fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
@@ -181,7 +192,8 @@ fun VoiceNoteRow(media: MediaItem, viewModel: ChatViewModel, full: FileState) {
                 val barWidth = step * 0.6f
                 val shown = if (isCurrent) progress else 0f
                 bars.forEachIndexed { i, level ->
-                    val h = size.height * level
+                    val motion = if (active) waveformPulse else 1f
+                    val h = size.height * (level * motion).coerceAtMost(1f)
                     drawRoundRect(
                         color = if ((i + 0.5f) / WaveBars <= shown) played else rest,
                         topLeft = Offset(i * step, (size.height - h) / 2f),
@@ -307,31 +319,38 @@ fun VideoNoteView(media: MediaItem, viewModel: ChatViewModel, full: FileState, t
                     }
                 }
             }
-            if (timeLabel != null) {
+            // Нижняя панель отделяет длительность от времени сообщения. Оба значения
+            // остаются внутри круга и не попадают под обводку/кнопку воспроизведения.
+            Row(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .graphicsLayer { alpha = overlayAlpha }
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    timeLabel,
+                    formatDuration(media.duration),
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(12.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color.Black.copy(alpha = 0.42f))
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                        .background(Color.Black.copy(alpha = 0.56f))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White,
                 )
+                if (timeLabel != null) {
+                    Text(
+                        timeLabel,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.Black.copy(alpha = 0.56f))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                    )
+                }
             }
-            Text(
-                formatDuration(media.duration),
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .graphicsLayer { alpha = overlayAlpha }
-                    .padding(start = 14.dp, bottom = 12.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color.Black.copy(alpha = 0.5f))
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White,
-            )
         }
     }
 }

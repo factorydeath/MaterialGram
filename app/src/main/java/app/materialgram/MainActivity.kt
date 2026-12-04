@@ -61,6 +61,7 @@ import app.materialgram.feature.badge.ui.LocalBadgeStyles
 import app.materialgram.feature.badge.ui.LocalMaterialGramUsers
 import app.materialgram.feature.notifications.ConnectionService
 import app.materialgram.feature.notifications.NotificationCenter
+import app.materialgram.feature.settings.player.MusicPlaybackService
 import app.materialgram.feature.security.data.LockType
 import app.materialgram.feature.security.ui.LockGate
 import app.materialgram.navigation.MaterialGramNavHost
@@ -77,6 +78,11 @@ class MainActivity : ComponentActivity() {
         if (intent?.action == Intent.ACTION_VIEW) {
             intent.dataString?.let { container.pendingOpenUrl.value = it }
             intent.setData(null)
+            return
+        }
+        if (intent != null && intent.getBooleanExtra(MusicPlaybackService.EXTRA_OPEN_MUSIC, false)) {
+            intent.removeExtra(MusicPlaybackService.EXTRA_OPEN_MUSIC)
+            container.pendingOpenMusic.value = true
             return
         }
         if (intent == null || !intent.hasExtra(NotificationCenter.EXTRA_CHAT_ID)) return

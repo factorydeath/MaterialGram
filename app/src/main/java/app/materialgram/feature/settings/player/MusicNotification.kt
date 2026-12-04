@@ -1,27 +1,22 @@
 package app.materialgram.feature.settings.player
 
-import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.MediaMetadataRetriever
-import android.net.Uri
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
-import android.os.Build
+import android.net.Uri
 import android.os.SystemClock
-import androidx.core.content.ContextCompat
 import app.materialgram.MainActivity
+import app.materialgram.R
 import app.materialgram.core.i18n.tr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,16 +36,13 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 /**
- * Уведомление с управлением музыкой (шторка, экран блокировки, Bluetooth/наушники): название, исполнитель, обложка,
- * кнопки «назад / пауза / вперёд» и перемотка. Живёт за счёт [MediaSession] системы, отдельного сервиса не нужно:
- * процесс и так держит ConnectionService. Показывается, пока в плеере [MusicPlayer] есть текущий трек.
+ * Медиауведомление и [MediaSession] плеера: шторка, экран блокировки, Bluetooth/наушники, системные
+ * медиакнопки. Уведомление не постится напрямую — его забирает [MusicPlaybackService] и показывает
+ * через `startForeground`, поэтому воспроизведение и управление живут, пока приложение в фоне.
  */
 object MusicNotification {
-    private const val CHANNEL = "materialgram_music"
-    private const val NOTIFY_ID = 7411
-    private const val A_PREV = "app.materialgram.music.PREV"
-    private const val A_TOGGLE = "app.materialgram.music.TOGGLE"
-    private const val A_NEXT = "app.materialgram.music.NEXT"
+    internal const val CHANNEL = "materialgram_music"
+    internal const val NOTIFY_ID = 7411
 
     private lateinit var ctx: Context
     private var inited = false
@@ -70,6 +62,11 @@ object MusicNotification {
     /** Обложка текущего трека (для виджета плеера); null — нет трека или обложки. */
     val cover: StateFlow<Bitmap?> = _cover.asStateFlow()
 
+    private val _notification = MutableStateFlow<Notification?>(null)
+
+    /** Готовое уведомление текущего состояния; null — трека нет, сервис должен остановиться. */
+    internal val notification: StateFlow<Notification?> = _notification.asStateFlow()
+
     private data class Snap(val track: MusicTrack?, val cover: String?, val playing: Boolean, val loading: Boolean, val duration: Int)
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -83,6 +80,7 @@ object MusicNotification {
         )
 
         val s = MediaSession(ctx, "MaterialGramMusic")
+        s.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
         s.setCallback(object : MediaSession.Callback() {
             override fun onPlay() { if (!MusicPlayer.playing.value) MusicPlayer.toggle() }
             override fun onPause() { if (MusicPlayer.playing.value) MusicPlayer.toggle() }
@@ -92,23 +90,9 @@ object MusicNotification {
                 val d = MusicPlayer.duration.value
                 if (d > 0) MusicPlayer.seekTo(pos.toFloat() / d)
             }
+            override fun onStop() = MusicPlayer.stop()
         })
         session = s
-
-        ContextCompat.registerReceiver(
-            ctx,
-            object : BroadcastReceiver() {
-                override fun onReceive(c: Context, intent: Intent) {
-                    when (intent.action) {
-                        A_PREV -> MusicPlayer.prev()
-                        A_TOGGLE -> MusicPlayer.toggle()
-                        A_NEXT -> MusicPlayer.next()
-                    }
-                }
-            },
-            IntentFilter().apply { addAction(A_PREV); addAction(A_TOGGLE); addAction(A_NEXT) },
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
 
         // Обложка трека Telegram: путь к файлу появляется, когда он скачан.
         val trackWithCover = MusicPlayer.current.flatMapLatest { t ->
@@ -133,37 +117,34 @@ object MusicNotification {
     }
 
     private suspend fun render(s: Snap) {
-        val nm = ctx.getSystemService(NotificationManager::class.java)
         val sess = session ?: return
         val t = s.track
         if (t == null) {
             sess.isActive = false
-            nm.cancel(NOTIFY_ID)
             coverKey = null
             coverBitmap = null
             _cover.value = null
+            _notification.value = null
             return
         }
         val key = "${t.id}|${s.cover}"
         if (key == coverKey) {
-            show(s, t, coverBitmap)
+            _notification.value = build(s, t, coverBitmap)
             return
         }
         // Сначала показываем уведомление сразу (без обложки), затем догружаем обложку и обновляем его.
         _cover.value = null
-        show(s, t, null)
+        _notification.value = build(s, t, null)
         val bmp = loadCover(t, s.cover)
         coverKey = key
         coverBitmap = bmp
         _cover.value = bmp
-        if (bmp != null) show(s, t, bmp)
+        if (bmp != null) _notification.value = build(s, t, bmp)
     }
 
-    @Suppress("DEPRECATION")
-    private fun show(s: Snap, t: MusicTrack, bmp: Bitmap?) {
-        val nm = ctx.getSystemService(NotificationManager::class.java)
-        val sess = session ?: return
-
+    /** Собирает уведомление и синхронизирует метаданные/состояние сессии. Постит его сервис. */
+    private fun build(s: Snap, t: MusicTrack, bmp: Bitmap?): Notification {
+        val sess = session ?: error("MusicNotification.init() не вызван")
         sess.setMetadata(
             MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, t.title)
@@ -175,44 +156,77 @@ object MusicNotification {
         )
         pushState(s.playing, s.loading)
         sess.isActive = true
+        val open = openIntent()
+        sess.setSessionActivity(open)
 
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-
-        val open = PendingIntent.getActivity(
-            ctx, 0,
-            Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
         val b = Notification.Builder(ctx, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setSmallIcon(R.drawable.ic_music_note)
             .setContentTitle(t.title)
-            .setContentText(t.artist.ifBlank { tr("Музыка") })
+            .setContentText(t.artist.ifBlank { t.album.ifBlank { tr("Музыка") } })
+            .setSubText(t.album.takeIf { it.isNotBlank() && t.artist.isNotBlank() })
             .setContentIntent(open)
+            .setDeleteIntent(serviceAction(MusicPlaybackService.ACTION_STOP))
             .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
-            .setOngoing(s.playing)
-            .addAction(action(android.R.drawable.ic_media_previous, tr("Назад"), A_PREV))
+            .setOngoing(true)
+            .addAction(action(android.R.drawable.ic_media_previous, tr("Назад"), MusicPlaybackService.ACTION_PREV))
             .addAction(
-                if (s.playing) action(android.R.drawable.ic_media_pause, tr("Пауза"), A_TOGGLE)
-                else action(android.R.drawable.ic_media_play, tr("Играть"), A_TOGGLE),
+                if (s.playing) action(android.R.drawable.ic_media_pause, tr("Пауза"), MusicPlaybackService.ACTION_TOGGLE)
+                else action(android.R.drawable.ic_media_play, tr("Играть"), MusicPlaybackService.ACTION_TOGGLE),
             )
-            .addAction(action(android.R.drawable.ic_media_next, tr("Вперёд"), A_NEXT))
+            .addAction(action(android.R.drawable.ic_media_next, tr("Вперёд"), MusicPlaybackService.ACTION_NEXT))
+            .addAction(action(android.R.drawable.ic_menu_close_clear_cancel, tr("Стоп"), MusicPlaybackService.ACTION_STOP))
             .setStyle(Notification.MediaStyle().setMediaSession(sess.sessionToken).setShowActionsInCompactView(0, 1, 2))
         if (bmp != null) b.setLargeIcon(bmp)
-        nm.notify(NOTIFY_ID, b.build())
+        return b.build()
     }
 
-    private fun action(icon: Int, title: String, act: String): Notification.Action {
-        val pi = PendingIntent.getBroadcast(
-            ctx, act.hashCode(),
-            Intent(act).setPackage(ctx.packageName),
+    /** Уведомление-заглушка на время старта сервиса: startForeground нужно вызвать сразу. */
+    internal fun placeholder(): Notification {
+        val open = openIntent()
+        return Notification.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_music_note)
+            .setContentTitle(tr("Музыка"))
+            .setContentText(tr("Подготовка трека…"))
+            .setContentIntent(open)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setOngoing(true)
+            .build()
+    }
+
+    /** Убирает уведомление и гасит сессию; вызывается при остановке сервиса. */
+    internal fun clear() {
+        session?.isActive = false
+        coverKey = null
+        coverBitmap = null
+        _cover.value = null
+        _notification.value = null
+        if (::ctx.isInitialized) ctx.getSystemService(NotificationManager::class.java).cancel(NOTIFY_ID)
+    }
+
+    private fun openIntent(): PendingIntent {
+        val intent = Intent(ctx, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(MusicPlaybackService.EXTRA_OPEN_MUSIC, true)
+        return PendingIntent.getActivity(
+            ctx, 0, intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        return Notification.Action.Builder(Icon.createWithResource(ctx, icon), title, pi).build()
     }
+
+    private fun action(icon: Int, title: String, act: String): Notification.Action =
+        Notification.Action.Builder(Icon.createWithResource(ctx, icon), title, serviceAction(act)).build()
+
+    private fun serviceAction(act: String): PendingIntent = PendingIntent.getForegroundService(
+        ctx, act.hashCode(),
+        Intent(ctx, MusicPlaybackService::class.java).setAction(act),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     private fun pushState(playing: Boolean, loading: Boolean) {
         val sess = session ?: return
@@ -231,7 +245,8 @@ object MusicNotification {
             PlaybackState.Builder()
                 .setActions(
                     PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
-                        PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO,
+                        PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or
+                        PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_STOP,
                 )
                 .setState(state, pos, speed, SystemClock.elapsedRealtime())
                 .build(),

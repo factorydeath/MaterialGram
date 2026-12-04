@@ -158,7 +158,10 @@ data class ResaleGiftItem(
      * которыми владеет текущий пользователь; у чужих лотов маркета поле пустое, поэтому
      * опираемся на уникальный id самого подарка.
      */
-    val key: String get() = receivedGiftId.ifBlank { "gift-${gift.upgradedId}" }
+    val key: String get() = receivedGiftId.ifBlank {
+        // Защита от старых/неполных ответов TDLib, где id временно равен 0.
+        "gift-${gift.upgradedId}-${gift.number}-${gift.slug}"
+    }
 }
 
 data class ResaleFilterOption(
@@ -792,6 +795,10 @@ class GiftRepository(
     private suspend fun mapUpgraded(g: UpgradedGift): UpgradedGiftDetails {
         val ownerLabel = g.ownerName.ifBlank { chatRepository.giftSenderLabel(g.ownerId) ?: "" }.ifBlank { null }
         val origSender = g.originalDetails?.senderId?.let { chatRepository.giftSenderLabel(it) }
+        // Лоты маркета могут содержать неполные данные (например, удалённый стикер).
+        // Не даём одному битому атрибуту уронить экран деталей NFT.
+        val modelSticker = runCatching { chatRepository.mapTdSticker(g.model.sticker) }.getOrNull()
+        val symbolSticker = runCatching { chatRepository.mapTdSticker(g.symbol.sticker) }.getOrNull()
         return UpgradedGiftDetails(
             upgradedId = g.id,
             regularGiftId = g.regularGiftId,
@@ -806,12 +813,12 @@ class GiftRepository(
             model = UpgradedAttributeUi(
                 name = g.model.name,
                 rarityLabel = formatRarity(g.model.rarity),
-                sticker = chatRepository.mapTdSticker(g.model.sticker),
+                sticker = modelSticker,
             ),
             symbol = UpgradedAttributeUi(
                 name = g.symbol.name,
                 rarityLabel = formatRarity(g.symbol.rarity),
-                sticker = chatRepository.mapTdSticker(g.symbol.sticker),
+                sticker = symbolSticker,
             ),
             backdrop = UpgradedAttributeUi(
                 name = g.backdrop.name,
@@ -823,8 +830,8 @@ class GiftRepository(
             ),
             rawBackdropColors = g.backdrop.colors,
             colorsId = g.colors?.id ?: 0L,
-            modelCustomEmojiId = chatRepository.mapTdSticker(g.model.sticker).customEmojiId,
-            symbolCustomEmojiId = chatRepository.mapTdSticker(g.symbol.sticker).customEmojiId,
+            modelCustomEmojiId = modelSticker?.customEmojiId ?: 0L,
+            symbolCustomEmojiId = symbolSticker?.customEmojiId ?: 0L,
             resaleStars = g.resaleParameters?.starCount?.takeIf { it > 0L },
             resaleTonCents = g.resaleParameters?.toncoinCentCount?.takeIf { it > 0L },
             toncoinOnly = g.resaleParameters?.toncoinOnly ?: false,

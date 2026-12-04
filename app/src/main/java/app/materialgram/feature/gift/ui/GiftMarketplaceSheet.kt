@@ -484,14 +484,30 @@ fun GiftMarketplaceSheet(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     contentPadding = PaddingValues(bottom = 8.dp),
                                 ) {
-                                    items(page.items, key = { it.key }, contentType = { "gift-lot" }) { lotItem ->
-                                        GiftLotCard(
+                                     items(
+                                         page.items,
+                                         key = { it.key.ifBlank { "gift-lot-${it.gift.upgradedId}-${it.gift.number}-${it.gift.slug}" } },
+                                         contentType = { "gift-lot" },
+                                     ) { lotItem ->
+                                         GiftLotCard(
                                             lot = lotItem,
                                             fileState = chatRepository::fileState,
                                             download = chatRepository::download,
-                                            onClick = { inspectLot = lotItem.gift },
-                                        )
-                                    }
+                                             onClick = {
+                                                 // Не открываем явно повреждённую запись: она не содержит
+                                                 // идентификатора, по которому можно загрузить NFT в TDLib.
+                                                 if (lotItem.gift.slug.isBlank() && lotItem.gift.upgradedId <= 0L) {
+                                                     Toast.makeText(
+                                                         context,
+                                                         tr("Данные NFT-подарка недоступны"),
+                                                         Toast.LENGTH_SHORT,
+                                                     ).show()
+                                                 } else {
+                                                     inspectLot = lotItem.gift
+                                                 }
+                                             },
+                                         )
+                                     }
                                 }
                                 if (page.nextOffset.isNotEmpty()) {
                                     OutlinedButton(
