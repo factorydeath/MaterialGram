@@ -257,6 +257,9 @@ fun VideoNoteRecorderOverlay(
             if (seconds >= MAX_SECONDS) {
                 handle.finish(send = true)
                 recordingState = false
+                // Превью больше не должно оставаться поверх чата, пока TDLib/медиа-трансформер
+                // дописывает файл. Сам результат продолжает обрабатываться в sendScope.
+                close()
             }
         }
     }
@@ -285,11 +288,10 @@ fun VideoNoteRecorderOverlay(
         if (valid.size == 1) {
             val file = valid[0]
             scope.launch(Dispatchers.IO) {
-                val side = squareSide(file)
-                withContext(Dispatchers.Main) {
-                    onSend(file.absolutePath, elapsed.coerceAtMost(MAX_SECONDS), side)
-                    close()
-                }
+                    val side = squareSide(file)
+                    withContext(Dispatchers.Main) {
+                        onSend(file.absolutePath, elapsed.coerceAtMost(MAX_SECONDS), side)
+                    }
             }
             return
         }
@@ -301,7 +303,6 @@ fun VideoNoteRecorderOverlay(
                     val side = squareSide(out)
                     withContext(Dispatchers.Main) {
                         onSend(out.absolutePath, elapsed.coerceAtMost(MAX_SECONDS), side)
-                        close()
                     }
                 }
             } else {
@@ -385,7 +386,11 @@ fun VideoNoteRecorderOverlay(
         when (hold) {
             HOLD_RELEASED -> {
                 val pending = handle.recording != null || handle.switching || handle.segments.isNotEmpty()
-                if (!handle.finished && pending) handle.finish(send = true) else close()
+                if (!handle.finished && pending) {
+                    handle.finish(send = true)
+                    // Закрываем только UI записи. Финализация и отправка продолжаются в фоне.
+                    close()
+                } else close()
             }
             HOLD_RELEASE_CANCEL -> {
                 handle.finish(send = false)
@@ -595,6 +600,9 @@ fun VideoNoteRecorderOverlay(
                                         ) {
                                             recordingState = false
                                             handle.finish(send = true)
+                                            // Кнопка отправки закрывает камеру сразу; финализация
+                                            // записи и отправка файла продолжаются в sendScope.
+                                            close()
                                         }
                                     }
                                 }

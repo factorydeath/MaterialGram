@@ -74,7 +74,7 @@ data class AddResult(val added: Int, val skipped: Int)
  * Встроенный плеер раздела «Музыка». Один движок (Media3 ExoPlayer) для обоих источников:
  * аудио из «Избранного» Telegram и файлы с устройства. ExoPlayer сам определяет контейнер и кодек,
  * поэтому играют MP3, AAC/M4A, FLAC, OGG (Vorbis/Opus), OPUS, WAV, MKA/WebM, AMR, AC3/E-AC3 и др.
- * Играет, пока приложение живо (отдельного сервиса нет); управление выведено в уведомление — см. [MusicNotification].
+ * В фоне живёт через [MusicPlaybackService] с медиауведомлением и [android.media.session.MediaSession].
  */
 object MusicPlayer {
     private const val PREFS = "materialgram_music_player"
@@ -161,7 +161,6 @@ object MusicPlayer {
 
     fun attach(context: Context, repository: ChatRepository) {
         ctx = context.applicationContext
-        MusicNotification.init(ctx)
         if (!inited) {
             inited = true
             loadPrefs()
@@ -174,6 +173,8 @@ object MusicPlayer {
             reloadTelegram()
         }
         publishQueue()
+        // Активность пересоздалась, а трек остался: возвращаем foreground-сервис и уведомление.
+        if (_current.value != null) MusicPlaybackService.start(ctx)
     }
 
     private fun loadPrefs() {
@@ -215,7 +216,9 @@ object MusicPlayer {
         val all = (tgTracks.value + deviceTracks.value).distinctBy { it.id }
         _library.value = all
         val byId = all.associateBy { it.id }
-        _tracks.value = _tracks.value.mapNotNull { byId[it.id] }
+        // Играющий трек не выбрасываем, даже если его нет в библиотеке (музыка из профиля): иначе очередь
+        // пустеет, индекс становится -1 и «следующий/предыдущий» перестают работать.
+        _tracks.value = _tracks.value.mapNotNull { t -> byId[t.id] ?: t.takeIf { it.id == curId } }
         _index.value = curId?.let { id -> _tracks.value.indexOfFirst { it.id == id } } ?: -1
     }
 
@@ -247,7 +250,9 @@ object MusicPlayer {
             miniThumb = media.miniThumb,
             size = media.size,
         )
-        playFrom(listOf(track), track.id)
+        // Трек есть в библиотеке — играем из неё, чтобы «следующий/предыдущий» переключали треки.
+        val lib = _library.value
+        if (lib.any { it.id == track.id }) playFrom(lib, track.id) else playFrom(listOf(track), track.id)
     }
 
     /** Перечитывает музыку из Telegram. При сбое уже загруженный список сохраняется. */
@@ -484,6 +489,8 @@ object MusicPlayer {
         AudioPlayback.stop()
         curId = t.id
         _current.value = t
+        // Сервис нужен до начала воспроизведения: он держит процесс и медиауведомление в фоне.
+        MusicPlaybackService.start(ctx)
         MusicHistory.trackPlayed(t)
         _index.value = _tracks.value.indexOfFirst { it.id == t.id }
         _error.value = null
@@ -533,6 +540,7 @@ object MusicPlayer {
         } else {
             AudioPlayback.stop()
             if (p.playbackState == Player.STATE_ENDED) p.seekTo(0)
+            MusicPlaybackService.start(ctx)
             p.play()
         }
     }
@@ -542,7 +550,8 @@ object MusicPlayer {
         exo?.pause()
     }
 
-    private fun stop() {
+    /** Полностью останавливает воспроизведение и убирает трек (сервис завершится сам по пустому состоянию). */
+    fun stop() {
         playJob?.cancel()
         exo?.let { it.stop(); it.clearMediaItems() }
         curId = null

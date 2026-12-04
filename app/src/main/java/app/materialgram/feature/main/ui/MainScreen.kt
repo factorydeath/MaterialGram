@@ -328,6 +328,15 @@ fun MainScreen(
     }
     LaunchedEffect(tab) { if (tab != MainTab.Settings) onSettingsTabLeft() }
 
+    // Тап по медиауведомлению открывает раздел «Музыка» (на планшете — в правой панели).
+    val pendingOpenMusic by container.pendingOpenMusic.collectAsState()
+    LaunchedEffect(pendingOpenMusic) {
+        if (pendingOpenMusic) {
+            container.pendingOpenMusic.value = false
+            openSettingsPage(SettingsPage.Music)
+        }
+    }
+
     val chatListViewModel: ChatListViewModel = viewModel(
         factory = ChatListViewModel.factory(container.chatRepository),
     )
@@ -931,6 +940,9 @@ fun MainScreen(
             backdrop = backdrop,
             glass = glass,
             bottomOffset = bottomInset,
+            // На подстраницах настроек без навбара плеер опускается к нижнему краю,
+            // а не висит над пустым местом.
+            bottomBarReserve = if (bareSettingsSubpage) 0.dp else BottomBarHeight + BottomBarMargin,
         )
 
         // Менеджер аккаунтов: полупрозрачная панель с размытием, выезжает снизу.

@@ -152,8 +152,12 @@ fun GiftStickerPreview(
     download: (Int, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LaunchedEffect(sticker.fileId) { download(sticker.fileId, 16) }
-    LaunchedEffect(sticker.thumbFileId) { sticker.thumbFileId?.let { download(it, 16) } }
+    LaunchedEffect(sticker.fileId) {
+        if (sticker.fileId > 0) download(sticker.fileId, 16)
+    }
+    LaunchedEffect(sticker.thumbFileId) {
+        sticker.thumbFileId?.takeIf { it > 0 }?.let { download(it, 16) }
+    }
     val full by remember(sticker.fileId) { fileState(sticker.fileId) }.collectAsState(FileState())
     val thumb by remember(sticker.thumbFileId) {
         sticker.thumbFileId?.let(fileState) ?: flowOf(FileState())

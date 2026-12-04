@@ -172,7 +172,8 @@ fun rememberFileBitmap(path: String?, maxSide: Int): ImageBitmap? {
             value = null
             return@produceState
         }
-        if (value != null) return@produceState
+        // Состояние produceState переживает смену ключа: в value может лежать картинка прошлого пути,
+        // поэтому всегда берём свою (из кэша — сразу, без перехода в фон).
         value = decodeFile(path, maxSide)?.asImageBitmap()
     }
     return bitmap
@@ -193,7 +194,6 @@ fun rememberMiniThumb(bytes: ByteArray?): ImageBitmap? {
             value = null
             return@produceState
         }
-        if (value != null) return@produceState
         value = decodeMiniThumb(bytes)?.asImageBitmap()
     }
     return bitmap
