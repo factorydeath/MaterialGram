@@ -2,19 +2,19 @@
 
 # MaterialGram
 
-**Современный Android-клиент Telegram на Kotlin + Jetpack Compose (Material 3 Expressive) и TDLib**
+**Независимый Android-клиент Telegram на Kotlin, Jetpack Compose (Material 3 Expressive) и TDLib**
 
-[![Version](https://img.shields.io/badge/version-v1.5.3--r-6750A4?style=for-the-badge)](https://github.com/factorydeath/MaterialGram/releases/tag/v1.5.3-r)
+[![Release](https://img.shields.io/github/v/release/factorydeath/MaterialGram?style=for-the-badge&label=release&color=6750A4)](https://github.com/factorydeath/MaterialGram/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-2ea44f?style=for-the-badge)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-10%2B%20(API%2029--36)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/factorydeath/MaterialGram/releases/latest)
-[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](#технологии)
-[![TDLib](https://img.shields.io/badge/TDLib-1.8.65-26A5E4?style=for-the-badge&logo=telegram&logoColor=white)](#архитектура)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.3.21-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![TDLib](https://img.shields.io/badge/TDLib-tdl--coroutines%2013.0.0-26A5E4?style=for-the-badge&logo=telegram&logoColor=white)](#технологии)
 
-[Скачать APK (GitHub Releases)](https://github.com/factorydeath/MaterialGram/releases/latest) •
-[Возможности](#-возможности) •
-[Архитектура](#-архитектура) •
-[Сборка](#-быстрая-сборка) •
-[Лицензия](#-лицензия)
+[Скачать APK](https://github.com/factorydeath/MaterialGram/releases/latest) •
+[Возможности](#возможности) •
+[ИИ-ассистент](#ии-ассистент) •
+[Сборка](#сборка) •
+[Лицензия](#лицензия)
 
 </div>
 
@@ -22,68 +22,96 @@
 
 ## О проекте
 
-**MaterialGram** — самостоятельный Android-клиент Telegram с интерфейсом **Material 3 Expressive**, стеклянным эффектом панелей (Blur / Liquid Glass), полноценной поддержкой **Telegram Gifts & NFT**, **Маркета перепродаж**, **Telegram Stars**, **коллекционных имён Fragment и анонимных номеров `+888`**, а также фирменными инструментами приватности и кастомизации.
+MaterialGram — самостоятельный клиент Telegram для Android. Интерфейс построен на Jetpack Compose и Material 3 Expressive, работа с Telegram — через официальную библиотеку TDLib. Приложение не является официальным клиентом Telegram и не связано с Telegram Messenger LLP.
 
----
+- Идентификатор приложения: `app.materialgram`
+- Минимальная версия: Android 10 (API 29)
+- Целевая версия: Android 16 (API 36), compileSdk 37
+- Исходный код и релизы: [factorydeath/MaterialGram](https://github.com/factorydeath/MaterialGram)
 
 ## Возможности
 
-### Мессенджер и чаты
-- **Форматирование текста и цитаты:** жирный, курсив, подчёркнутый, зачёркнутый, моноширинный, скрытый текст (спойлер), вложенные стили и цитаты, доступные прямо из системного меню выделения текста (`Жирный`, `Курсив`, `Моно`, `Спойлер`, `Цитата`).
-- **Боты и автоматизация:** аккуратные inline- и reply-клавиатуры без зазоров, команды `/`, меню мини-приложений (Mini Apps / WebApp) и плавная автопрокрутка при отправке команд и ответе бота.
-- **Медиа и коммуникации:** альбомы фото/документов, голосовые сообщения, видеокружки (CameraX), анимированные стикеры TGS/WebM, кастомные эмодзи, опросы, геопозиция и Live-трансляции геопозиции, отложенные и бесшумные сообщения, платные сообщения (`Paid Messages`).
-- **Списки и навигация:** папки чатов, архив, темы форумов, комментарии к постам каналов, «Избранное» с тегами, Stories и внутреннее открытие любых ссылок `t.me` / `tg://` / `t.me/nft/...`.
+### Чаты и сообщения
 
-### Подарки, NFT-маркет и коллекционные активы
-- **Подарки в профилях и чатах:** просмотр обычных и улучшенных коллекционных NFT-подарков с оригинальными градиентными фонами, моделью, узором, фоном и процентами редкости.
-- **Маркет перепродаж и аукционы:** каталог подарков с живым балансом Telegram Stars (`⭐`), фильтры по **модели / узору / фону**, сортировка по цене и номеру, покупка NFT-лотов себе или в подарок прямо с маркета.
-- **Управление своими NFT:** улучшение обычных подарков в NFT, обмен на звёзды, выставление на маркет (и снятие с продажи), передача другим пользователям или каналам, закрепление/скрытие в профиле, установка NFT как эмодзи-статуса и оформление цветов профиля.
-- **Коллекционные `@username` и `+888` номера:** детальные карточки Fragment (дата покупки, цена в TON и USD, ссылка), управление активными/отключёнными/NFT юзернеймами и смена их порядка.
-- **Кошелёк Stars:** актуальный баланс звёзд и история транзакций с фильтрацией (все, пополнения, списания).
+- Форматирование текста, цитаты, спойлеры, реакции, ответы, пересылка и редактирование сообщений.
+- Папки чатов, архив, форумы, комментарии к постам каналов, «Избранное» и Stories.
+- Отложенные и бесшумные сообщения, платные сообщения, поиск по чатам и сообщениям.
+- Боты, inline- и reply-клавиатуры, команды `/`, Mini Apps и автопрокрутка к новым сообщениям.
 
-### Приватность, звонки и расширения
-- **Режимы приватности MaterialGram:** режим призрака (не отправлять статус «прочитано»/«печатает»), архив удалённых сообщений и истории редактирований, скрытие собственных контактов, теневой бан, локальные заметки, автоответчик и фильтры сообщений.
-- **Аудио- и видеозвонки:** нативный VoIP-движок на базе C++/JNI (`:voip` / `tgcalls`) с проверкой ключа эмодзи.
-- **Безопасность:** облачный пароль 2FA, активные сеансы и QR-авторизация, PIN / графический ключ / биометрия, защита экрана для секретных чатов, мультиаккаунт.
-- **Нативные плагины и OTA:** система плагинов (`:plugin-host`), встроенный браузер + Instant View и проверка обновлений через GitHub Releases (`:ota`).
+### Медиа и музыка
 
----
+- Альбомы фото и документов, голосовые сообщения, видеокружки, анимированные стикеры TGS/WebM и кастомные эмодзи.
+- Опросы, геопозиция и Live-трансляция геопозиции.
+- Встроенный музыкальный плеер: треки из Telegram и аудиофайлы устройства, плейлисты, управление из уведомления и с экрана блокировки.
+
+### Подарки, NFT и Stars
+
+- Коллекционные подарки с редкостью, моделью, узором и фоном.
+- Маркет перепродаж: фильтры, сортировка, покупка лотов себе или в подарок, баланс Telegram Stars.
+- Управление NFT: улучшение подарков, обмен на звёзды, выставление и снятие с продажи, передача, закрепление в профиле.
+- Коллекционные `@username` и анонимные номера `+888` из Fragment, история транзакций Stars.
+
+### Приватность и безопасность
+
+- Режим призрака, архив удалённых сообщений и история редактирований.
+- Скрытие контактов, теневой бан, локальные заметки, автоответчик и фильтры сообщений.
+- Облачный пароль 2FA, активные сеансы, QR-авторизация, PIN/графический ключ/биометрия и защита экрана секретных чатов.
+- Поддержка нескольких аккаунтов.
+
+### Звонки и расширения
+
+- Аудио- и видеозвонки через нативный VoIP-движок на C++/JNI (`:voip`).
+- Нативные плагины (`:plugin-host`) с проверкой манифеста и прав.
+- Встроенный браузер, Instant View и обновления через GitHub Releases (`:ota`).
+- ИИ-ассистент по настройкам приложения на облачной модели NVIDIA Nemotron.
+
+## ИИ-ассистент
+
+В приложении используется одна модель — облачная **NVIDIA Nemotron 3 Ultra 550B** (`nvidia/nemotron-3-ultra-550b-a55b`) через OpenAI-совместимый API. Локальные модели не скачиваются и не используются.
+
+Параметры задаются в `local.properties`:
+
+```properties
+AI_CLOUD_BASE_URL=https://integrate.api.nvidia.com/v1
+AI_CLOUD_MODEL=nvidia/nemotron-3-ultra-550b-a55b
+NVIDIA_API_KEY=
+```
+
+`NVIDIA_API_KEY` встраивается в `BuildConfig` на этапе сборки. Без ключа приложение собирается и работает, но ассистент показывает ошибку конфигурации. Ключ находится внутри APK, поэтому для публичных сборок используйте отдельный ключ с ограниченной квотой: полностью скрыть клиентский ключ без собственного прокси-сервера нельзя.
 
 ## Технологии
 
 | Слой | Стек |
 |---|---|
-| **Язык** | Kotlin |
-| **UI** | Jetpack Compose, Material 3 Expressive |
-| **Telegram Core** | TDLib `1.8.65` (`dev.g000sha256:tdl-coroutines`) |
-| **VoIP / Медиа** | C++ / NDK / JNI (`:voip`), Media3, CameraX |
-| **Сеть / Контейнеры** | Coroutines, StateFlow, Navigation Compose |
-| **Сборка** | Gradle 9 (Kotlin DSL + Version Catalog) |
-
----
+| Язык | Kotlin 2.3.21 |
+| UI | Jetpack Compose, Compose BOM 2026.09.00, Material 3 Expressive 1.5.0-beta01 |
+| Telegram Core | TDLib через `dev.g000sha256:tdl-coroutines 13.0.0` |
+| Медиа | Media3 1.8.0, CameraX 1.4.1 |
+| VoIP / Native | C++ / NDK / JNI, CMake 3.22.1 |
+| Сборка | Gradle 9.3.1, Android Gradle Plugin 9.1.1, JDK 25 |
 
 ## Архитектура
 
 ```text
 MaterialGram
-├── :app          # UI, навигация, чаты, профили, NFT-маркет, Stars, настройки, Stories
-├── :voip         # Нативная библиотека звонков (C++ / JNI / WebRTC / tgcalls)
-├── :navbar       # Нижняя навигационная панель с эффектами
+├── :app          # UI, навигация, чаты, профили, подарки и NFT, Stars, настройки, Stories, ИИ-ассистент
+├── :voip         # Нативный VoIP-движок (C++ / JNI / WebRTC / tgcalls)
+├── :navbar       # Нижняя навигационная панель
 ├── :ota          # Проверка и установка обновлений из GitHub Releases
-└── :plugin-host  # Поддержка нативных плагинов и команд
+└── :plugin-host  # Хост нативных плагинов
 ```
 
----
+## Сборка
 
-## Быстрая сборка
+### Требования
 
-### 1. Требования
-- Android SDK (compileSdk **37**, targetSdk **36**, minSdk **29**) и Android NDK / CMake для `:voip`
-- JDK 21+ (для Gradle 9)
+- JDK 25 для Gradle (Gradle wrapper умеет скачать его автоматически).
+- Android SDK Platform 37 и Build-Tools 37.0.0.
+- Android NDK и CMake 3.22.1 для модулей `:voip` и `:plugin-host`.
 
-Ключи Telegram API (`TG_API_ID`, `TG_API_HASH`) уже встроены в сборку — при первом входе приложение их не запрашивает.
+Исходный код компилируется в Java/Kotlin 17, но сам Gradle 9.3.1 запускается на JDK 25.
 
-### 2. Конфигурация
+### Конфигурация
 
 ```bash
 git clone https://github.com/factorydeath/MaterialGram.git
@@ -91,41 +119,69 @@ cd MaterialGram
 cp local.properties.example local.properties
 ```
 
-Заполните в `local.properties`:
-- `sdk.dir` и при необходимости `ndk.dir`
-- параметры keystore для release-подписи (опционально)
+В `local.properties` укажите:
 
-`TG_API_ID` и `TG_API_HASH` указывать не обязательно: встроенные ключи используются по умолчанию, а значения из `local.properties` переопределяют их.
+- `sdk.dir` — путь к Android SDK;
+- при необходимости `ndk.dir` — путь к NDK;
+- `NVIDIA_API_KEY` — ключ NVIDIA для ИИ-ассистента (необязательно для сборки);
+- `GOOGLE_FONTS_API_KEY` — ключ Google Fonts для каталога шрифтов (необязательно).
 
-### 3. Сборка APK
+`TG_API_ID` и `TG_API_HASH` уже встроены в сборку. При необходимости их можно переопределить в `local.properties`; свои значения выдаются в [my.telegram.org](https://my.telegram.org) → API development tools.
+
+### Debug
 
 ```bash
-# Отладочная сборка
 ./gradlew :app:assembleDebug
+```
 
-# Релизная сборка с R8 и подписью
+APK появится в `app/build/outputs/apk/debug/app-debug.apk`.
+
+### Release
+
+Release-сборка использует R8, сокращение ресурсов и обязательную подпись:
+
+```bash
 ./gradlew :app:assembleRelease
 ```
 
-Готовый APK появится в `app/build/outputs/apk/release/app-release.apk`.
+Готовый APK: `app/build/outputs/apk/release/app-release.apk`.
 
-Релизная сборка **fail-closed**: без `keystore.properties` (или переменных
-`KEYSTORE_FILE`/`KEYSTORE_PASSWORD`/`KEY_ALIAS`/`KEY_PASSWORD`) она завершится
-ошибкой, а не соберёт неподписанный APK. Формат файла и ротация ключа описаны в
-[`docs/SIGNING.md`](docs/SIGNING.md).
+Подпись задаётся в `keystore.properties` в корне проекта:
 
----
+```properties
+storeFile=fork-release.jks
+storePassword=
+keyAlias=materialgram
+keyPassword=
+```
+
+Либо переменными окружения:
+
+```bash
+export MATERIALGRAM_KEYSTORE_FILE=/absolute/path/fork-release.jks
+export MATERIALGRAM_KEYSTORE_PASSWORD=...
+export MATERIALGRAM_KEY_ALIAS=materialgram
+export MATERIALGRAM_KEY_PASSWORD=...
+```
+
+Сборка **fail-closed**: без полного набора данных для подписи `assembleRelease` завершится ошибкой, а не выпустит неподписанный APK. Подробности и порядок ротации ключа — в [`docs/SIGNING.md`](docs/SIGNING.md).
+
+### Проверки
+
+```bash
+./gradlew :app:testDebugUnitTest
+./gradlew :app:lintDebug
+```
+
+## Релизы и OTA
+
+Релизы публикуются в [GitHub Releases](https://github.com/factorydeath/MaterialGram/releases). Стабильные теги имеют вид `vX.Y.Z-r`, бета-версии — `vX.Y.Z-bN`. В ассеты релиза загружается APK; рекомендуется имя `MaterialGram-<tag>.apk`.
+
+Приложение проверяет релизы репозитория `factorydeath/MaterialGram` и устанавливает обновление с более высоким `versionCode`. Если в релизе есть `Update-<tag>.json`, из него берутся процент раскатки и метаданные; иначе используется первый APK из ассетов. Workflow `.github/workflows/ota-publish.yml` дополнительно зеркалирует релиз в Cloudflare R2, если в репозитории настроены соответствующие секреты.
 
 ## Покрытие TDLib API
 
-Клиент использует **225 методов TDLib**; полный инвентарь и решения по
-остальным **776 методам** ведутся в
-[`docs/TDLIB_COVERAGE.md`](docs/TDLIB_COVERAGE.md) и
-[`docs/TDLIB_DECISIONS.md`](docs/TDLIB_DECISIONS.md). Неподдерживаемые методы
-доступны плагинам через raw-мост `tdlib.raw` (`sendCustomRequest`), поэтому
-отсутствие готового экрана не блокирует сценарии плагинов.
-
----
+Клиент использует **225 из 1001** метода TDLib. Полный инвентарь и решения по остальным методам ведутся в [`docs/TDLIB_COVERAGE.md`](docs/TDLIB_COVERAGE.md) и [`docs/TDLIB_DECISIONS.md`](docs/TDLIB_DECISIONS.md). Плагины могут вызывать любой метод TDLib через raw-мост `tdlib.raw` (`sendCustomRequest`), поэтому отсутствие готового экрана не блокирует сценарии расширений.
 
 ## Лицензия
 
