@@ -2,7 +2,7 @@
 
 ## Что используется сейчас
 
-Yougram не регистрирует `PhoneAccount` и не использует `android.telecom.ConnectionService`.
+MaterialGram не регистрирует `PhoneAccount` и не использует `android.telecom.ConnectionService`.
 Звонки идут через TDLib (`callUpdates`) и нативный движок tgcalls, а интерфейс звонка
 держится на обычной foreground-службе `CallService` с уведомлением `CallStyle`.
 

@@ -1,9 +1,9 @@
 {
-  "id": "com.yougram.example.hello",
+  "id": "com.materialgram.example.hello",
   "name": "Hello World",
   "version": "2.3.0",
   "api": "2.3",
-  "author": "Yougram Example",
+  "author": "MaterialGram Example",
   "description": "Встроенный пример C++ плагина (SDK 2.3): команда /ping отвечает текстом из настроек.",
   "entry": "libyg_example_hello.so",
   "icon": "icon.png",

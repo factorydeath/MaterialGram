@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "app.yougram.ota"
+    namespace = "app.materialgram.ota"
     compileSdk = 37
 
     defaultConfig {

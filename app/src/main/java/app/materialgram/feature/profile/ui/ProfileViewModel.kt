@@ -1,0 +1,383 @@
+package app.materialgram.feature.profile.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import app.materialgram.core.i18n.tr
+import app.materialgram.feature.chat.data.ChatRepository
+import app.materialgram.feature.chat.data.FileState
+import app.materialgram.feature.chat.data.GiftCatalogItem
+import app.materialgram.feature.chat.data.GroupPerms
+import app.materialgram.feature.chat.data.ImportMusicResult
+import app.materialgram.feature.chat.data.MediaItem
+import app.materialgram.feature.chat.data.MessageItem
+import app.materialgram.feature.chat.data.ProfileDetails
+import app.materialgram.feature.chat.data.ProfileKind
+import app.materialgram.feature.chat.data.ReceivedGiftItem
+import app.materialgram.feature.chat.data.SimilarChatItem
+import app.materialgram.feature.chat.data.StickerSetFull
+import app.materialgram.feature.chat.data.UserDossier
+import app.materialgram.feature.chat.data.UsernameCheck
+import app.materialgram.feature.gift.data.CollectibleDetails
+import app.materialgram.feature.gift.data.GiftCollectionUi
+import app.materialgram.feature.gift.data.GiftRepository
+import app.materialgram.feature.gift.data.ProfileGiftUi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class ProfileUiState(
+    val loading: Boolean = true,
+    val details: ProfileDetails? = null,
+    /** Последние сообщения чата, из них собираются вкладки «Медиа», «Файлы», «Ссылки». */
+    val shared: List<MessageItem> = emptyList(),
+    /** Треки из профиля пользователя (без аудио из переписки). */
+    val profileMusic: List<MediaItem> = emptyList(),
+    val gifts: List<ProfileGiftUi> = emptyList(),
+    val giftCollections: List<GiftCollectionUi> = emptyList(),
+    val selectedGiftCollectionId: Int = 0,
+    val sortGiftsByPrice: Boolean = false,
+    val onlyNftGifts: Boolean = false,
+    val giftsLoading: Boolean = true,
+    val availableGifts: List<GiftCatalogItem> = emptyList(),
+    val catalogLoading: Boolean = false,
+    val importingMusic: Boolean = false,
+    val sendingGift: Boolean = false,
+    val sharedLoading: Boolean = true,
+    val deleted: List<MessageItem> = emptyList(),
+    /** Все аватарки профиля (от новых к старым) для просмотра и скачивания. */
+    val avatars: List<MediaItem> = emptyList(),
+    val emojiSets: List<StickerSetFull> = emptyList(),
+    val isBlocked: Boolean = false,
+    val error: String? = null,
+    val left: Boolean = false,
+    /** Похожие каналы/группы; null — ещё не загружены. */
+    val similar: List<SimilarChatItem>? = null,
+)
+
+class ProfileViewModel(
+    val chatRepository: ChatRepository,
+    val giftRepository: GiftRepository,
+    val chatId: Long,
+) : ViewModel() {
+
+    private val repository get() = chatRepository
+
+    private val _state = MutableStateFlow(ProfileUiState())
+    val state: StateFlow<ProfileUiState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            reloadBlocking()
+            launch {
+                val items = runCatching { repository.deletedMessages(chatId) }.getOrDefault(emptyList())
+                _state.update { it.copy(deleted = items) }
+            }
+            launch {
+                val avatars = runCatching { repository.avatarHistory(chatId) }.getOrDefault(emptyList())
+                _state.update { it.copy(avatars = avatars) }
+            }
+            launch {
+                val music = repository.profileAudios(chatId)
+                _state.update { it.copy(profileMusic = music) }
+            }
+            launch {
+                loadGifts()
+            }
+            launch {
+                val items = runCatching { repository.sharedMessages(chatId, limit = 100) }.getOrDefault(emptyList())
+                _state.update { it.copy(shared = items, sharedLoading = false) }
+            }
+        }
+    }
+
+    fun reloadProfileMusic() {
+        viewModelScope.launch {
+            val music = repository.profileAudios(chatId)
+            _state.update { it.copy(profileMusic = music) }
+        }
+    }
+
+    suspend fun importMusicFromLink(link: String): ImportMusicResult {
+        _state.update { it.copy(importingMusic = true) }
+        return try {
+            val res = repository.importProfileMusicFromLink(link)
+            val music = repository.profileAudios(chatId)
+            _state.update { it.copy(profileMusic = music, importingMusic = false) }
+            res
+        } catch (e: Exception) {
+            _state.update { it.copy(importingMusic = false) }
+            throw e
+        }
+    }
+
+    fun addTrackToProfile(media: MediaItem, onDone: (Boolean, String?) -> Unit = { _, _ -> }) {
+        viewModelScope.launch {
+            try {
+                repository.addAudioToProfile(media)
+                val music = repository.profileAudios(chatId)
+                _state.update { it.copy(profileMusic = music) }
+                onDone(true, null)
+            } catch (e: Exception) {
+                onDone(false, e.message)
+            }
+        }
+    }
+
+    fun removeTrackFromProfile(fileId: Int, onDone: (Boolean, String?) -> Unit = { _, _ -> }) {
+        viewModelScope.launch {
+            try {
+                repository.removeAudioFromProfile(fileId)
+                _state.update { s -> s.copy(profileMusic = s.profileMusic.filterNot { it.fileId == fileId }) }
+                onDone(true, null)
+            } catch (e: Exception) {
+                onDone(false, e.message)
+            }
+        }
+    }
+
+    fun loadGifts() {
+        viewModelScope.launch {
+            _state.update { it.copy(giftsLoading = true) }
+            val s = _state.value
+            val gifts = runCatching {
+                giftRepository.profileGifts(chatId, s.selectedGiftCollectionId, s.sortGiftsByPrice)
+            }.getOrDefault(emptyList())
+            val cols = runCatching { giftRepository.collections(chatId) }.getOrDefault(emptyList())
+            _state.update { it.copy(gifts = gifts, giftCollections = cols, giftsLoading = false) }
+        }
+    }
+
+    fun selectGiftCollection(collectionId: Int) {
+        _state.update { it.copy(selectedGiftCollectionId = collectionId) }
+        loadGifts()
+    }
+
+    fun toggleGiftSortByPrice() {
+        _state.update { it.copy(sortGiftsByPrice = !it.sortGiftsByPrice) }
+        loadGifts()
+    }
+
+    /** Фильтр по NFT применяется к уже загруженному списку: заново дёргать TDLib не нужно. */
+    fun toggleOnlyNftGifts() {
+        _state.update { it.copy(onlyNftGifts = !it.onlyNftGifts) }
+    }
+
+    suspend fun loadCollectibleUsername(username: String): CollectibleDetails =
+        giftRepository.collectibleUsernameInfo(username)
+
+    suspend fun loadCollectiblePhone(phone: String): CollectibleDetails =
+        giftRepository.collectiblePhoneInfo(phone)
+
+    fun loadAvailableGifts() {
+        if (_state.value.catalogLoading) return
+        viewModelScope.launch {
+            _state.update { it.copy(catalogLoading = true) }
+            try {
+                val catalog = repository.availableGifts()
+                _state.update { it.copy(availableGifts = catalog, catalogLoading = false) }
+            } catch (e: Exception) {
+                _state.update { it.copy(catalogLoading = false, error = e.message) }
+            }
+        }
+    }
+
+    suspend fun sendGift(giftId: Long, text: String, isPrivate: Boolean, payForUpgrade: Boolean) {
+        val catalogItem = _state.value.availableGifts.firstOrNull { it.id == giftId }
+        if (catalogItem?.remainingCount == 0) {
+            error(tr("Подарок распродан"))
+        }
+        _state.update { it.copy(sendingGift = true) }
+        try {
+            repository.sendGift(chatId, giftId, text, isPrivate, payForUpgrade)
+            val s = _state.value
+            val gifts = runCatching {
+                giftRepository.profileGifts(chatId, s.selectedGiftCollectionId, s.sortGiftsByPrice)
+            }.getOrNull()
+            _state.update { cur ->
+                cur.copy(
+                    sendingGift = false,
+                    gifts = gifts ?: cur.gifts,
+                )
+            }
+        } catch (e: Exception) {
+            _state.update { it.copy(sendingGift = false) }
+            throw e
+        }
+    }
+
+    fun reload() {
+        viewModelScope.launch { reloadBlocking() }
+    }
+
+    private suspend fun reloadBlocking() {
+        try {
+            coroutineScope {
+                val detailsDef = async { repository.loadProfileDetails(chatId) }
+                val blockedDef = async { runCatching { repository.blockedUserIds() }.getOrDefault(emptySet()) }
+                val details = detailsDef.await()
+                val blockedIds = blockedDef.await()
+                val isBlocked = details.kind == ProfileKind.USER && !details.isSelf && details.id in blockedIds
+                _state.update { it.copy(loading = false, details = details, isBlocked = isBlocked) }
+                if (details.kind == ProfileKind.GROUP || details.kind == ProfileKind.CHANNEL) {
+                    launch {
+                        val similar = runCatching { repository.similarChats(chatId) }.getOrDefault(emptyList())
+                        _state.update { it.copy(similar = similar) }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            _state.update { it.copy(loading = false, error = e.message) }
+        }
+    }
+
+    suspend fun checkUsername(username: String): UsernameCheck =
+        runCatching { repository.checkChatUsernameFor(chatId, username) }.getOrDefault(UsernameCheck.Unavailable)
+
+    /** Сохраняет правки; возвращает предупреждения или бросает исключение. */
+    suspend fun saveEdit(
+        title: String?,
+        description: String?,
+        username: String?,
+        photoPath: String?,
+        removePhoto: Boolean,
+    ): List<String> {
+        val warnings = repository.editChat(chatId, title, description, username, photoPath, removePhoto)
+        reload()
+        return warnings
+    }
+
+    suspend fun loadPerms(): GroupPerms? = runCatching { repository.loadGroupPerms(chatId) }.getOrNull()
+
+    suspend fun savePerms(perms: GroupPerms) = repository.saveGroupPerms(chatId, perms)
+
+    suspend fun revokeLink(): String = repository.revokeInviteLink(chatId).also { reload() }
+
+    fun deleteChat() {
+        viewModelScope.launch {
+            try {
+                repository.deleteChatForAll(chatId)
+                _state.update { it.copy(left = true) }
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
+    private val _dossier = MutableStateFlow<UserDossier?>(null)
+    val dossier: StateFlow<UserDossier?> = _dossier.asStateFlow()
+    private val _dossierLoading = MutableStateFlow(false)
+    val dossierLoading: StateFlow<Boolean> = _dossierLoading.asStateFlow()
+
+    fun loadDossier() {
+        if (_dossierLoading.value) return
+        _dossierLoading.value = true
+        viewModelScope.launch {
+            try {
+                _dossier.value = repository.loadDossier(chatId)
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message) }
+            } finally {
+                _dossierLoading.value = false
+            }
+        }
+    }
+
+    fun toggleMute() {
+        val current = _state.value.details ?: return
+        val target = !current.muted
+        _state.update { it.copy(details = current.copy(muted = target)) }
+        viewModelScope.launch {
+            try {
+                repository.setMuted(chatId, target)
+            } catch (e: Exception) {
+                _state.update { it.copy(details = current, error = e.message) }
+            }
+        }
+    }
+
+    fun leave() {
+        viewModelScope.launch {
+            try {
+                repository.leaveChat(chatId)
+                _state.update { it.copy(left = true) }
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
+    fun dismissError() = _state.update { it.copy(error = null) }
+
+    fun fileState(fileId: Int): Flow<FileState> = repository.fileState(fileId)
+
+    fun download(fileId: Int, priority: Int = 8) = repository.download(fileId, priority)
+
+    suspend fun customEmoji(id: Long) = repository.customEmoji(id)
+
+    fun loadEmojiSets() {
+        viewModelScope.launch {
+            val sets = runCatching { repository.loadCustomEmojiSets() }.getOrDefault(emptyList())
+            _state.update { it.copy(emojiSets = sets) }
+        }
+    }
+
+    fun setOwnEmojiStatus(customEmojiId: Long?) {
+        viewModelScope.launch {
+            try {
+                repository.setOwnEmojiStatus(customEmojiId)
+                reload()
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
+    fun startSecretChat(onOpened: (Long) -> Unit) {
+        val userId = _state.value.details?.id ?: return
+        viewModelScope.launch {
+            try {
+                val id = repository.startSecretChat(userId)
+                onOpened(id)
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
+    fun setBlocked(blocked: Boolean) {
+        val userId = _state.value.details?.id ?: return
+        viewModelScope.launch {
+            try {
+                repository.setUserBlocked(userId, blocked)
+                _state.update { it.copy(isBlocked = blocked) }
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
+    fun setAutoDelete(seconds: Int, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            try {
+                repository.setChatAutoDelete(chatId, seconds)
+                onDone()
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
+    companion object {
+        fun factory(repository: ChatRepository, giftRepository: GiftRepository, chatId: Long): ViewModelProvider.Factory = viewModelFactory {
+            initializer { ProfileViewModel(repository, giftRepository, chatId) }
+        }
+    }
+}

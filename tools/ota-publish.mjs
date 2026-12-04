@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Публикация сборки Yougram в OTA через GitHub Releases (julfy-0/Yougram). Нужны Node 18+ и GitHub CLI (`gh auth login`).
+ * Публикация сборки MaterialGram в OTA через GitHub Releases (julfy-0/MaterialGram). Нужны Node 18+ и GitHub CLI (`gh auth login`).
  *
  *   node tools/ota-publish.mjs <app.apk> [--notes файл|"текст"] [--banner banner.png]
  *                              [--rollout 1..100] [--manifest-only] [--repo owner/repo] [--dry-run]
@@ -9,8 +9,8 @@
  * «1.4.4-b2» → бета №2, «1.4.4-r» или «1.4.4» → релиз.
  *
  * Что появится на GitHub (тег = v<версия>-r / v<версия>-b<N>):
- *   релиз:  Yougram-v1.4.4-r.apk  + Update-v1.4.4-r.json
- *   бета:   Yougram-v1.4.4-b2.apk + Update-v1.4.4-b2.json   (помечается как pre-release)
+ *   релиз:  MaterialGram-v1.4.4-r.apk  + Update-v1.4.4-r.json
+ *   бета:   MaterialGram-v1.4.4-b2.apk + Update-v1.4.4-b2.json   (помечается как pre-release)
  * Порядок: APK и баннер → Update-*.json последним, чтобы клиенты не видели недозагруженную сборку.
  *
  * --manifest-only: не заливать APK заново (например, поменять rollout или заметки): обновляется только Update-*.json.
@@ -22,8 +22,8 @@ import { tmpdir } from "node:os";
 import { copyFileSync, mkdirSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
 
-const PACKAGE = "app.yougram";
-const DEFAULT_REPO = "julfy-0/Yougram";
+const PACKAGE = "app.materialgram";
+const DEFAULT_REPO = "julfy-0/MaterialGram";
 const win = process.platform === "win32";
 
 function parseArgs(argv) {
@@ -145,7 +145,7 @@ console.log(`sha256 ${hash}`);
 
 // Файлы под теми именами, которые ждёт приложение.
 const dir = mkdtempSync(join(tmpdir(), "ota-"));
-const apkOut = join(dir, `Yougram-${tag}.apk`);
+const apkOut = join(dir, `MaterialGram-${tag}.apk`);
 const jsonOut = join(dir, `Update-${tag}.json`);
 copyFileSync(o.apk, apkOut);
 writeFileSync(jsonOut, JSON.stringify(manifest, null, 2));
@@ -163,8 +163,8 @@ for (const f of [...files, jsonOut]) console.log(`→ ${f.split(/[\\/]/).pop()}`
 
 if (!o.dryRun) {
   if (!exists) {
-    const create = ["release", "create", tag, "--repo", o.repo, "--title", `Yougram ${fullName}`,
-      "--notes", manifest.notes || `Yougram ${fullName}`];
+    const create = ["release", "create", tag, "--repo", o.repo, "--title", `MaterialGram ${fullName}`,
+      "--notes", manifest.notes || `MaterialGram ${fullName}`];
     if (beta > 0) create.push("--prerelease");
     create.push(...files);
     gh(create);

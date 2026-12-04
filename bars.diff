@@ -1,5 +1,5 @@
---- orig/app/src/main/java/app/yougram/feature/main/ui/MainScreen.kt	2026-11-04 18:52:35.445286495 +0000
-+++ new/app/src/main/java/app/yougram/feature/main/ui/MainScreen.kt	2026-11-04 18:52:57.334653572 +0000
+--- orig/app/src/main/java/app/materialgram/feature/main/ui/MainScreen.kt	2026-11-04 18:52:35.445286495 +0000
++++ new/app/src/main/java/app/materialgram/feature/main/ui/MainScreen.kt	2026-11-04 18:52:57.334653572 +0000
 @@ -195,6 +195,11 @@
  private val BottomBarHeight = 64.dp
  private val BottomBarMargin = 8.dp

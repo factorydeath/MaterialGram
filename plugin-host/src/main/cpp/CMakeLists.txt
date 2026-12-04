@@ -1,13 +1,13 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(yougram_plugin_host_module C CXX)
+project(materialgram_plugin_host_module C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Хост плагинов (JNI): загружает .so плагинов и раздаёт им события.
-add_library(yougram_plugin_host SHARED yougram_plugin_host.cpp)
-target_include_directories(yougram_plugin_host PRIVATE include)
-target_link_libraries(yougram_plugin_host log dl)
+add_library(materialgram_plugin_host SHARED materialgram_plugin_host.cpp)
+target_include_directories(materialgram_plugin_host PRIVATE include)
+target_link_libraries(materialgram_plugin_host log dl)
 
 # Встроенный пример плагина.
 add_library(yg_example_hello SHARED example_hello.cpp)
@@ -15,7 +15,7 @@ target_include_directories(yg_example_hello PRIVATE include)
 target_link_libraries(yg_example_hello log)
 
 # Весь код без STL, libc++ не линкуем. Страницы по 16 КБ — для новых устройств.
-foreach(target yougram_plugin_host yg_example_hello)
+foreach(target materialgram_plugin_host yg_example_hello)
     target_compile_options(${target} PRIVATE -fno-exceptions -fno-rtti -fno-threadsafe-statics)
     target_link_options(${target} PRIVATE -nostdlib++ -Wl,-z,max-page-size=16384)
 endforeach()

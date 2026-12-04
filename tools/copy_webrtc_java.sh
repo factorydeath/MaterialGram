@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Копирует Java-часть WebRTC (org.webrtc.*) из клона Telegram в проект Yougram.
+# Копирует Java-часть WebRTC (org.webrtc.*) из клона Telegram в проект MaterialGram.
 # Берите ТОТ ЖЕ клон и коммит, из которого взяты voip/ и third_party/: нативная сборка и эти классы
 # должны совпадать по версии, иначе JNI не найдёт методы.
 #

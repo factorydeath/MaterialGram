@@ -1,5 +1,5 @@
 ﻿<#
-  Публикация сборки Yougram в OTA (GitHub Releases, julfy-0/Yougram) одной командой.
+  Публикация сборки MaterialGram в OTA (GitHub Releases, julfy-0/MaterialGram) одной командой.
 
   .\tools\ota-release.ps1                          # последний собранный APK, заметки из notes.txt
   .\tools\ota-release.ps1 -Rollout 10              # раздать ~10% устройств

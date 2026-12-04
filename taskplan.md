@@ -1,4 +1,4 @@
-# Yougram — task plan
+# MaterialGram — task plan
 
 Отмечай `- [ ]` → `- [x]` по мере выполнения. IDs стабильны, чтобы ссылаться на них.
 
@@ -7,7 +7,7 @@
 Сборка: `JAVA_HOME=~/jdk-25 ~/gradle-9.3.1/bin/gradle :app:compileDebugKotlin --console=plain`
 
 ## 0. Выполнено — 2026-12-02 (не переделывать)
-- [x] П001 Импорт проекта с сервера `root@91.102.165.39:/root/Yougram` без build/.gradle/.kotlin/.cxx/.idea кэшей, с `.git`, keystore и обоими session-*.md.
+- [x] П001 Импорт проекта с сервера `root@91.102.165.39:/root/MaterialGram` без build/.gradle/.kotlin/.cxx/.idea кэшей, с `.git`, keystore и обоими session-*.md.
 - [x] П002 Локальная сборка: Gradle 9.3.1 + JDK 25 (`~/jdk-25`), `sdk.dir=/home/sxd/android-sdk`, `:app:compileDebugKotlin` — BUILD SUCCESSFUL.
 - [x] П003 Восстановлена компиляция незавершённых правок: `paidStarsCache`, импорт `clickable`, состояние/импорты `VideoNoteRecorder`.
 - [x] П004 Уникальный `sendingId` и `stableKey` из `MessageSendingStatePending`: параллельные отправки не слипаются по `id=0`, pending не уезжают в начало списка, edit/delete не попадают не в то сообщение.
@@ -45,11 +45,11 @@
 - [x] T-003 Проверять результат `getAuthorizationState()` при старте: сейчас не-Success молча игнорируется и UX застревает на `Loading`.
 - [x] T-004 `AccountRepository.logOut()`: `withTimeoutOrNull(10_000)` результат выбрасывается; передавать исход в UI и удалять папку/перезапускаться только после подтверждённого `Closed`.
 - [x] T-005 Шифрование базы TDLib: `databaseEncryptionKey = byteArrayOf()` в `TelegramClient.kt:225`. Нужны генерация ключа в Android Keystore/EncryptedSharedPreferences и миграция существующих баз (иначе потеря истории).
-- [x] T-006 Секреты в открытом SharedPreferences: `AuthTokenStore` (токены дают вход без SMS), `d_proxy_pass` (+дубль в `proxy_list`), `custom_tg_api_hash`, телефоны в `yougram_accounts`. Перевести на `EncryptedSharedPreferences` + KeySet в Keystore, мигрировать существующие значения.
+- [x] T-006 Секреты в открытом SharedPreferences: `AuthTokenStore` (токены дают вход без SMS), `d_proxy_pass` (+дубль в `proxy_list`), `custom_tg_api_hash`, телефоны в `materialgram_accounts`. Перевести на `EncryptedSharedPreferences` + KeySet в Keystore, мигрировать существующие значения.
 - [x] T-007 WebView мини-приложений: `addJavascriptInterface` доступен всем фреймам. Ограничить мост главным фреймом/ожидаемым origin (`evaluateJavascript` проверка `window.top === window` + origin из TDLib), иначе أي iframe бота читает буфер обмена и вызывает `web_app_open_link`/`web_app_invoke_custom_method`.
 - [x] T-008 `collectSafe` ловит любое исключение и дропает обновление без ресинхронизации. Добавить счётчик/флаг «нужен полный рефреш» и перезагрузку состояния после серии ошибок.
 - [x] T-009 Проверить: `applyProxy` игнорирует все `TdlResult`: неверный секрет/порт показывают прокси включённым. Проверять результат, откатывать добавление, показывать ошибку в настройках/авторизации.
-- [x] T-010 Убрать из git приватный keystore `yougram.jks` (уже в истории) и пароли в `local.properties`; перейти на `keystore.properties`/переменные окружения и ротацию ключа. Сделано: ключ снят с учёта, подпись через `keystore.properties`/env, история чистится `scripts/purge-leaked-keystore.sh` (требует чистый каталог и force-push).
+- [x] T-010 Убрать из git приватный keystore `materialgram.jks` (уже в истории) и пароли в `local.properties`; перейти на `keystore.properties`/переменные окружения и ротацию ключа. Сделано: ключ снят с учёта, подпись через `keystore.properties`/env, история чистится `scripts/purge-leaked-keystore.sh` (требует чистый каталог и force-push).
 
 ## 2. P1 — важные логические/UX-дефекты
 - [x] T-011 Персистентность черновиков: `draftValue` — обычный `remember`, и нет repo-level store. `rememberSaveable` (Saver для `TextFieldValue`) + per-chat хранилище, включая `pendingEmojis` и режим reply/edit; восстановление после поворота/смерти процесса.
@@ -89,7 +89,7 @@
 - [x] T-043 Плагины: нативный код обходит модель разрешений (`PluginPermission` проверяется только в Kotlin-мосте). Ограничить возможности с помощью отдельного процесса/песочницы или честно документировать модель доверия.
 - [x] T-044 `PluginApi.call` использует `runBlocking(Dispatchers.IO)` из JNI-потока — по дизайну, но нужно задокументировать лимиты и защитить от вложенных вызовов.
 - [x] T-045 `ConnectionService` fallback для звонков: проверить и реализовать путь без self-managed permissions.
-- [x] T-046 `AboutScreen`: «Сбросить настройки» чистит только `yougram_settings`; остаются скрытые чаты, черновики, лок, аккаунты. Полный сброс или уточнить формулировку.
+- [x] T-046 `AboutScreen`: «Сбросить настройки» чистит только `materialgram_settings`; остаются скрытые чаты, черновики, лок, аккаунты. Полный сброс или уточнить формулировку.
 - [x] T-047 `AppLock`: слабый биометрический флаг не снимается при `disable`; lockout на `System.currentTimeMillis` обходится сдвигом часов. Перейти на `elapsedRealtime` и чистить все флаги.
 - [x] T-048 Перенос предупреждений Material3 (`rememberModalBottomSheetState`, `Slider`, `ListItem`, AutoMirrored icons) на новые API — без изменения внешнего вида.
 - [x] T-049 Убрать `else ->` в исчерпывающих `when` и `"condition always true"`/`?:` на non-null (≈20 предупреждений компилятора).

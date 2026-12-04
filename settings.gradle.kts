@@ -14,7 +14,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Yougram"
+rootProject.name = "MaterialGram"
 include(":app")
 include(":plugin-host")
 include(":voip")

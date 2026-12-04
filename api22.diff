@@ -2,7 +2,7 @@ diff -ruN orig/APPLY.txt new/APPLY.txt
 --- orig/APPLY.txt	1970-01-01 00:00:00.000000000 +0000
 +++ new/APPLY.txt	2026-11-02 01:49:01.492003180 +0000
 @@ -0,0 +1,3 @@
-+Распакуй архив в корень проекта YouGram с заменой файлов (пути совпадают с проектом).
++Распакуй архив в корень проекта MaterialGram с заменой файлов (пути совпадают с проектом).
 +Потом положи свою иконку: app/src/main/assets/plugins/example-hello/icon.png (PNG, 256x256).
 +Список всех изменений: api22.diff
 diff -ruN orig/README.md new/README.md
@@ -44,7 +44,7 @@ diff -ruN orig/api22.diff new/api22.diff
 +--- orig/APPLY.txt	1970-01-01 00:00:00.000000000 +0000
 ++++ new/APPLY.txt	2026-11-02 01:49:01.492003180 +0000
 +@@ -0,0 +1,3 @@
-++Распакуй архив в корень проекта YouGram с заменой файлов (пути совпадают с проектом).
+++Распакуй архив в корень проекта MaterialGram с заменой файлов (пути совпадают с проектом).
 ++Потом положи свою иконку: app/src/main/assets/plugins/example-hello/icon.png (PNG, 256x256).
 ++Список всех изменений: api22.diff
 +diff -ruN orig/README.md new/README.md
@@ -118,12 +118,12 @@ diff -ruN orig/api22.diff new/api22.diff
 +++++ new/app/src/main/assets/i18n/en.json	2026-11-02 01:48:38.428486447 +0000
 ++@@ -994,7 +994,7 @@
 ++     "Перезагрузить плагины": "Reload plugins",
-++     "Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает Yougram. ": "Native code is not isolated: it runs with the same rights as the app, and its crash closes Yougram. ",
+++     "Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает MaterialGram. ": "Native code is not isolated: it runs with the same rights as the app, and its crash closes MaterialGram. ",
 ++     "Ставьте только плагины, которым доверяете.": "Install only plugins you trust.",
-++-    "SDK 2.0: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.0: the yougram_plugin.h header and the example_hello.cpp sample are in the app sources.",
-+++    "SDK 2.2: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.2: the yougram_plugin.h header and the example_hello.cpp sample are in the app sources.",
+++-    "SDK 2.0: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.0: the materialgram_plugin.h header and the example_hello.cpp sample are in the app sources.",
++++    "SDK 2.2: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.2: the materialgram_plugin.h header and the example_hello.cpp sample are in the app sources.",
 ++     "Установить плагин?": "Install plugin?",
-++     "Плагин — это машинный код. Он получит полный доступ к данным Yougram и вашему аккаунту Telegram. ": "A plugin is machine code. It will get full access to Yougram data and your Telegram account. ",
+++     "Плагин — это машинный код. Он получит полный доступ к данным MaterialGram и вашему аккаунту Telegram. ": "A plugin is machine code. It will get full access to MaterialGram data and your Telegram account. ",
 ++     "Устанавливайте только из источников, которым доверяете.": "Install only from sources you trust.",
 ++@@ -1371,7 +1371,7 @@
 ++     "Нет {0} для ABI устройства ({1})": "No {0} for the device ABI ({1})",
@@ -139,12 +139,12 @@ diff -ruN orig/api22.diff new/api22.diff
 +++++ new/app/src/main/assets/i18n/uk.json	2026-11-02 01:48:38.429674372 +0000
 ++@@ -994,7 +994,7 @@
 ++     "Перезагрузить плагины": "Перезавантажити плагіни",
-++     "Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает Yougram. ": "Нативний код не ізольований: він працює з тими самими правами, що й застосунок, і його збій закриває Yougram. ",
+++     "Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает MaterialGram. ": "Нативний код не ізольований: він працює з тими самими правами, що й застосунок, і його збій закриває MaterialGram. ",
 ++     "Ставьте только плагины, которым доверяете.": "Встановлюйте лише плагіни, яким довіряєте.",
-++-    "SDK 2.0: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.0: заголовок yougram_plugin.h і приклад example_hello.cpp у вихідному коді застосунку.",
-+++    "SDK 2.2: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.2: заголовок yougram_plugin.h і приклад example_hello.cpp у вихідному коді застосунку.",
+++-    "SDK 2.0: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.0: заголовок materialgram_plugin.h і приклад example_hello.cpp у вихідному коді застосунку.",
++++    "SDK 2.2: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.2: заголовок materialgram_plugin.h і приклад example_hello.cpp у вихідному коді застосунку.",
 ++     "Установить плагин?": "Встановити плагін?",
-++     "Плагин — это машинный код. Он получит полный доступ к данным Yougram и вашему аккаунту Telegram. ": "Плагін — це машинний код. Він отримає повний доступ до даних Yougram і вашого акаунта Telegram. ",
+++     "Плагин — это машинный код. Он получит полный доступ к данным MaterialGram и вашему аккаунту Telegram. ": "Плагін — це машинний код. Він отримає повний доступ до даних MaterialGram і вашого акаунта Telegram. ",
 ++     "Устанавливайте только из источников, которым доверяете.": "Встановлюйте лише з джерел, яким довіряєте.",
 ++@@ -1371,7 +1371,7 @@
 ++     "Нет {0} для ABI устройства ({1})": "Немає {0} для ABI пристрою ({1})",
@@ -160,12 +160,12 @@ diff -ruN orig/api22.diff new/api22.diff
 +++++ new/app/src/main/assets/i18n/zh.json	2026-11-02 01:48:38.430588022 +0000
 ++@@ -994,7 +994,7 @@
 ++     "Перезагрузить плагины": "重新加载插件",
-++     "Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает Yougram. ": "原生代码未被隔离：它与应用拥有相同权限，其崩溃会导致 Yougram 关闭。",
+++     "Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает MaterialGram. ": "原生代码未被隔离：它与应用拥有相同权限，其崩溃会导致 MaterialGram 关闭。",
 ++     "Ставьте только плагины, которым доверяете.": "请仅安装你信任的插件。",
-++-    "SDK 2.0: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.0：头文件 yougram_plugin.h 和示例 example_hello.cpp 位于应用源码中。",
-+++    "SDK 2.2: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.2：头文件 yougram_plugin.h 和示例 example_hello.cpp 位于应用源码中。",
+++-    "SDK 2.0: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.0：头文件 materialgram_plugin.h 和示例 example_hello.cpp 位于应用源码中。",
++++    "SDK 2.2: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.2：头文件 materialgram_plugin.h 和示例 example_hello.cpp 位于应用源码中。",
 ++     "Установить плагин?": "安装插件？",
-++     "Плагин — это машинный код. Он получит полный доступ к данным Yougram и вашему аккаунту Telegram. ": "插件是机器码，将获得对 Yougram 数据和你的 Telegram 账号的完全访问权限。",
+++     "Плагин — это машинный код. Он получит полный доступ к данным MaterialGram и вашему аккаунту Telegram. ": "插件是机器码，将获得对 MaterialGram 数据和你的 Telegram 账号的完全访问权限。",
 ++     "Устанавливайте только из источников, которым доверяете.": "请仅从你信任的来源安装。",
 ++@@ -1371,7 +1371,7 @@
 ++     "Нет {0} для ABI устройства ({1})": "缺少适用于设备 ABI（{1}）的 {0}",
@@ -181,13 +181,13 @@ diff -ruN orig/api22.diff new/api22.diff
 +++++ new/app/src/main/assets/plugins/example-hello/manifest.json	2026-11-02 01:48:38.423658455 +0000
 ++@@ -1,11 +1,12 @@
 ++ {
-++   "id": "com.yougram.example.hello",
+++   "id": "com.materialgram.example.hello",
 ++   "name": "Hello World",
 ++-  "version": "2.0.0",
 ++-  "api": "2.0",
 +++  "version": "2.2.0",
 +++  "api": "2.2",
-++   "author": "Yougram Example",
+++   "author": "MaterialGram Example",
 ++-  "description": "Встроенный пример C++ плагина (SDK 2.0): команда /ping отвечает текстом из настроек.",
 +++  "description": "Встроенный пример C++ плагина (SDK 2.2): команда /ping отвечает текстом из настроек.",
 ++   "entry": "libyg_example_hello.so",
@@ -195,9 +195,9 @@ diff -ruN orig/api22.diff new/api22.diff
 ++   "bundled": true,
 ++   "priority": 0,
 ++   "permissions": ["chat.send", "hooks"],
-++diff -ruN orig/app/src/main/java/app/yougram/feature/settings/component/SettingsComponents.kt new/app/src/main/java/app/yougram/feature/settings/component/SettingsComponents.kt
-++--- orig/app/src/main/java/app/yougram/feature/settings/component/SettingsComponents.kt	2026-11-02 01:48:38.410255408 +0000
-+++++ new/app/src/main/java/app/yougram/feature/settings/component/SettingsComponents.kt	2026-11-02 01:48:38.422423655 +0000
+++diff -ruN orig/app/src/main/java/app/materialgram/feature/settings/component/SettingsComponents.kt new/app/src/main/java/app/materialgram/feature/settings/component/SettingsComponents.kt
+++--- orig/app/src/main/java/app/materialgram/feature/settings/component/SettingsComponents.kt	2026-11-02 01:48:38.410255408 +0000
++++++ new/app/src/main/java/app/materialgram/feature/settings/component/SettingsComponents.kt	2026-11-02 01:48:38.422423655 +0000
 ++@@ -196,6 +196,7 @@
 ++     modifier: Modifier = Modifier,
 ++     subtitle: String? = null,
@@ -223,9 +223,9 @@ diff -ruN orig/api22.diff new/api22.diff
 ++             Spacer(Modifier.width(16.dp))
 ++             Column(Modifier.weight(1f)) {
 ++                 Text(tr(title), style = MaterialTheme.typography.titleMedium)
-++diff -ruN orig/app/src/main/java/app/yougram/feature/settings/extras/PluginsScreen.kt new/app/src/main/java/app/yougram/feature/settings/extras/PluginsScreen.kt
-++--- orig/app/src/main/java/app/yougram/feature/settings/extras/PluginsScreen.kt	2026-11-02 01:48:38.409761363 +0000
-+++++ new/app/src/main/java/app/yougram/feature/settings/extras/PluginsScreen.kt	2026-11-02 01:48:38.422259397 +0000
+++diff -ruN orig/app/src/main/java/app/materialgram/feature/settings/extras/PluginsScreen.kt new/app/src/main/java/app/materialgram/feature/settings/extras/PluginsScreen.kt
+++--- orig/app/src/main/java/app/materialgram/feature/settings/extras/PluginsScreen.kt	2026-11-02 01:48:38.409761363 +0000
++++++ new/app/src/main/java/app/materialgram/feature/settings/extras/PluginsScreen.kt	2026-11-02 01:48:38.422259397 +0000
 ++@@ -107,6 +107,7 @@
 ++                         title = plugin.manifest.name,
 ++                         subtitle = "v${plugin.manifest.version} · ${plugin.manifest.author} · API ${plugin.manifest.api} · C++",
@@ -235,11 +235,11 @@ diff -ruN orig/api22.diff new/api22.diff
 ++                             Row(verticalAlignment = Alignment.CenterVertically) {
 ++                                 IconButton(onClick = { settingsFor = plugin }) {
 ++@@ -146,7 +147,7 @@
-++             tr("Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает Yougram. ") +
+++             tr("Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает MaterialGram. ") +
 ++                 tr("Ставьте только плагины, которым доверяете."),
 ++         )
-++-        SettingsFootnote("SDK 2.0: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.")
-+++        SettingsFootnote("SDK 2.2: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.")
+++-        SettingsFootnote("SDK 2.0: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.")
++++        SettingsFootnote("SDK 2.2: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.")
 ++     }
 ++ 
 ++     if (confirmInstall) {
@@ -264,16 +264,16 @@ diff -ruN orig/api22.diff new/api22.diff
 ++ private fun InstalledPlugin.hasDetails() =
 ++     manifest.description.isNotBlank() || error != null
 ++ 
-++diff -ruN orig/app/src/main/java/app/yougram/plugin/NativePluginManager.kt new/app/src/main/java/app/yougram/plugin/NativePluginManager.kt
-++--- orig/app/src/main/java/app/yougram/plugin/NativePluginManager.kt	2026-11-02 01:48:38.407644861 +0000
-+++++ new/app/src/main/java/app/yougram/plugin/NativePluginManager.kt	2026-11-02 01:48:38.421516867 +0000
+++diff -ruN orig/app/src/main/java/app/materialgram/plugin/NativePluginManager.kt new/app/src/main/java/app/materialgram/plugin/NativePluginManager.kt
+++--- orig/app/src/main/java/app/materialgram/plugin/NativePluginManager.kt	2026-11-02 01:48:38.407644861 +0000
++++++ new/app/src/main/java/app/materialgram/plugin/NativePluginManager.kt	2026-11-02 01:48:38.421516867 +0000
 ++@@ -22,7 +22,7 @@
 ++ import org.json.JSONObject
 ++ 
 ++ /**
-++- * Хост нативных (C++) плагинов, API 2.0. Плагин — .so с экспортом `yougram_plugin_entry` (см. cpp/include/yougram_plugin.h),
-+++ * Хост нативных (C++) плагинов, API 2.2 (принимаются плагины 2.1 и 2.2). Плагин — .so с экспортом `yougram_plugin_entry` (см. cpp/include/yougram_plugin.h),
-++  * упакованный в .ygplugin (zip: manifest.json + lib/<abi>/<entry>). Загрузка и вызовы — через JNI (yougram_plugin_host).
+++- * Хост нативных (C++) плагинов, API 2.0. Плагин — .so с экспортом `materialgram_plugin_entry` (см. cpp/include/materialgram_plugin.h),
++++ * Хост нативных (C++) плагинов, API 2.2 (принимаются плагины 2.1 и 2.2). Плагин — .so с экспортом `materialgram_plugin_entry` (см. cpp/include/materialgram_plugin.h),
+++  * упакованный в .ygplugin (zip: manifest.json + lib/<abi>/<entry>). Загрузка и вызовы — через JNI (materialgram_plugin_host).
 ++  *
 ++  * ВАЖНО: нативный код не изолирован — он работает с правами приложения и может его уронить.
 ++@@ -337,7 +337,7 @@
@@ -285,11 +285,11 @@ diff -ruN orig/api22.diff new/api22.diff
 ++         }
 ++         require(ENTRY.matches(manifest.entry)) { tr("entry должен быть именем .so файла") }
 ++         manifest.permissions.forEach { require(it in PluginPermission.ALL) { tr("Неизвестное разрешение: {0}", it) } }
-++diff -ruN orig/app/src/main/java/app/yougram/plugin/PluginApiVersion.kt new/app/src/main/java/app/yougram/plugin/PluginApiVersion.kt
-++--- orig/app/src/main/java/app/yougram/plugin/PluginApiVersion.kt	2026-11-02 01:48:38.406574512 +0000
-+++++ new/app/src/main/java/app/yougram/plugin/PluginApiVersion.kt	2026-11-02 01:48:38.421326013 +0000
+++diff -ruN orig/app/src/main/java/app/materialgram/plugin/PluginApiVersion.kt new/app/src/main/java/app/materialgram/plugin/PluginApiVersion.kt
+++--- orig/app/src/main/java/app/materialgram/plugin/PluginApiVersion.kt	2026-11-02 01:48:38.406574512 +0000
++++++ new/app/src/main/java/app/materialgram/plugin/PluginApiVersion.kt	2026-11-02 01:48:38.421326013 +0000
 ++@@ -1,10 +1,17 @@
-++ package app.yougram.plugin
+++ package app.materialgram.plugin
 ++ 
 ++-/** Версия API плагинов. Манифест с тем же major и minor не выше хостового считается совместимым. */
 +++/**
@@ -321,9 +321,9 @@ diff -ruN orig/api22.diff new/api22.diff
 +++        return major == MAJOR && minor in MIN_MINOR..MINOR
 ++     }
 ++ }
-++diff -ruN orig/app/src/main/java/app/yougram/plugin/PluginManifestReader.kt new/app/src/main/java/app/yougram/plugin/PluginManifestReader.kt
-++--- orig/app/src/main/java/app/yougram/plugin/PluginManifestReader.kt	2026-11-02 01:48:38.408226207 +0000
-+++++ new/app/src/main/java/app/yougram/plugin/PluginManifestReader.kt	2026-11-02 01:48:38.421696715 +0000
+++diff -ruN orig/app/src/main/java/app/materialgram/plugin/PluginManifestReader.kt new/app/src/main/java/app/materialgram/plugin/PluginManifestReader.kt
+++--- orig/app/src/main/java/app/materialgram/plugin/PluginManifestReader.kt	2026-11-02 01:48:38.408226207 +0000
++++++ new/app/src/main/java/app/materialgram/plugin/PluginManifestReader.kt	2026-11-02 01:48:38.421696715 +0000
 ++@@ -5,7 +5,7 @@
 ++ import org.json.JSONArray
 ++ import org.json.JSONObject
@@ -341,9 +341,9 @@ diff -ruN orig/api22.diff new/api22.diff
 ++         settings = settings(json.optJSONArray("settings")),
 ++     )
 ++ 
-++diff -ruN orig/app/src/main/java/app/yougram/plugin/PluginModels.kt new/app/src/main/java/app/yougram/plugin/PluginModels.kt
-++--- orig/app/src/main/java/app/yougram/plugin/PluginModels.kt	2026-11-02 01:48:38.408944787 +0000
-+++++ new/app/src/main/java/app/yougram/plugin/PluginModels.kt	2026-11-02 01:48:38.421777495 +0000
+++diff -ruN orig/app/src/main/java/app/materialgram/plugin/PluginModels.kt new/app/src/main/java/app/materialgram/plugin/PluginModels.kt
+++--- orig/app/src/main/java/app/materialgram/plugin/PluginModels.kt	2026-11-02 01:48:38.408944787 +0000
++++++ new/app/src/main/java/app/materialgram/plugin/PluginModels.kt	2026-11-02 01:48:38.421777495 +0000
 ++@@ -32,6 +32,8 @@
 ++     /** Порядок в цепочке хуков: больше — раньше. */
 ++     val priority: Int = 0,
@@ -353,9 +353,9 @@ diff -ruN orig/api22.diff new/api22.diff
 ++ )
 ++ 
 ++ data class InstalledPlugin(
-++diff -ruN orig/app/src/main/java/app/yougram/plugin/PluginStore.kt new/app/src/main/java/app/yougram/plugin/PluginStore.kt
-++--- orig/app/src/main/java/app/yougram/plugin/PluginStore.kt	2026-11-02 01:48:38.409247001 +0000
-+++++ new/app/src/main/java/app/yougram/plugin/PluginStore.kt	2026-11-02 01:48:38.422130782 +0000
+++diff -ruN orig/app/src/main/java/app/materialgram/plugin/PluginStore.kt new/app/src/main/java/app/materialgram/plugin/PluginStore.kt
+++--- orig/app/src/main/java/app/materialgram/plugin/PluginStore.kt	2026-11-02 01:48:38.409247001 +0000
++++++ new/app/src/main/java/app/materialgram/plugin/PluginStore.kt	2026-11-02 01:48:38.422130782 +0000
 ++@@ -80,6 +80,9 @@
 ++                 val url = o.optString("url")
 ++                 val sha = o.optString("sha256")
@@ -372,18 +372,18 @@ diff -ruN orig/api22.diff new/api22.diff
 ++@@ -1,4 +1,4 @@
 ++-// Пример плагина SDK 2.0: команда /ping отвечает текстом из настроек плагина.
 +++// Пример плагина SDK 2.2: команда /ping отвечает текстом из настроек плагина.
-++ // Без STL: плагину не нужна libc++, достаточно libc и yougram_plugin.h.
+++ // Без STL: плагину не нужна libc++, достаточно libc и materialgram_plugin.h.
 ++ #include <stdio.h>
 ++ #include <string.h>
-++diff -ruN orig/plugin-host/src/main/cpp/include/yougram_plugin.h new/plugin-host/src/main/cpp/include/yougram_plugin.h
-++--- orig/plugin-host/src/main/cpp/include/yougram_plugin.h	2026-11-02 01:48:38.411107046 +0000
-+++++ new/plugin-host/src/main/cpp/include/yougram_plugin.h	2026-11-02 01:48:38.422553588 +0000
+++diff -ruN orig/plugin-host/src/main/cpp/include/materialgram_plugin.h new/plugin-host/src/main/cpp/include/materialgram_plugin.h
+++--- orig/plugin-host/src/main/cpp/include/materialgram_plugin.h	2026-11-02 01:48:38.411107046 +0000
++++++ new/plugin-host/src/main/cpp/include/materialgram_plugin.h	2026-11-02 01:48:38.422553588 +0000
 ++@@ -1,5 +1,5 @@
 ++ /*
-++- * Yougram Plugin SDK 2.0 (C ABI, YG_PLUGIN_API_VERSION 2, minor 0).
-+++ * Yougram Plugin SDK 2.2 (C ABI, YG_PLUGIN_API_VERSION 2, minor 2). Хост принимает плагины API 2.1 и 2.2.
+++- * MaterialGram Plugin SDK 2.0 (C ABI, YG_PLUGIN_API_VERSION 2, minor 0).
++++ * MaterialGram Plugin SDK 2.2 (C ABI, YG_PLUGIN_API_VERSION 2, minor 2). Хост принимает плагины API 2.1 и 2.2.
 ++  *
-++  * Плагин — shared-библиотека (.so) с экспортом yougram_plugin_entry(). Интерфейс — чистый C.
+++  * Плагин — shared-библиотека (.so) с экспортом materialgram_plugin_entry(). Интерфейс — чистый C.
 ++  * Пакет .ygplugin — zip: manifest.json + lib/<abi>/<entry>.
 ++@@ -9,7 +9,8 @@
 ++  *     "id": "com.example.plugin",            // [A-Za-z0-9][A-Za-z0-9._-]{0,119}
@@ -413,19 +413,19 @@ diff -ruN orig/api22.diff new/api22.diff
 ++     void (*on_load)(const YgHost* host);
 ++     void (*on_enable)(void);
 ++     void (*on_disable)(void);
-++diff -ruN orig/plugin-host/src/main/cpp/yougram_plugin_host.cpp new/plugin-host/src/main/cpp/yougram_plugin_host.cpp
-++--- orig/plugin-host/src/main/cpp/yougram_plugin_host.cpp	2026-11-02 01:48:38.411524889 +0000
-+++++ new/plugin-host/src/main/cpp/yougram_plugin_host.cpp	2026-11-02 01:48:38.423422657 +0000
+++diff -ruN orig/plugin-host/src/main/cpp/materialgram_plugin_host.cpp new/plugin-host/src/main/cpp/materialgram_plugin_host.cpp
+++--- orig/plugin-host/src/main/cpp/materialgram_plugin_host.cpp	2026-11-02 01:48:38.411524889 +0000
++++++ new/plugin-host/src/main/cpp/materialgram_plugin_host.cpp	2026-11-02 01:48:38.423422657 +0000
 ++@@ -1,4 +1,4 @@
-++-// JNI-хост нативных плагинов Yougram (SDK 2.0): dlopen(), события, хуки, вызовы хоста из плагина.
-+++// JNI-хост нативных плагинов Yougram (SDK 2.2): dlopen(), события, хуки, вызовы хоста из плагина.
+++-// JNI-хост нативных плагинов MaterialGram (SDK 2.0): dlopen(), события, хуки, вызовы хоста из плагина.
++++// JNI-хост нативных плагинов MaterialGram (SDK 2.2): dlopen(), события, хуки, вызовы хоста из плагина.
 ++ // Без STL. Все строки-payload ходят через JNI как byte[] (чистый UTF-8, эмодзи не ломаются).
 ++ #include <android/log.h>
 ++ #include <dlfcn.h>
 ++@@ -224,9 +224,9 @@
 ++             } else if (!api) {
 ++                 dlclose(handle);
-++                 result = fail(env, "yougram_plugin_entry вернула null");
+++                 result = fail(env, "materialgram_plugin_entry вернула null");
 ++-            } else if (api->api_version < 1 || api->api_version > YG_PLUGIN_API_VERSION) {
 +++            } else if (api->api_version != YG_PLUGIN_API_VERSION) {
 ++                 dlclose(handle);
@@ -439,12 +439,12 @@ diff -ruN orig/api22.diff new/api22.diff
 ++++ new/app/src/main/assets/i18n/en.json	2026-11-02 01:48:38.428486447 +0000
 +@@ -994,7 +994,7 @@
 +     "Перезагрузить плагины": "Reload plugins",
-+     "Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает Yougram. ": "Native code is not isolated: it runs with the same rights as the app, and its crash closes Yougram. ",
++     "Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает MaterialGram. ": "Native code is not isolated: it runs with the same rights as the app, and its crash closes MaterialGram. ",
 +     "Ставьте только плагины, которым доверяете.": "Install only plugins you trust.",
-+-    "SDK 2.0: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.0: the yougram_plugin.h header and the example_hello.cpp sample are in the app sources.",
-++    "SDK 2.2: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.2: the yougram_plugin.h header and the example_hello.cpp sample are in the app sources.",
++-    "SDK 2.0: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.0: the materialgram_plugin.h header and the example_hello.cpp sample are in the app sources.",
+++    "SDK 2.2: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.2: the materialgram_plugin.h header and the example_hello.cpp sample are in the app sources.",
 +     "Установить плагин?": "Install plugin?",
-+     "Плагин — это машинный код. Он получит полный доступ к данным Yougram и вашему аккаунту Telegram. ": "A plugin is machine code. It will get full access to Yougram data and your Telegram account. ",
++     "Плагин — это машинный код. Он получит полный доступ к данным MaterialGram и вашему аккаунту Telegram. ": "A plugin is machine code. It will get full access to MaterialGram data and your Telegram account. ",
 +     "Устанавливайте только из источников, которым доверяете.": "Install only from sources you trust.",
 +@@ -1371,7 +1371,7 @@
 +     "Нет {0} для ABI устройства ({1})": "No {0} for the device ABI ({1})",
@@ -460,12 +460,12 @@ diff -ruN orig/api22.diff new/api22.diff
 ++++ new/app/src/main/assets/i18n/uk.json	2026-11-02 01:48:38.429674372 +0000
 +@@ -994,7 +994,7 @@
 +     "Перезагрузить плагины": "Перезавантажити плагіни",
-+     "Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает Yougram. ": "Нативний код не ізольований: він працює з тими самими правами, що й застосунок, і його збій закриває Yougram. ",
++     "Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает MaterialGram. ": "Нативний код не ізольований: він працює з тими самими правами, що й застосунок, і його збій закриває MaterialGram. ",
 +     "Ставьте только плагины, которым доверяете.": "Встановлюйте лише плагіни, яким довіряєте.",
-+-    "SDK 2.0: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.0: заголовок yougram_plugin.h і приклад example_hello.cpp у вихідному коді застосунку.",
-++    "SDK 2.2: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.2: заголовок yougram_plugin.h і приклад example_hello.cpp у вихідному коді застосунку.",
++-    "SDK 2.0: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.0: заголовок materialgram_plugin.h і приклад example_hello.cpp у вихідному коді застосунку.",
+++    "SDK 2.2: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.2: заголовок materialgram_plugin.h і приклад example_hello.cpp у вихідному коді застосунку.",
 +     "Установить плагин?": "Встановити плагін?",
-+     "Плагин — это машинный код. Он получит полный доступ к данным Yougram и вашему аккаунту Telegram. ": "Плагін — це машинний код. Він отримає повний доступ до даних Yougram і вашого акаунта Telegram. ",
++     "Плагин — это машинный код. Он получит полный доступ к данным MaterialGram и вашему аккаунту Telegram. ": "Плагін — це машинний код. Він отримає повний доступ до даних MaterialGram і вашого акаунта Telegram. ",
 +     "Устанавливайте только из источников, которым доверяете.": "Встановлюйте лише з джерел, яким довіряєте.",
 +@@ -1371,7 +1371,7 @@
 +     "Нет {0} для ABI устройства ({1})": "Немає {0} для ABI пристрою ({1})",
@@ -481,12 +481,12 @@ diff -ruN orig/api22.diff new/api22.diff
 ++++ new/app/src/main/assets/i18n/zh.json	2026-11-02 01:48:38.430588022 +0000
 +@@ -994,7 +994,7 @@
 +     "Перезагрузить плагины": "重新加载插件",
-+     "Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает Yougram. ": "原生代码未被隔离：它与应用拥有相同权限，其崩溃会导致 Yougram 关闭。",
++     "Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает MaterialGram. ": "原生代码未被隔离：它与应用拥有相同权限，其崩溃会导致 MaterialGram 关闭。",
 +     "Ставьте только плагины, которым доверяете.": "请仅安装你信任的插件。",
-+-    "SDK 2.0: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.0：头文件 yougram_plugin.h 和示例 example_hello.cpp 位于应用源码中。",
-++    "SDK 2.2: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.2：头文件 yougram_plugin.h 和示例 example_hello.cpp 位于应用源码中。",
++-    "SDK 2.0: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.0：头文件 materialgram_plugin.h 和示例 example_hello.cpp 位于应用源码中。",
+++    "SDK 2.2: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.2：头文件 materialgram_plugin.h 和示例 example_hello.cpp 位于应用源码中。",
 +     "Установить плагин?": "安装插件？",
-+     "Плагин — это машинный код. Он получит полный доступ к данным Yougram и вашему аккаунту Telegram. ": "插件是机器码，将获得对 Yougram 数据和你的 Telegram 账号的完全访问权限。",
++     "Плагин — это машинный код. Он получит полный доступ к данным MaterialGram и вашему аккаунту Telegram. ": "插件是机器码，将获得对 MaterialGram 数据和你的 Telegram 账号的完全访问权限。",
 +     "Устанавливайте только из источников, которым доверяете.": "请仅从你信任的来源安装。",
 +@@ -1371,7 +1371,7 @@
 +     "Нет {0} для ABI устройства ({1})": "缺少适用于设备 ABI（{1}）的 {0}",
@@ -502,13 +502,13 @@ diff -ruN orig/api22.diff new/api22.diff
 ++++ new/app/src/main/assets/plugins/example-hello/manifest.json	2026-11-02 01:48:38.423658455 +0000
 +@@ -1,11 +1,12 @@
 + {
-+   "id": "com.yougram.example.hello",
++   "id": "com.materialgram.example.hello",
 +   "name": "Hello World",
 +-  "version": "2.0.0",
 +-  "api": "2.0",
 ++  "version": "2.2.0",
 ++  "api": "2.2",
-+   "author": "Yougram Example",
++   "author": "MaterialGram Example",
 +-  "description": "Встроенный пример C++ плагина (SDK 2.0): команда /ping отвечает текстом из настроек.",
 ++  "description": "Встроенный пример C++ плагина (SDK 2.2): команда /ping отвечает текстом из настроек.",
 +   "entry": "libyg_example_hello.so",
@@ -516,9 +516,9 @@ diff -ruN orig/api22.diff new/api22.diff
 +   "bundled": true,
 +   "priority": 0,
 +   "permissions": ["chat.send", "hooks"],
-+diff -ruN orig/app/src/main/java/app/yougram/feature/settings/component/SettingsComponents.kt new/app/src/main/java/app/yougram/feature/settings/component/SettingsComponents.kt
-+--- orig/app/src/main/java/app/yougram/feature/settings/component/SettingsComponents.kt	2026-11-02 01:48:38.410255408 +0000
-++++ new/app/src/main/java/app/yougram/feature/settings/component/SettingsComponents.kt	2026-11-02 01:48:38.422423655 +0000
++diff -ruN orig/app/src/main/java/app/materialgram/feature/settings/component/SettingsComponents.kt new/app/src/main/java/app/materialgram/feature/settings/component/SettingsComponents.kt
++--- orig/app/src/main/java/app/materialgram/feature/settings/component/SettingsComponents.kt	2026-11-02 01:48:38.410255408 +0000
+++++ new/app/src/main/java/app/materialgram/feature/settings/component/SettingsComponents.kt	2026-11-02 01:48:38.422423655 +0000
 +@@ -196,6 +196,7 @@
 +     modifier: Modifier = Modifier,
 +     subtitle: String? = null,
@@ -544,13 +544,13 @@ diff -ruN orig/api22.diff new/api22.diff
 +             Spacer(Modifier.width(16.dp))
 +             Column(Modifier.weight(1f)) {
 +                 Text(tr(title), style = MaterialTheme.typography.titleMedium)
-+diff -ruN orig/app/src/main/java/app/yougram/feature/settings/extras/PluginsScreen.kt new/app/src/main/java/app/yougram/feature/settings/extras/PluginsScreen.kt
-+--- orig/app/src/main/java/app/yougram/feature/settings/extras/PluginsScreen.kt	2026-11-02 01:48:38.409761363 +0000
-++++ new/app/src/main/java/app/yougram/feature/settings/extras/PluginsScreen.kt	2026-11-02 01:56:13.599134641 +0000
++diff -ruN orig/app/src/main/java/app/materialgram/feature/settings/extras/PluginsScreen.kt new/app/src/main/java/app/materialgram/feature/settings/extras/PluginsScreen.kt
++--- orig/app/src/main/java/app/materialgram/feature/settings/extras/PluginsScreen.kt	2026-11-02 01:48:38.409761363 +0000
+++++ new/app/src/main/java/app/materialgram/feature/settings/extras/PluginsScreen.kt	2026-11-02 01:56:13.599134641 +0000
 +@@ -1,6 +1,7 @@
-+ package app.yougram.feature.settings.extras
++ package app.materialgram.feature.settings.extras
 + 
-+ import app.yougram.core.i18n.tr
++ import app.materialgram.core.i18n.tr
 ++import androidx.compose.ui.graphics.asImageBitmap
 + import android.net.Uri
 + import android.os.Build
@@ -564,11 +564,11 @@ diff -ruN orig/api22.diff new/api22.diff
 +                             Row(verticalAlignment = Alignment.CenterVertically) {
 +                                 IconButton(onClick = { settingsFor = plugin }) {
 +@@ -146,7 +148,7 @@
-+             tr("Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает Yougram. ") +
++             tr("Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает MaterialGram. ") +
 +                 tr("Ставьте только плагины, которым доверяете."),
 +         )
-+-        SettingsFootnote("SDK 2.0: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.")
-++        SettingsFootnote("SDK 2.2: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.")
++-        SettingsFootnote("SDK 2.0: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.")
+++        SettingsFootnote("SDK 2.2: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.")
 +     }
 + 
 +     if (confirmInstall) {
@@ -593,16 +593,16 @@ diff -ruN orig/api22.diff new/api22.diff
 + private fun InstalledPlugin.hasDetails() =
 +     manifest.description.isNotBlank() || error != null
 + 
-+diff -ruN orig/app/src/main/java/app/yougram/plugin/NativePluginManager.kt new/app/src/main/java/app/yougram/plugin/NativePluginManager.kt
-+--- orig/app/src/main/java/app/yougram/plugin/NativePluginManager.kt	2026-11-02 01:48:38.407644861 +0000
-++++ new/app/src/main/java/app/yougram/plugin/NativePluginManager.kt	2026-11-02 01:48:38.421516867 +0000
++diff -ruN orig/app/src/main/java/app/materialgram/plugin/NativePluginManager.kt new/app/src/main/java/app/materialgram/plugin/NativePluginManager.kt
++--- orig/app/src/main/java/app/materialgram/plugin/NativePluginManager.kt	2026-11-02 01:48:38.407644861 +0000
+++++ new/app/src/main/java/app/materialgram/plugin/NativePluginManager.kt	2026-11-02 01:48:38.421516867 +0000
 +@@ -22,7 +22,7 @@
 + import org.json.JSONObject
 + 
 + /**
-+- * Хост нативных (C++) плагинов, API 2.0. Плагин — .so с экспортом `yougram_plugin_entry` (см. cpp/include/yougram_plugin.h),
-++ * Хост нативных (C++) плагинов, API 2.2 (принимаются плагины 2.1 и 2.2). Плагин — .so с экспортом `yougram_plugin_entry` (см. cpp/include/yougram_plugin.h),
-+  * упакованный в .ygplugin (zip: manifest.json + lib/<abi>/<entry>). Загрузка и вызовы — через JNI (yougram_plugin_host).
++- * Хост нативных (C++) плагинов, API 2.0. Плагин — .so с экспортом `materialgram_plugin_entry` (см. cpp/include/materialgram_plugin.h),
+++ * Хост нативных (C++) плагинов, API 2.2 (принимаются плагины 2.1 и 2.2). Плагин — .so с экспортом `materialgram_plugin_entry` (см. cpp/include/materialgram_plugin.h),
++  * упакованный в .ygplugin (zip: manifest.json + lib/<abi>/<entry>). Загрузка и вызовы — через JNI (materialgram_plugin_host).
 +  *
 +  * ВАЖНО: нативный код не изолирован — он работает с правами приложения и может его уронить.
 +@@ -337,7 +337,7 @@
@@ -614,11 +614,11 @@ diff -ruN orig/api22.diff new/api22.diff
 +         }
 +         require(ENTRY.matches(manifest.entry)) { tr("entry должен быть именем .so файла") }
 +         manifest.permissions.forEach { require(it in PluginPermission.ALL) { tr("Неизвестное разрешение: {0}", it) } }
-+diff -ruN orig/app/src/main/java/app/yougram/plugin/PluginApiVersion.kt new/app/src/main/java/app/yougram/plugin/PluginApiVersion.kt
-+--- orig/app/src/main/java/app/yougram/plugin/PluginApiVersion.kt	2026-11-02 01:48:38.406574512 +0000
-++++ new/app/src/main/java/app/yougram/plugin/PluginApiVersion.kt	2026-11-02 01:48:38.421326013 +0000
++diff -ruN orig/app/src/main/java/app/materialgram/plugin/PluginApiVersion.kt new/app/src/main/java/app/materialgram/plugin/PluginApiVersion.kt
++--- orig/app/src/main/java/app/materialgram/plugin/PluginApiVersion.kt	2026-11-02 01:48:38.406574512 +0000
+++++ new/app/src/main/java/app/materialgram/plugin/PluginApiVersion.kt	2026-11-02 01:48:38.421326013 +0000
 +@@ -1,10 +1,17 @@
-+ package app.yougram.plugin
++ package app.materialgram.plugin
 + 
 +-/** Версия API плагинов. Манифест с тем же major и minor не выше хостового считается совместимым. */
 ++/**
@@ -650,9 +650,9 @@ diff -ruN orig/api22.diff new/api22.diff
 ++        return major == MAJOR && minor in MIN_MINOR..MINOR
 +     }
 + }
-+diff -ruN orig/app/src/main/java/app/yougram/plugin/PluginManifestReader.kt new/app/src/main/java/app/yougram/plugin/PluginManifestReader.kt
-+--- orig/app/src/main/java/app/yougram/plugin/PluginManifestReader.kt	2026-11-02 01:48:38.408226207 +0000
-++++ new/app/src/main/java/app/yougram/plugin/PluginManifestReader.kt	2026-11-02 01:48:38.421696715 +0000
++diff -ruN orig/app/src/main/java/app/materialgram/plugin/PluginManifestReader.kt new/app/src/main/java/app/materialgram/plugin/PluginManifestReader.kt
++--- orig/app/src/main/java/app/materialgram/plugin/PluginManifestReader.kt	2026-11-02 01:48:38.408226207 +0000
+++++ new/app/src/main/java/app/materialgram/plugin/PluginManifestReader.kt	2026-11-02 01:48:38.421696715 +0000
 +@@ -5,7 +5,7 @@
 + import org.json.JSONArray
 + import org.json.JSONObject
@@ -670,9 +670,9 @@ diff -ruN orig/api22.diff new/api22.diff
 +         settings = settings(json.optJSONArray("settings")),
 +     )
 + 
-+diff -ruN orig/app/src/main/java/app/yougram/plugin/PluginModels.kt new/app/src/main/java/app/yougram/plugin/PluginModels.kt
-+--- orig/app/src/main/java/app/yougram/plugin/PluginModels.kt	2026-11-02 01:48:38.408944787 +0000
-++++ new/app/src/main/java/app/yougram/plugin/PluginModels.kt	2026-11-02 01:48:38.421777495 +0000
++diff -ruN orig/app/src/main/java/app/materialgram/plugin/PluginModels.kt new/app/src/main/java/app/materialgram/plugin/PluginModels.kt
++--- orig/app/src/main/java/app/materialgram/plugin/PluginModels.kt	2026-11-02 01:48:38.408944787 +0000
+++++ new/app/src/main/java/app/materialgram/plugin/PluginModels.kt	2026-11-02 01:48:38.421777495 +0000
 +@@ -32,6 +32,8 @@
 +     /** Порядок в цепочке хуков: больше — раньше. */
 +     val priority: Int = 0,
@@ -682,9 +682,9 @@ diff -ruN orig/api22.diff new/api22.diff
 + )
 + 
 + data class InstalledPlugin(
-+diff -ruN orig/app/src/main/java/app/yougram/plugin/PluginStore.kt new/app/src/main/java/app/yougram/plugin/PluginStore.kt
-+--- orig/app/src/main/java/app/yougram/plugin/PluginStore.kt	2026-11-02 01:48:38.409247001 +0000
-++++ new/app/src/main/java/app/yougram/plugin/PluginStore.kt	2026-11-02 01:48:38.422130782 +0000
++diff -ruN orig/app/src/main/java/app/materialgram/plugin/PluginStore.kt new/app/src/main/java/app/materialgram/plugin/PluginStore.kt
++--- orig/app/src/main/java/app/materialgram/plugin/PluginStore.kt	2026-11-02 01:48:38.409247001 +0000
+++++ new/app/src/main/java/app/materialgram/plugin/PluginStore.kt	2026-11-02 01:48:38.422130782 +0000
 +@@ -80,6 +80,9 @@
 +                 val url = o.optString("url")
 +                 val sha = o.optString("sha256")
@@ -701,18 +701,18 @@ diff -ruN orig/api22.diff new/api22.diff
 +@@ -1,4 +1,4 @@
 +-// Пример плагина SDK 2.0: команда /ping отвечает текстом из настроек плагина.
 ++// Пример плагина SDK 2.2: команда /ping отвечает текстом из настроек плагина.
-+ // Без STL: плагину не нужна libc++, достаточно libc и yougram_plugin.h.
++ // Без STL: плагину не нужна libc++, достаточно libc и materialgram_plugin.h.
 + #include <stdio.h>
 + #include <string.h>
-+diff -ruN orig/plugin-host/src/main/cpp/include/yougram_plugin.h new/plugin-host/src/main/cpp/include/yougram_plugin.h
-+--- orig/plugin-host/src/main/cpp/include/yougram_plugin.h	2026-11-02 01:48:38.411107046 +0000
-++++ new/plugin-host/src/main/cpp/include/yougram_plugin.h	2026-11-02 01:48:38.422553588 +0000
++diff -ruN orig/plugin-host/src/main/cpp/include/materialgram_plugin.h new/plugin-host/src/main/cpp/include/materialgram_plugin.h
++--- orig/plugin-host/src/main/cpp/include/materialgram_plugin.h	2026-11-02 01:48:38.411107046 +0000
+++++ new/plugin-host/src/main/cpp/include/materialgram_plugin.h	2026-11-02 01:48:38.422553588 +0000
 +@@ -1,5 +1,5 @@
 + /*
-+- * Yougram Plugin SDK 2.0 (C ABI, YG_PLUGIN_API_VERSION 2, minor 0).
-++ * Yougram Plugin SDK 2.2 (C ABI, YG_PLUGIN_API_VERSION 2, minor 2). Хост принимает плагины API 2.1 и 2.2.
++- * MaterialGram Plugin SDK 2.0 (C ABI, YG_PLUGIN_API_VERSION 2, minor 0).
+++ * MaterialGram Plugin SDK 2.2 (C ABI, YG_PLUGIN_API_VERSION 2, minor 2). Хост принимает плагины API 2.1 и 2.2.
 +  *
-+  * Плагин — shared-библиотека (.so) с экспортом yougram_plugin_entry(). Интерфейс — чистый C.
++  * Плагин — shared-библиотека (.so) с экспортом materialgram_plugin_entry(). Интерфейс — чистый C.
 +  * Пакет .ygplugin — zip: manifest.json + lib/<abi>/<entry>.
 +@@ -9,7 +9,8 @@
 +  *     "id": "com.example.plugin",            // [A-Za-z0-9][A-Za-z0-9._-]{0,119}
@@ -742,19 +742,19 @@ diff -ruN orig/api22.diff new/api22.diff
 +     void (*on_load)(const YgHost* host);
 +     void (*on_enable)(void);
 +     void (*on_disable)(void);
-+diff -ruN orig/plugin-host/src/main/cpp/yougram_plugin_host.cpp new/plugin-host/src/main/cpp/yougram_plugin_host.cpp
-+--- orig/plugin-host/src/main/cpp/yougram_plugin_host.cpp	2026-11-02 01:48:38.411524889 +0000
-++++ new/plugin-host/src/main/cpp/yougram_plugin_host.cpp	2026-11-02 01:48:38.423422657 +0000
++diff -ruN orig/plugin-host/src/main/cpp/materialgram_plugin_host.cpp new/plugin-host/src/main/cpp/materialgram_plugin_host.cpp
++--- orig/plugin-host/src/main/cpp/materialgram_plugin_host.cpp	2026-11-02 01:48:38.411524889 +0000
+++++ new/plugin-host/src/main/cpp/materialgram_plugin_host.cpp	2026-11-02 01:48:38.423422657 +0000
 +@@ -1,4 +1,4 @@
-+-// JNI-хост нативных плагинов Yougram (SDK 2.0): dlopen(), события, хуки, вызовы хоста из плагина.
-++// JNI-хост нативных плагинов Yougram (SDK 2.2): dlopen(), события, хуки, вызовы хоста из плагина.
++-// JNI-хост нативных плагинов MaterialGram (SDK 2.0): dlopen(), события, хуки, вызовы хоста из плагина.
+++// JNI-хост нативных плагинов MaterialGram (SDK 2.2): dlopen(), события, хуки, вызовы хоста из плагина.
 + // Без STL. Все строки-payload ходят через JNI как byte[] (чистый UTF-8, эмодзи не ломаются).
 + #include <android/log.h>
 + #include <dlfcn.h>
 +@@ -224,9 +224,9 @@
 +             } else if (!api) {
 +                 dlclose(handle);
-+                 result = fail(env, "yougram_plugin_entry вернула null");
++                 result = fail(env, "materialgram_plugin_entry вернула null");
 +-            } else if (api->api_version < 1 || api->api_version > YG_PLUGIN_API_VERSION) {
 ++            } else if (api->api_version != YG_PLUGIN_API_VERSION) {
 +                 dlclose(handle);
@@ -768,12 +768,12 @@ diff -ruN orig/app/src/main/assets/i18n/en.json new/app/src/main/assets/i18n/en.
 +++ new/app/src/main/assets/i18n/en.json	2026-11-02 01:48:38.428486447 +0000
 @@ -994,7 +994,7 @@
      "Перезагрузить плагины": "Reload plugins",
-     "Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает Yougram. ": "Native code is not isolated: it runs with the same rights as the app, and its crash closes Yougram. ",
+     "Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает MaterialGram. ": "Native code is not isolated: it runs with the same rights as the app, and its crash closes MaterialGram. ",
      "Ставьте только плагины, которым доверяете.": "Install only plugins you trust.",
--    "SDK 2.0: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.0: the yougram_plugin.h header and the example_hello.cpp sample are in the app sources.",
-+    "SDK 2.2: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.2: the yougram_plugin.h header and the example_hello.cpp sample are in the app sources.",
+-    "SDK 2.0: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.0: the materialgram_plugin.h header and the example_hello.cpp sample are in the app sources.",
++    "SDK 2.2: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.2: the materialgram_plugin.h header and the example_hello.cpp sample are in the app sources.",
      "Установить плагин?": "Install plugin?",
-     "Плагин — это машинный код. Он получит полный доступ к данным Yougram и вашему аккаунту Telegram. ": "A plugin is machine code. It will get full access to Yougram data and your Telegram account. ",
+     "Плагин — это машинный код. Он получит полный доступ к данным MaterialGram и вашему аккаунту Telegram. ": "A plugin is machine code. It will get full access to MaterialGram data and your Telegram account. ",
      "Устанавливайте только из источников, которым доверяете.": "Install only from sources you trust.",
 @@ -1371,7 +1371,7 @@
      "Нет {0} для ABI устройства ({1})": "No {0} for the device ABI ({1})",
@@ -789,12 +789,12 @@ diff -ruN orig/app/src/main/assets/i18n/uk.json new/app/src/main/assets/i18n/uk.
 +++ new/app/src/main/assets/i18n/uk.json	2026-11-02 01:48:38.429674372 +0000
 @@ -994,7 +994,7 @@
      "Перезагрузить плагины": "Перезавантажити плагіни",
-     "Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает Yougram. ": "Нативний код не ізольований: він працює з тими самими правами, що й застосунок, і його збій закриває Yougram. ",
+     "Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает MaterialGram. ": "Нативний код не ізольований: він працює з тими самими правами, що й застосунок, і його збій закриває MaterialGram. ",
      "Ставьте только плагины, которым доверяете.": "Встановлюйте лише плагіни, яким довіряєте.",
--    "SDK 2.0: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.0: заголовок yougram_plugin.h і приклад example_hello.cpp у вихідному коді застосунку.",
-+    "SDK 2.2: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.2: заголовок yougram_plugin.h і приклад example_hello.cpp у вихідному коді застосунку.",
+-    "SDK 2.0: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.0: заголовок materialgram_plugin.h і приклад example_hello.cpp у вихідному коді застосунку.",
++    "SDK 2.2: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.2: заголовок materialgram_plugin.h і приклад example_hello.cpp у вихідному коді застосунку.",
      "Установить плагин?": "Встановити плагін?",
-     "Плагин — это машинный код. Он получит полный доступ к данным Yougram и вашему аккаунту Telegram. ": "Плагін — це машинний код. Він отримає повний доступ до даних Yougram і вашого акаунта Telegram. ",
+     "Плагин — это машинный код. Он получит полный доступ к данным MaterialGram и вашему аккаунту Telegram. ": "Плагін — це машинний код. Він отримає повний доступ до даних MaterialGram і вашого акаунта Telegram. ",
      "Устанавливайте только из источников, которым доверяете.": "Встановлюйте лише з джерел, яким довіряєте.",
 @@ -1371,7 +1371,7 @@
      "Нет {0} для ABI устройства ({1})": "Немає {0} для ABI пристрою ({1})",
@@ -810,12 +810,12 @@ diff -ruN orig/app/src/main/assets/i18n/zh.json new/app/src/main/assets/i18n/zh.
 +++ new/app/src/main/assets/i18n/zh.json	2026-11-02 01:48:38.430588022 +0000
 @@ -994,7 +994,7 @@
      "Перезагрузить плагины": "重新加载插件",
-     "Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает Yougram. ": "原生代码未被隔离：它与应用拥有相同权限，其崩溃会导致 Yougram 关闭。",
+     "Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает MaterialGram. ": "原生代码未被隔离：它与应用拥有相同权限，其崩溃会导致 MaterialGram 关闭。",
      "Ставьте только плагины, которым доверяете.": "请仅安装你信任的插件。",
--    "SDK 2.0: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.0：头文件 yougram_plugin.h 和示例 example_hello.cpp 位于应用源码中。",
-+    "SDK 2.2: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.2：头文件 yougram_plugin.h 和示例 example_hello.cpp 位于应用源码中。",
+-    "SDK 2.0: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.0：头文件 materialgram_plugin.h 和示例 example_hello.cpp 位于应用源码中。",
++    "SDK 2.2: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.": "SDK 2.2：头文件 materialgram_plugin.h 和示例 example_hello.cpp 位于应用源码中。",
      "Установить плагин?": "安装插件？",
-     "Плагин — это машинный код. Он получит полный доступ к данным Yougram и вашему аккаунту Telegram. ": "插件是机器码，将获得对 Yougram 数据和你的 Telegram 账号的完全访问权限。",
+     "Плагин — это машинный код. Он получит полный доступ к данным MaterialGram и вашему аккаунту Telegram. ": "插件是机器码，将获得对 MaterialGram 数据和你的 Telegram 账号的完全访问权限。",
      "Устанавливайте только из источников, которым доверяете.": "请仅从你信任的来源安装。",
 @@ -1371,7 +1371,7 @@
      "Нет {0} для ABI устройства ({1})": "缺少适用于设备 ABI（{1}）的 {0}",
@@ -831,13 +831,13 @@ diff -ruN orig/app/src/main/assets/plugins/example-hello/manifest.json new/app/s
 +++ new/app/src/main/assets/plugins/example-hello/manifest.json	2026-11-02 01:48:38.423658455 +0000
 @@ -1,11 +1,12 @@
  {
-   "id": "com.yougram.example.hello",
+   "id": "com.materialgram.example.hello",
    "name": "Hello World",
 -  "version": "2.0.0",
 -  "api": "2.0",
 +  "version": "2.2.0",
 +  "api": "2.2",
-   "author": "Yougram Example",
+   "author": "MaterialGram Example",
 -  "description": "Встроенный пример C++ плагина (SDK 2.0): команда /ping отвечает текстом из настроек.",
 +  "description": "Встроенный пример C++ плагина (SDK 2.2): команда /ping отвечает текстом из настроек.",
    "entry": "libyg_example_hello.so",
@@ -845,9 +845,9 @@ diff -ruN orig/app/src/main/assets/plugins/example-hello/manifest.json new/app/s
    "bundled": true,
    "priority": 0,
    "permissions": ["chat.send", "hooks"],
-diff -ruN orig/app/src/main/java/app/yougram/feature/settings/component/SettingsComponents.kt new/app/src/main/java/app/yougram/feature/settings/component/SettingsComponents.kt
---- orig/app/src/main/java/app/yougram/feature/settings/component/SettingsComponents.kt	2026-11-02 01:48:38.410255408 +0000
-+++ new/app/src/main/java/app/yougram/feature/settings/component/SettingsComponents.kt	2026-11-02 01:48:38.422423655 +0000
+diff -ruN orig/app/src/main/java/app/materialgram/feature/settings/component/SettingsComponents.kt new/app/src/main/java/app/materialgram/feature/settings/component/SettingsComponents.kt
+--- orig/app/src/main/java/app/materialgram/feature/settings/component/SettingsComponents.kt	2026-11-02 01:48:38.410255408 +0000
++++ new/app/src/main/java/app/materialgram/feature/settings/component/SettingsComponents.kt	2026-11-02 01:48:38.422423655 +0000
 @@ -196,6 +196,7 @@
      modifier: Modifier = Modifier,
      subtitle: String? = null,
@@ -873,15 +873,15 @@ diff -ruN orig/app/src/main/java/app/yougram/feature/settings/component/Settings
              Spacer(Modifier.width(16.dp))
              Column(Modifier.weight(1f)) {
                  Text(tr(title), style = MaterialTheme.typography.titleMedium)
-diff -ruN orig/app/src/main/java/app/yougram/feature/settings/extras/PluginsScreen.kt new/app/src/main/java/app/yougram/feature/settings/extras/PluginsScreen.kt
---- orig/app/src/main/java/app/yougram/feature/settings/extras/PluginsScreen.kt	2026-11-02 01:48:38.409761363 +0000
-+++ new/app/src/main/java/app/yougram/feature/settings/extras/PluginsScreen.kt	2026-11-02 01:59:50.832445700 +0000
+diff -ruN orig/app/src/main/java/app/materialgram/feature/settings/extras/PluginsScreen.kt new/app/src/main/java/app/materialgram/feature/settings/extras/PluginsScreen.kt
+--- orig/app/src/main/java/app/materialgram/feature/settings/extras/PluginsScreen.kt	2026-11-02 01:48:38.409761363 +0000
++++ new/app/src/main/java/app/materialgram/feature/settings/extras/PluginsScreen.kt	2026-11-02 01:59:50.832445700 +0000
 @@ -1,19 +1,37 @@
- package app.yougram.feature.settings.extras
+ package app.materialgram.feature.settings.extras
  
- import app.yougram.core.i18n.tr
-+import app.yougram.core.ui.glass.plateColor
-+import app.yougram.core.settings.PlateArea
+ import app.materialgram.core.i18n.tr
++import app.materialgram.core.ui.glass.plateColor
++import app.materialgram.core.settings.PlateArea
 +import androidx.compose.ui.layout.ContentScale
 +import androidx.compose.ui.graphics.ImageBitmap
 +import androidx.compose.ui.draw.clip
@@ -957,11 +957,11 @@ diff -ruN orig/app/src/main/java/app/yougram/feature/settings/extras/PluginsScre
          }
  
 @@ -146,7 +149,7 @@
-             tr("Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает Yougram. ") +
+             tr("Нативный код не изолирован: он работает с теми же правами, что и приложение, и его сбой закрывает MaterialGram. ") +
                  tr("Ставьте только плагины, которым доверяете."),
          )
--        SettingsFootnote("SDK 2.0: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.")
-+        SettingsFootnote("SDK 2.2: заголовок yougram_plugin.h и пример example_hello.cpp в исходниках приложения.")
+-        SettingsFootnote("SDK 2.0: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.")
++        SettingsFootnote("SDK 2.2: заголовок materialgram_plugin.h и пример example_hello.cpp в исходниках приложения.")
      }
  
      if (confirmInstall) {
@@ -1107,16 +1107,16 @@ diff -ruN orig/app/src/main/java/app/yougram/feature/settings/extras/PluginsScre
              )
          }
      }
-diff -ruN orig/app/src/main/java/app/yougram/plugin/NativePluginManager.kt new/app/src/main/java/app/yougram/plugin/NativePluginManager.kt
---- orig/app/src/main/java/app/yougram/plugin/NativePluginManager.kt	2026-11-02 01:48:38.407644861 +0000
-+++ new/app/src/main/java/app/yougram/plugin/NativePluginManager.kt	2026-11-02 01:48:38.421516867 +0000
+diff -ruN orig/app/src/main/java/app/materialgram/plugin/NativePluginManager.kt new/app/src/main/java/app/materialgram/plugin/NativePluginManager.kt
+--- orig/app/src/main/java/app/materialgram/plugin/NativePluginManager.kt	2026-11-02 01:48:38.407644861 +0000
++++ new/app/src/main/java/app/materialgram/plugin/NativePluginManager.kt	2026-11-02 01:48:38.421516867 +0000
 @@ -22,7 +22,7 @@
  import org.json.JSONObject
  
  /**
-- * Хост нативных (C++) плагинов, API 2.0. Плагин — .so с экспортом `yougram_plugin_entry` (см. cpp/include/yougram_plugin.h),
-+ * Хост нативных (C++) плагинов, API 2.2 (принимаются плагины 2.1 и 2.2). Плагин — .so с экспортом `yougram_plugin_entry` (см. cpp/include/yougram_plugin.h),
-  * упакованный в .ygplugin (zip: manifest.json + lib/<abi>/<entry>). Загрузка и вызовы — через JNI (yougram_plugin_host).
+- * Хост нативных (C++) плагинов, API 2.0. Плагин — .so с экспортом `materialgram_plugin_entry` (см. cpp/include/materialgram_plugin.h),
++ * Хост нативных (C++) плагинов, API 2.2 (принимаются плагины 2.1 и 2.2). Плагин — .so с экспортом `materialgram_plugin_entry` (см. cpp/include/materialgram_plugin.h),
+  * упакованный в .ygplugin (zip: manifest.json + lib/<abi>/<entry>). Загрузка и вызовы — через JNI (materialgram_plugin_host).
   *
   * ВАЖНО: нативный код не изолирован — он работает с правами приложения и может его уронить.
 @@ -337,7 +337,7 @@
@@ -1128,11 +1128,11 @@ diff -ruN orig/app/src/main/java/app/yougram/plugin/NativePluginManager.kt new/a
          }
          require(ENTRY.matches(manifest.entry)) { tr("entry должен быть именем .so файла") }
          manifest.permissions.forEach { require(it in PluginPermission.ALL) { tr("Неизвестное разрешение: {0}", it) } }
-diff -ruN orig/app/src/main/java/app/yougram/plugin/PluginApiVersion.kt new/app/src/main/java/app/yougram/plugin/PluginApiVersion.kt
---- orig/app/src/main/java/app/yougram/plugin/PluginApiVersion.kt	2026-11-02 01:48:38.406574512 +0000
-+++ new/app/src/main/java/app/yougram/plugin/PluginApiVersion.kt	2026-11-02 01:48:38.421326013 +0000
+diff -ruN orig/app/src/main/java/app/materialgram/plugin/PluginApiVersion.kt new/app/src/main/java/app/materialgram/plugin/PluginApiVersion.kt
+--- orig/app/src/main/java/app/materialgram/plugin/PluginApiVersion.kt	2026-11-02 01:48:38.406574512 +0000
++++ new/app/src/main/java/app/materialgram/plugin/PluginApiVersion.kt	2026-11-02 01:48:38.421326013 +0000
 @@ -1,10 +1,17 @@
- package app.yougram.plugin
+ package app.materialgram.plugin
  
 -/** Версия API плагинов. Манифест с тем же major и minor не выше хостового считается совместимым. */
 +/**
@@ -1164,9 +1164,9 @@ diff -ruN orig/app/src/main/java/app/yougram/plugin/PluginApiVersion.kt new/app/
 +        return major == MAJOR && minor in MIN_MINOR..MINOR
      }
  }
-diff -ruN orig/app/src/main/java/app/yougram/plugin/PluginManifestReader.kt new/app/src/main/java/app/yougram/plugin/PluginManifestReader.kt
---- orig/app/src/main/java/app/yougram/plugin/PluginManifestReader.kt	2026-11-02 01:48:38.408226207 +0000
-+++ new/app/src/main/java/app/yougram/plugin/PluginManifestReader.kt	2026-11-02 01:48:38.421696715 +0000
+diff -ruN orig/app/src/main/java/app/materialgram/plugin/PluginManifestReader.kt new/app/src/main/java/app/materialgram/plugin/PluginManifestReader.kt
+--- orig/app/src/main/java/app/materialgram/plugin/PluginManifestReader.kt	2026-11-02 01:48:38.408226207 +0000
++++ new/app/src/main/java/app/materialgram/plugin/PluginManifestReader.kt	2026-11-02 01:48:38.421696715 +0000
 @@ -5,7 +5,7 @@
  import org.json.JSONArray
  import org.json.JSONObject
@@ -1184,9 +1184,9 @@ diff -ruN orig/app/src/main/java/app/yougram/plugin/PluginManifestReader.kt new/
          settings = settings(json.optJSONArray("settings")),
      )
  
-diff -ruN orig/app/src/main/java/app/yougram/plugin/PluginModels.kt new/app/src/main/java/app/yougram/plugin/PluginModels.kt
---- orig/app/src/main/java/app/yougram/plugin/PluginModels.kt	2026-11-02 01:48:38.408944787 +0000
-+++ new/app/src/main/java/app/yougram/plugin/PluginModels.kt	2026-11-02 01:48:38.421777495 +0000
+diff -ruN orig/app/src/main/java/app/materialgram/plugin/PluginModels.kt new/app/src/main/java/app/materialgram/plugin/PluginModels.kt
+--- orig/app/src/main/java/app/materialgram/plugin/PluginModels.kt	2026-11-02 01:48:38.408944787 +0000
++++ new/app/src/main/java/app/materialgram/plugin/PluginModels.kt	2026-11-02 01:48:38.421777495 +0000
 @@ -32,6 +32,8 @@
      /** Порядок в цепочке хуков: больше — раньше. */
      val priority: Int = 0,
@@ -1196,9 +1196,9 @@ diff -ruN orig/app/src/main/java/app/yougram/plugin/PluginModels.kt new/app/src/
  )
  
  data class InstalledPlugin(
-diff -ruN orig/app/src/main/java/app/yougram/plugin/PluginStore.kt new/app/src/main/java/app/yougram/plugin/PluginStore.kt
---- orig/app/src/main/java/app/yougram/plugin/PluginStore.kt	2026-11-02 01:48:38.409247001 +0000
-+++ new/app/src/main/java/app/yougram/plugin/PluginStore.kt	2026-11-02 01:48:38.422130782 +0000
+diff -ruN orig/app/src/main/java/app/materialgram/plugin/PluginStore.kt new/app/src/main/java/app/materialgram/plugin/PluginStore.kt
+--- orig/app/src/main/java/app/materialgram/plugin/PluginStore.kt	2026-11-02 01:48:38.409247001 +0000
++++ new/app/src/main/java/app/materialgram/plugin/PluginStore.kt	2026-11-02 01:48:38.422130782 +0000
 @@ -80,6 +80,9 @@
                  val url = o.optString("url")
                  val sha = o.optString("sha256")
@@ -1215,18 +1215,18 @@ diff -ruN orig/plugin-host/src/main/cpp/example_hello.cpp new/plugin-host/src/ma
 @@ -1,4 +1,4 @@
 -// Пример плагина SDK 2.0: команда /ping отвечает текстом из настроек плагина.
 +// Пример плагина SDK 2.2: команда /ping отвечает текстом из настроек плагина.
- // Без STL: плагину не нужна libc++, достаточно libc и yougram_plugin.h.
+ // Без STL: плагину не нужна libc++, достаточно libc и materialgram_plugin.h.
  #include <stdio.h>
  #include <string.h>
-diff -ruN orig/plugin-host/src/main/cpp/include/yougram_plugin.h new/plugin-host/src/main/cpp/include/yougram_plugin.h
---- orig/plugin-host/src/main/cpp/include/yougram_plugin.h	2026-11-02 01:48:38.411107046 +0000
-+++ new/plugin-host/src/main/cpp/include/yougram_plugin.h	2026-11-02 01:48:38.422553588 +0000
+diff -ruN orig/plugin-host/src/main/cpp/include/materialgram_plugin.h new/plugin-host/src/main/cpp/include/materialgram_plugin.h
+--- orig/plugin-host/src/main/cpp/include/materialgram_plugin.h	2026-11-02 01:48:38.411107046 +0000
++++ new/plugin-host/src/main/cpp/include/materialgram_plugin.h	2026-11-02 01:48:38.422553588 +0000
 @@ -1,5 +1,5 @@
  /*
-- * Yougram Plugin SDK 2.0 (C ABI, YG_PLUGIN_API_VERSION 2, minor 0).
-+ * Yougram Plugin SDK 2.2 (C ABI, YG_PLUGIN_API_VERSION 2, minor 2). Хост принимает плагины API 2.1 и 2.2.
+- * MaterialGram Plugin SDK 2.0 (C ABI, YG_PLUGIN_API_VERSION 2, minor 0).
++ * MaterialGram Plugin SDK 2.2 (C ABI, YG_PLUGIN_API_VERSION 2, minor 2). Хост принимает плагины API 2.1 и 2.2.
   *
-  * Плагин — shared-библиотека (.so) с экспортом yougram_plugin_entry(). Интерфейс — чистый C.
+  * Плагин — shared-библиотека (.so) с экспортом materialgram_plugin_entry(). Интерфейс — чистый C.
   * Пакет .ygplugin — zip: manifest.json + lib/<abi>/<entry>.
 @@ -9,7 +9,8 @@
   *     "id": "com.example.plugin",            // [A-Za-z0-9][A-Za-z0-9._-]{0,119}
@@ -1256,19 +1256,19 @@ diff -ruN orig/plugin-host/src/main/cpp/include/yougram_plugin.h new/plugin-host
      void (*on_load)(const YgHost* host);
      void (*on_enable)(void);
      void (*on_disable)(void);
-diff -ruN orig/plugin-host/src/main/cpp/yougram_plugin_host.cpp new/plugin-host/src/main/cpp/yougram_plugin_host.cpp
---- orig/plugin-host/src/main/cpp/yougram_plugin_host.cpp	2026-11-02 01:48:38.411524889 +0000
-+++ new/plugin-host/src/main/cpp/yougram_plugin_host.cpp	2026-11-02 01:48:38.423422657 +0000
+diff -ruN orig/plugin-host/src/main/cpp/materialgram_plugin_host.cpp new/plugin-host/src/main/cpp/materialgram_plugin_host.cpp
+--- orig/plugin-host/src/main/cpp/materialgram_plugin_host.cpp	2026-11-02 01:48:38.411524889 +0000
++++ new/plugin-host/src/main/cpp/materialgram_plugin_host.cpp	2026-11-02 01:48:38.423422657 +0000
 @@ -1,4 +1,4 @@
--// JNI-хост нативных плагинов Yougram (SDK 2.0): dlopen(), события, хуки, вызовы хоста из плагина.
-+// JNI-хост нативных плагинов Yougram (SDK 2.2): dlopen(), события, хуки, вызовы хоста из плагина.
+-// JNI-хост нативных плагинов MaterialGram (SDK 2.0): dlopen(), события, хуки, вызовы хоста из плагина.
++// JNI-хост нативных плагинов MaterialGram (SDK 2.2): dlopen(), события, хуки, вызовы хоста из плагина.
  // Без STL. Все строки-payload ходят через JNI как byte[] (чистый UTF-8, эмодзи не ломаются).
  #include <android/log.h>
  #include <dlfcn.h>
 @@ -224,9 +224,9 @@
              } else if (!api) {
                  dlclose(handle);
-                 result = fail(env, "yougram_plugin_entry вернула null");
+                 result = fail(env, "materialgram_plugin_entry вернула null");
 -            } else if (api->api_version < 1 || api->api_version > YG_PLUGIN_API_VERSION) {
 +            } else if (api->api_version != YG_PLUGIN_API_VERSION) {
                  dlclose(handle);

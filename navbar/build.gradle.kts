@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "app.yougram.navbar"
+    namespace = "app.materialgram.navbar"
     compileSdk = 37
 
     defaultConfig {
@@ -49,7 +49,7 @@ afterEvaluate {
         publications {
             create<MavenPublication>("release") {
                 from(components["release"])
-                groupId = "app.yougram"
+                groupId = "app.materialgram"
                 artifactId = "navbar"
                 version = "1.0.0"
             }

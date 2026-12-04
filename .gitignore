@@ -16,7 +16,7 @@
 .externalNativeBuild/
 .cxx/
 *.zip
-.yougram-updates-json
+.materialgram-updates-json
 *.jks
 *.keystore
 /keystore.properties

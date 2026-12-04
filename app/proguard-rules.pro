@@ -13,14 +13,14 @@
 }
 
 # Нативные плагины: JNI вызывает onNativeNotify по имени
--keep class app.yougram.plugin.NativePluginManager { *; }
--keepclassmembers class app.yougram.plugin.NativePluginManager {
+-keep class app.materialgram.plugin.NativePluginManager { *; }
+-keepclassmembers class app.materialgram.plugin.NativePluginManager {
     void onNativeNotify(java.lang.String, byte[], byte[]);
     byte[] onNativeCall(java.lang.String, java.lang.String, byte[]);
 }
 
 # Вызывается из правленого байткода tdl-coroutines (buildSrc/TdJsonPatchFactory.kt)
--keep class app.yougram.core.telegram.TdJsonFix { *; }
+-keep class app.materialgram.core.telegram.TdJsonFix { *; }
 
 # MediaPipe GenAI (локальная ИИ-модель): JNI и protobuf обращаются к классам по именам
 -keep class com.google.mediapipe.** { *; }

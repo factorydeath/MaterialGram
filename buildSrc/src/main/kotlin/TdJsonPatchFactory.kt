@@ -8,7 +8,7 @@ import org.objectweb.asm.Opcodes
 
 /**
  * Правит байткод tdl-coroutines: после каждого вызова JsonClient.receive(double) результат пропускается через
- * app.yougram.core.telegram.TdJsonFix.patch. Нужно, чтобы библиотека не падала на объектах, у которых TDLib
+ * app.materialgram.core.telegram.TdJsonFix.patch. Нужно, чтобы библиотека не падала на объектах, у которых TDLib
  * не присылает «обязательные» по схеме поля.
  */
 abstract class TdJsonPatchFactory : AsmClassVisitorFactory<InstrumentationParameters.None> {
@@ -38,7 +38,7 @@ abstract class TdJsonPatchFactory : AsmClassVisitorFactory<InstrumentationParame
                         ) {
                             super.visitMethodInsn(
                                 Opcodes.INVOKESTATIC,
-                                "app/yougram/core/telegram/TdJsonFix",
+                                "app/materialgram/core/telegram/TdJsonFix",
                                 "patch",
                                 "(Ljava/lang/String;)Ljava/lang/String;",
                                 false,
