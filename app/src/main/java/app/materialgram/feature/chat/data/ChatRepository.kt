@@ -4087,13 +4087,25 @@ class ChatRepository(
 
     private fun MessageInteractionInfo?.toReactions(): List<ReactionItem> =
         this?.reactions?.reactions.orEmpty().filterNotNull().mapNotNull { r ->
+            val recent = r.recentSenderIds.orEmpty().mapNotNull { senderKey(it) }
+            val paidStars = this?.reactions?.paidReactors.orEmpty().filterNotNull()
+                .filter { it.senderId != null }
+                .sumOf { it.starCount }
             when (val type = r.type) {
-                is ReactionTypeEmoji -> ReactionItem(type.emoji, r.totalCount, r.isChosen)
+                is ReactionTypeEmoji -> ReactionItem(type.emoji, r.totalCount, r.isChosen, recentSenderKeys = recent)
                 is ReactionTypeCustomEmoji ->
-                    ReactionItem("ce:${type.customEmojiId}", r.totalCount, r.isChosen, type.customEmojiId)
+                    ReactionItem("ce:${type.customEmojiId}", r.totalCount, r.isChosen, type.customEmojiId, recent)
+                is dev.g000sha256.tdl.dto.ReactionTypePaid ->
+                    ReactionItem("⭐", r.totalCount, r.isChosen, paidStars = paidStars)
                 else -> null
             }
         }
+
+    private fun senderKey(sender: dev.g000sha256.tdl.dto.MessageSender): Long? = when (sender) {
+        is dev.g000sha256.tdl.dto.MessageSenderUser -> sender.userId
+        is dev.g000sha256.tdl.dto.MessageSenderChat -> -sender.chatId
+        else -> null
+    }
 
     /**
      * Одно «сломавшееся» сообщение (платное медиа, неизвестный тип контента) не должно ронять загрузку всей истории

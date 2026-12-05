@@ -41,6 +41,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.slideInHorizontally
@@ -228,6 +229,7 @@ import app.materialgram.core.ui.component.LocalOpenLink
 import app.materialgram.core.ui.component.LocalOpenUsername
 import app.materialgram.core.ui.component.ReportErrorEffect
 import app.materialgram.core.ui.component.TextButton
+import app.materialgram.core.ui.format.formatStars
 import app.materialgram.core.ui.component.openExternally
 import app.materialgram.feature.badge.ui.MaterialGramBadge
 import app.materialgram.feature.chat.data.AvailableReactionsInfo
@@ -3199,16 +3201,24 @@ private fun ReactionsRow(
     chosenColor: Color,
 ) {
     val tier = rememberDeviceTier()
+    var people by remember { mutableStateOf<List<String>?>(null) }
     androidx.compose.foundation.layout.FlowRow(
         Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         m.reactions.forEach { r ->
+            r.recentSenderKeys.forEach(viewModel::ensureSender)
             val bg = if (r.chosen) chosenColor.copy(alpha = 0.22f) else contentColor.copy(alpha = 0.10f)
             Row(
-                Modifier.clip(CircleShape).background(bg)
-                    .combinedClickable(onClick = { onReact(r.emoji) })
+                Modifier.animateContentSize(tween(180))
+                    .clip(CircleShape).background(bg)
+                    .combinedClickable(
+                        onClick = { onReact(r.emoji) },
+                        onLongClick = {
+                            people = r.recentSenderKeys.mapNotNull { viewModel.senders.value[it]?.name }
+                        },
+                    )
                     .padding(horizontal = 8.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -3225,6 +3235,19 @@ private fun ReactionsRow(
                         )
                     }
                 }
+                r.recentSenderKeys.take(3).forEach { key ->
+                    val sender = viewModel.senders.value[key]
+                    if (sender != null) {
+                        FileAvatar(
+                            title = sender.name,
+                            fileId = sender.avatarFileId,
+                            fileState = viewModel.fileState,
+                            size = 18.dp,
+                            modifier = Modifier.padding(start = 1.dp),
+                            enablePressScale = false,
+                        )
+                    }
+                }
                 Spacer(Modifier.size(4.dp))
                 Text(
                     r.count.toString(),
@@ -3232,8 +3255,27 @@ private fun ReactionsRow(
                     color = if (r.chosen) chosenColor else contentColor,
                     fontWeight = if (r.chosen) FontWeight.SemiBold else FontWeight.Normal,
                 )
+                if (r.paidStars > 0L) {
+                    Text(
+                        " · ⭐ ${formatStars(r.paidStars)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (r.chosen) chosenColor else contentColor.copy(alpha = 0.78f),
+                    )
+                }
             }
         }
+    }
+    people?.let { names ->
+        AlertDialog(
+            onDismissRequest = { people = null },
+            title = { Text(tr("Кто поставил реакцию")) },
+            text = {
+                Text(
+                    names.ifEmpty { listOf(tr("Список отправителей недоступен")) }.joinToString("\n"),
+                )
+            },
+            confirmButton = { TextButton(onClick = { people = null }) { Text(tr("Закрыть")) } },
+        )
     }
 }
 

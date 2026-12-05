@@ -57,6 +57,8 @@ import app.materialgram.core.i18n.tr
 import app.materialgram.core.ui.component.Button
 import app.materialgram.core.ui.component.LoadingIndicator
 import app.materialgram.core.ui.format.formatStars
+import app.materialgram.core.ui.DeviceTier
+import app.materialgram.core.ui.rememberDeviceTier
 import app.materialgram.feature.chat.data.ChatRepository
 import app.materialgram.feature.chat.data.GiftCatalogItem
 
@@ -265,9 +267,11 @@ fun SendGiftSheet(
 
 @Composable
 private fun SelectedGiftPreview(item: GiftCatalogItem, chatRepository: ChatRepository) {
+    val tier = rememberDeviceTier()
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 3.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -279,6 +283,7 @@ private fun SelectedGiftPreview(item: GiftCatalogItem, chatRepository: ChatRepos
                 fileState = chatRepository::fileState,
                 download = chatRepository::download,
                 modifier = Modifier.size(68.dp),
+                animate = tier == DeviceTier.High,
             )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

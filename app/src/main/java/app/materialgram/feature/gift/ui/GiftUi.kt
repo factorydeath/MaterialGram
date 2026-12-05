@@ -151,6 +151,7 @@ fun GiftStickerPreview(
     fileState: (Int) -> Flow<FileState>,
     download: (Int, Int) -> Unit,
     modifier: Modifier = Modifier,
+    animate: Boolean = true,
 ) {
     LaunchedEffect(sticker.fileId) {
         if (sticker.fileId > 0) download(sticker.fileId, 16)
@@ -164,7 +165,7 @@ fun GiftStickerPreview(
     }.collectAsState(FileState())
     val stillPath = if (sticker.format == StickerFmt.STATIC) (full.path ?: thumb.path) else thumb.path
     val still = rememberFileBitmap(stillPath, 192)
-    val animated = rememberDeviceTier() != DeviceTier.Low
+    val animated = animate && rememberDeviceTier() == DeviceTier.High
     val path = full.path
     val showTgs = path != null && sticker.format == StickerFmt.TGS && (animated || still == null)
     val showWebm = path != null && sticker.format == StickerFmt.WEBM && animated

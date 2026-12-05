@@ -70,6 +70,8 @@ import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.rememberLottieComposition
 import java.io.File
 import java.util.zip.GZIPInputStream
+import com.airbnb.lottie.AsyncUpdates
+import com.airbnb.lottie.RenderMode
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
@@ -88,17 +90,25 @@ private fun TextureView.fit(videoW: Int, videoH: Int, crop: Boolean) {
 @Composable
 fun LoopingVideo(path: String, modifier: Modifier = Modifier, muted: Boolean = true, crop: Boolean = true) {
     val player = remember(path) { MediaPlayer() }
-    DisposableEffect(player) { onDispose { runCatching { player.release() } } }
+    DisposableEffect(player) {
+        onDispose {
+            runCatching { player.stop() }
+            runCatching { player.release() }
+        }
+    }
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
             TextureView(ctx).apply {
                 isOpaque = false
                 val view = this
+                var surface: Surface? = null
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
                         runCatching {
-                            player.setSurface(Surface(texture))
+                            val targetSurface = Surface(texture)
+                            surface = targetSurface
+                            player.setSurface(targetSurface)
                             player.setDataSource(path)
                             player.isLooping = true
                             if (muted) player.setVolume(0f, 0f)
@@ -113,7 +123,11 @@ fun LoopingVideo(path: String, modifier: Modifier = Modifier, muted: Boolean = t
                         runCatching { view.fit(player.videoWidth, player.videoHeight, crop) }
                     }
 
-                    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean = true
+                    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+                        surface?.release()
+                        surface = null
+                        return true
+                    }
                     override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
                 }
             }
@@ -140,6 +154,11 @@ fun TgsSticker(path: String, modifier: Modifier = Modifier, animate: Boolean = t
         composition = composition,
         isPlaying = animate,
         iterations = if (animate) LottieConstants.IterateForever else 1,
+        // Gift cards are small and numerous; async layer updates keep Lottie
+        // work off the UI critical path without enabling expensive software rendering.
+        asyncUpdates = AsyncUpdates.ENABLED,
+        renderMode = RenderMode.HARDWARE,
+        applyShadowToLayers = false,
         modifier = modifier,
     )
 }

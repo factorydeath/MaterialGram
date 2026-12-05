@@ -742,6 +742,7 @@ private fun CollectionHero(
                     fileState = chatRepository::fileState,
                     download = chatRepository::download,
                     modifier = Modifier.size(84.dp),
+                    animate = true,
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {

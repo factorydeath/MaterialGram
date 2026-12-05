@@ -250,6 +250,10 @@ data class ReactionItem(
     val chosen: Boolean,
     /** Не 0 — реакция премиум-эмодзи; тогда [emoji] имеет вид «ce:<id>». */
     val customEmojiId: Long = 0L,
+    /** Несколько последних отправителей реакции, как в официальном клиенте. */
+    val recentSenderKeys: List<Long> = emptyList(),
+    /** Сумма Telegram Stars для платной реакции этой группы. */
+    val paidStars: Long = 0L,
 )
 
 /** Реакции / просмотры сообщения изменились (updateMessageInteractionInfo). */
