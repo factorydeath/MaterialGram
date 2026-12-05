@@ -1,13 +1,7 @@
 package app.materialgram.feature.gift.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -57,6 +50,8 @@ import app.materialgram.core.i18n.tr
 import app.materialgram.core.ui.component.LoadingIndicator
 import app.materialgram.core.ui.component.TextButton
 import app.materialgram.core.ui.format.formatStars
+import app.materialgram.core.ui.DeviceTier
+import app.materialgram.core.ui.rememberDeviceTier
 import app.materialgram.feature.chat.data.FileState
 import app.materialgram.feature.chat.data.GiftCatalogItem
 import app.materialgram.feature.chat.data.StickerItem
@@ -136,6 +131,7 @@ internal fun GiftTile(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val deviceTier = rememberDeviceTier()
     val shape = RoundedCornerShape(22.dp)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -203,6 +199,7 @@ internal fun GiftTile(
                     .padding(top = 22.dp)
                     .size(76.dp)
                     .graphicsLayer { alpha = if (soldOut) 0.5f else 1f },
+                animate = deviceTier == DeviceTier.High && !soldOut,
             )
         }
 
@@ -216,6 +213,7 @@ internal fun GiftTile(
         if (!topEndText.isNullOrBlank()) {
             GiftCardBadge(
                 text = topEndText,
+                accent = topEndText == "NFT",
                 modifier = Modifier.align(Alignment.TopEnd).padding(7.dp),
             )
         }
@@ -310,6 +308,16 @@ internal fun GiftTile(
                     }
                 }
             }
+        }
+
+        if (selected) {
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 8.dp)
+                    .size(5.dp)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.9f), CircleShape),
+            )
         }
     }
 }
@@ -429,29 +437,13 @@ fun GiftLotCard(
 /** Скелетон карточки на время загрузки каталога или лотов. */
 @Composable
 fun GiftSkeletonCard(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "giftSkeleton")
-    val shift by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1100, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "giftSkeletonShift",
-    )
     val base = MaterialTheme.colorScheme.surfaceContainerHigh
-    val highlight = MaterialTheme.colorScheme.surfaceContainerHighest
-    val brush = Brush.linearGradient(
-        colors = listOf(base, highlight, base),
-        start = Offset(shift * 700f - 350f, 0f),
-        end = Offset(shift * 700f, 350f),
-    )
     Column(
         modifier
             .fillMaxWidth()
             .aspectRatio(0.78f)
             .clip(RoundedCornerShape(22.dp))
-            .background(brush)
+            .background(base)
             .padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -533,12 +525,13 @@ private fun GiftCardBadge(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     text: String? = null,
+    accent: Boolean = false,
 ) {
     if (icon == null && text.isNullOrBlank()) return
     Surface(
         modifier = modifier,
         shape = CircleShape,
-        color = Color.Black.copy(alpha = 0.34f),
+        color = if (accent) Color(0xFF6E4DC2).copy(alpha = 0.76f) else Color.Black.copy(alpha = 0.34f),
         contentColor = Color.White,
     ) {
         Row(
