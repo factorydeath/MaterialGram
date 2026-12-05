@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 
 /**
  * Foreground-сервис музыки: держит процесс и медиауведомление живыми, пока в [MusicPlayer] есть трек.
@@ -42,6 +43,7 @@ class MusicPlaybackService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var foreground = false
+    private var started = false
 
     override fun onCreate() {
         super.onCreate()
@@ -50,8 +52,13 @@ class MusicPlaybackService : Service() {
         scope.launch {
             MusicNotification.notification.collect { n ->
                 if (n == null) {
-                    stopForegroundNow()
-                    stopSelf()
+                    // Начальное значение StateFlow равно null и приходит до onStartCommand.
+                    // Игнорируем только этот стартовый emission, но штатную очистку после
+                    // stop() по-прежнему обрабатываем.
+                    if (started && MusicPlayer.current.value == null) {
+                        stopForegroundNow()
+                        stopSelf()
+                    }
                 } else {
                     promote(n)
                 }
@@ -60,6 +67,7 @@ class MusicPlaybackService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        started = true
         // startForeground обязателен сразу после startForegroundService, даже если трек ещё грузится.
         promote(MusicNotification.notification.value ?: MusicNotification.placeholder())
 
