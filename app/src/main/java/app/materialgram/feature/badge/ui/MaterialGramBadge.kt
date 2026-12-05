@@ -44,16 +44,16 @@ fun MaterialGramBadge(chatId: Long, modifier: Modifier = Modifier, size: Dp = 16
     val styles = LocalBadgeStyles.current
 
     val res = when {
-        chatId in BadgeData.CHANNEL_CHAT_IDS -> R.drawable.ic_badge_channel
-        chatId in creators -> R.drawable.ic_badge_blue
-        chatId in gold -> R.drawable.ic_badge_gold
+        chatId in BadgeData.CHANNEL_CHAT_IDS -> R.drawable.ic_badge_channel_materialgram
+        chatId in creators -> R.drawable.ic_badge_creator
+        chatId in gold -> R.drawable.ic_badge_gold_materialgram
         chatId in users -> {
             val style = styles[chatId] ?: 0
             if (style != 0) {
                 BadgeStyleIcon(style, modifier.size(size))
                 return
             }
-            R.drawable.ic_badge_normal
+            R.drawable.ic_badge_materialgram
         }
         else -> return
     }
