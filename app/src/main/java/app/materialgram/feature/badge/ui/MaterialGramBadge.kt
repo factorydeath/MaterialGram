@@ -1,6 +1,7 @@
 package app.materialgram.feature.badge.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -11,6 +12,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.materialgram.R
+import app.materialgram.core.ui.component.LocalOpenLink
 import app.materialgram.feature.badge.data.MaterialGramBanner
 import app.materialgram.feature.badge.data.MaterialGramBadge as BadgeData
 
@@ -42,9 +44,11 @@ fun MaterialGramBadge(chatId: Long, modifier: Modifier = Modifier, size: Dp = 16
     val gold = LocalGoldUsers.current
     val creators = LocalCreatorUsers.current
     val styles = LocalBadgeStyles.current
+    val openLink = LocalOpenLink.current
 
+    val isChannel = chatId in BadgeData.CHANNEL_CHAT_IDS
     val res = when {
-        chatId in BadgeData.CHANNEL_CHAT_IDS -> R.drawable.ic_badge_channel_materialgram
+        isChannel -> R.drawable.ic_badge_channel_materialgram
         chatId in creators -> R.drawable.ic_badge_creator
         chatId in gold -> R.drawable.ic_badge_gold_materialgram
         chatId in users -> {
@@ -61,6 +65,10 @@ fun MaterialGramBadge(chatId: Long, modifier: Modifier = Modifier, size: Dp = 16
         painter = painterResource(id = res),
         contentDescription = null,
         contentScale = ContentScale.Fit,
-        modifier = modifier.size(size),
+        modifier = modifier
+            .size(size)
+            .then(
+                if (isChannel) Modifier.clickable { openLink(BadgeData.CHANNEL_URL) } else Modifier,
+            ),
     )
 }
