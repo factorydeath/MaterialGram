@@ -12,8 +12,14 @@ object MaterialGramBadge {
     const val CREATOR_MARKER = "⁠⁤⁠"
     const val CREATOR_USER_ID = 5558165896L
     val GOLD_USER_IDS = setOf(7160478740L, 6502820601L, 1472717379L, 5019526707L)
-    /** Id чатов/каналов со специальным (четвёртым) значком. Вписать id своего канала вместо заглушки. */
-    val CHANNEL_CHAT_IDS = setOf(-1003792943925L)
+    /**
+     * Канал разработчика: https://t.me/MaterialGramClient.
+     * Chat id канала = -100 + внутренний id (5700956530).
+     */
+    val CHANNEL_CHAT_IDS = setOf(-1005700956530L)
+
+    /** Публичная ссылка на канал разработчика (значок канала ведёт сюда). */
+    const val CHANNEL_URL = "https://t.me/MaterialGramClient"
     const val BIO_LIMIT = 70
 
     private const val VERSION_LENGTH = 6
