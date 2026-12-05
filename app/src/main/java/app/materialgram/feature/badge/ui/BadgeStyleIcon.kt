@@ -142,7 +142,7 @@ private fun PumpkinBadge(modifier: Modifier) {
 fun BadgeStylePreview(style: Int, modifier: Modifier = Modifier) {
     if (style == 0) {
         Image(
-            painter = painterResource(id = R.drawable.ic_badge_normal),
+            painter = painterResource(id = R.drawable.ic_badge_materialgram),
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = modifier,

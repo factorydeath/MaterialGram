@@ -81,8 +81,7 @@ object CustomAppIcon {
             canvas.drawBitmap(photo, null, Rect(inset, inset, size - inset, size - inset), Paint(Paint.FILTER_BITMAP_FLAG))
         } else {
             canvas.drawColor(style.background)
-            drawLayer(context, canvas, R.drawable.ic_launcher_star, style.shape, size)
-            drawLayer(context, canvas, R.drawable.ic_launcher_plane, style.glyph, size)
+            drawLayer(context, canvas, R.drawable.materialgram_brand_mark_mono, style.glyph, size)
         }
         return bitmap
     }
