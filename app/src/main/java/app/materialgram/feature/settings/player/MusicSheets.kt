@@ -42,7 +42,7 @@ internal fun TrackMenuSheet(track: MusicTrack, playlistId: String?, onDismiss: (
     val playlists by PlaylistStore.playlists.collectAsState()
     var picking by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
-    val fav = track.id in favorites
+    val fav = track.key in favorites
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -62,7 +62,7 @@ internal fun TrackMenuSheet(track: MusicTrack, playlistId: String?, onDismiss: (
                     if (fav) "Убрать из любимых" else "Нравится",
                     if (fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                     segmentShape(i++, count),
-                    onClick = { MusicPlayer.toggleFavorite(track.id); onDismiss() },
+                    onClick = { MusicPlayer.toggleFavorite(track); onDismiss() },
                 )
                 SheetAction("Добавить в плейлист", Icons.Filled.PlaylistAdd, segmentShape(i++, count), onClick = { picking = true })
                 if (userPlaylist) {

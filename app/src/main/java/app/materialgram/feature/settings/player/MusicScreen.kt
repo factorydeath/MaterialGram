@@ -88,13 +88,11 @@ fun MusicScreen(repository: ChatRepository, contentPadding: PaddingValues) {
     remember(repository) { MusicPlayer.attach(context, repository); true }
     var tab by rememberSaveable { mutableStateOf(MusicTab.Home) }
 
-    // Поиск и вложенные экраны принадлежат конкретной вкладке: при переключении не тащим их с собой.
+    // Поиск и вложенные экраны принадлежат конкретной вкладке: чистим их только при смене вкладки пользователем (не при повороте).
+    var lastTab by rememberSaveable { mutableStateOf(tab) }
     LaunchedEffect(tab) {
-        MusicUi.query = ""
-        MusicUi.resetNav()
-    }
-    DisposableEffect(Unit) {
-        onDispose {
+        if (lastTab != tab) {
+            lastTab = tab
             MusicUi.query = ""
             MusicUi.resetNav()
         }
@@ -172,7 +170,7 @@ private fun HomePlaylistGrid(
     val tiles = remember(playlists, library, favorites) {
         val byKey = library.associateBy { it.key }
         buildList {
-            add(HomeTile(FAVORITES_ID, tr("Понравившиеся"), library.firstOrNull { it.id in favorites }, true))
+            add(HomeTile(FAVORITES_ID, tr("Понравившиеся"), library.firstOrNull { it.key in favorites }, true))
             playlists.take(HomeGridCells - 1).forEach { p ->
                 add(HomeTile(p.id, p.name, p.entries.firstNotNullOfOrNull { byKey[it.key] }, false))
             }
@@ -240,6 +238,7 @@ private fun PlaylistTile(tile: HomeTile, index: Int, onClick: () -> Unit, modifi
 internal fun MusicHero(
     current: MusicTrack?,
     playing: Boolean,
+    loading: Boolean = false,
     total: Int,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
@@ -291,11 +290,15 @@ internal fun MusicHero(
                     contentColor = scheme.onPrimary,
                 ),
             ) {
-                Icon(
-                    if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = tr(if (playing) "Пауза" else "Играть"),
-                    modifier = Modifier.size(36.dp),
-                )
+                if (loading && current != null) {
+                    LoadingIndicator(Modifier.size(32.dp), color = scheme.onPrimary)
+                } else {
+                    Icon(
+                        if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = tr(if (playing) "Пауза" else "Играть"),
+                        modifier = Modifier.size(36.dp),
+                    )
+                }
             }
         }
     }
@@ -370,6 +373,7 @@ private fun HomeRoot(contentPadding: PaddingValues, onNewPlaylist: () -> Unit) {
     val library by MusicPlayer.library.collectAsState()
     val current by MusicPlayer.current.collectAsState()
     val playing by MusicPlayer.playing.collectAsState()
+    val loading by MusicPlayer.loading.collectAsState()
     val listLoading by MusicPlayer.listLoading.collectAsState()
     val busy by MusicPlayer.busy.collectAsState()
     val playlists by PlaylistStore.playlists.collectAsState()
@@ -393,7 +397,7 @@ private fun HomeRoot(contentPadding: PaddingValues, onNewPlaylist: () -> Unit) {
         if (showHeader) {
             item("hero") {
                 MusicHero(
-                    current = current, playing = playing, total = library.size,
+                    current = current, playing = playing, loading = loading, total = library.size,
                     onToggle = {
                         when {
                             current != null -> MusicPlayer.toggle()

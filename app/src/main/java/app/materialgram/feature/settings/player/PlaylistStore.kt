@@ -15,19 +15,34 @@ data class Playlist(val id: String, val name: String, val entries: List<Playlist
 
 /** Плейлисты пользователя; хранятся на устройстве. */
 object PlaylistStore {
-    private const val PREFS = "materialgram_music_playlists"
+    private const val LEGACY_PREFS = "materialgram_music_playlists"
+    private const val PREFS_PREFIX = "materialgram_music_playlists_"
     private const val KEY = "playlists"
+    private const val KEY_MIGRATED = "migrated_legacy_v1"
 
     private var appContext: Context? = null
+    private var accountDir: String = "tdlib"
     private val _playlists = MutableStateFlow<List<Playlist>>(emptyList())
     val playlists: StateFlow<List<Playlist>> = _playlists.asStateFlow()
 
-    fun init(context: Context) {
-        if (appContext != null) return
+    private fun prefsName(): String = "$PREFS_PREFIX$accountDir"
+
+    fun init(context: Context, account: String = "tdlib") {
         val app = context.applicationContext
+        if (appContext != null && accountDir == account) return
         appContext = app
+        accountDir = account
+        val target = app.getSharedPreferences(prefsName(), Context.MODE_PRIVATE)
+        if (!target.contains(KEY)) {
+            val legacy = app.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
+            val legacyVal = legacy.getString(KEY, null)
+            if (!legacyVal.isNullOrEmpty() && !legacy.getBoolean(KEY_MIGRATED, false)) {
+                target.edit().putString(KEY, legacyVal).apply()
+                legacy.edit().putBoolean(KEY_MIGRATED, true).apply()
+            }
+        }
         _playlists.value = runCatching {
-            val arr = JSONArray(app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]"))
+            val arr = JSONArray(target.getString(KEY, "[]"))
             (0 until arr.length()).map { i ->
                 val o = arr.getJSONObject(i)
                 val tracks = o.getJSONArray("tracks")
@@ -74,6 +89,6 @@ object PlaylistStore {
             p.entries.forEach { tracks.put(JSONObject().put("key", it.key).put("title", it.title).put("artist", it.artist)) }
             arr.put(JSONObject().put("id", p.id).put("name", p.name).put("tracks", tracks))
         }
-        appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(KEY, arr.toString())?.apply()
+        appContext?.getSharedPreferences(prefsName(), Context.MODE_PRIVATE)?.edit()?.putString(KEY, arr.toString())?.apply()
     }
 }

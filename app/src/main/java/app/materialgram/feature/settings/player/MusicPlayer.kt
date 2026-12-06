@@ -21,7 +21,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +39,40 @@ import app.materialgram.feature.chat.data.MediaItem as ProfileMediaItem
 
 /** Режим повтора. */
 enum class RepeatMode { OFF, ALL, ONE }
+
+/** Следующий шаг очереди воспроизведения (чистая логика для тестов). */
+internal sealed interface QueueStep {
+    data class Play(val index: Int) : QueueStep
+    data object EndOfQueue : QueueStep
+}
+
+internal fun resolveNextQueueStep(
+    total: Int,
+    currentIndex: Int,
+    auto: Boolean,
+    repeat: RepeatMode,
+    shuffle: Boolean,
+    unplayedShuffleIndices: List<Int>,
+    pickIndex: (List<Int>) -> Int = { it.random() },
+): QueueStep {
+    if (total <= 0) return QueueStep.EndOfQueue
+    if (auto && repeat == RepeatMode.ONE && currentIndex in 0 until total) {
+        return QueueStep.Play(currentIndex)
+    }
+    if (shuffle) {
+        val candidates = unplayedShuffleIndices.filter { it in 0 until total && it != currentIndex }
+        if (candidates.isNotEmpty()) return QueueStep.Play(pickIndex(candidates))
+        if (auto && repeat == RepeatMode.OFF) return QueueStep.EndOfQueue
+        val resetPool = (0 until total).filter { it != currentIndex }.ifEmpty { listOf(0) }
+        return QueueStep.Play(pickIndex(resetPool))
+    }
+    val nextIndex = currentIndex + 1
+    return when {
+        nextIndex < total -> QueueStep.Play(nextIndex)
+        !auto || repeat == RepeatMode.ALL -> QueueStep.Play(0)
+        else -> QueueStep.EndOfQueue
+    }
+}
 
 /** Откуда берутся треки. */
 enum class MusicSource { TELEGRAM, DEVICE }
@@ -77,9 +113,12 @@ data class AddResult(val added: Int, val skipped: Int)
  * В фоне живёт через [MusicPlaybackService] с медиауведомлением и [android.media.session.MediaSession].
  */
 object MusicPlayer {
-    private const val PREFS = "materialgram_music_player"
+    private const val LEGACY_PREFS = "materialgram_music_player"
+    private const val PREFS_PREFIX = "materialgram_music_player_"
     private const val KEY_TRACKS = "tracks"
     private const val KEY_FAV = "fav2"
+    private const val KEY_FAV_KEYS = "fav3"
+    private const val KEY_MIGRATED = "migrated_legacy_v1"
     private const val MAX_FOLDER_FILES = 3000
 
     val SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
@@ -101,6 +140,9 @@ object MusicPlayer {
     private var tickJob: Job? = null
     private var curId: String? = null
     private val history = ArrayDeque<String>()
+    private val playedShuffleIds = HashSet<String>()
+    private var pendingLegacyFavIds = emptySet<String>()
+    private var accountDir: String = "tdlib"
     private var inited = false
 
     private val tgTracks = MutableStateFlow<List<MusicTrack>>(emptyList())
@@ -157,15 +199,23 @@ object MusicPlayer {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
-    private fun prefs() = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs() = ctx.getSharedPreferences("${PREFS_PREFIX}$accountDir", Context.MODE_PRIVATE)
 
     fun attach(context: Context, repository: ChatRepository) {
         ctx = context.applicationContext
-        if (!inited) {
+        val nextAccount = repository.accountDirName
+        val switchedAccount = inited && accountDir != nextAccount
+        if (!inited || switchedAccount) {
+            if (switchedAccount) {
+                stop(releasePlayer = true)
+                tgTracks.value = emptyList()
+                EmbeddedCovers.clear()
+            }
             inited = true
+            accountDir = nextAccount
             loadPrefs()
-            PlaylistStore.init(ctx)
-            MusicHistory.init(ctx)
+            PlaylistStore.init(ctx, accountDir)
+            MusicHistory.init(ctx, accountDir)
         }
         if (repo !== repository) {
             repo = repository
@@ -177,8 +227,32 @@ object MusicPlayer {
         if (_current.value != null) MusicPlaybackService.start(ctx)
     }
 
+    /** Отключает привязку при завершении контейнера аккаунта и освобождает активный плеер. */
+    fun detach(repository: ChatRepository) {
+        if (repo !== repository) return
+        stop(releasePlayer = true)
+        repo = null
+        tgTracks.value = emptyList()
+        publishQueue()
+    }
+
     private fun loadPrefs() {
         val p = prefs()
+        if (!p.contains(KEY_TRACKS) && !p.contains(KEY_FAV_KEYS) && !p.contains(KEY_FAV)) {
+            val legacy = ctx.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
+            if (!legacy.getBoolean(KEY_MIGRATED, false) &&
+                (legacy.contains(KEY_TRACKS) || legacy.contains(KEY_FAV) || legacy.contains("fav"))
+            ) {
+                p.edit().apply {
+                    legacy.getString(KEY_TRACKS, null)?.let { putString(KEY_TRACKS, it) }
+                    legacy.getStringSet(KEY_FAV, null)?.let { putStringSet(KEY_FAV, it) }
+                    legacy.getStringSet("fav", null)?.let { putStringSet("fav", it) }
+                    putBoolean("shuffle", legacy.getBoolean("shuffle", false))
+                    legacy.getString("repeat", null)?.let { putString("repeat", it) }
+                }.apply()
+                legacy.edit().putBoolean(KEY_MIGRATED, true).apply()
+            }
+        }
         deviceTracks.value = runCatching {
             val arr = JSONArray(p.getString(KEY_TRACKS, "[]"))
             (0 until arr.length()).map {
@@ -192,10 +266,18 @@ object MusicPlayer {
                 )
             }
         }.getOrDefault(emptyList())
-        val fav = p.getStringSet(KEY_FAV, null)?.toSet()
-            // Старый формат хранил id файлов Telegram числами.
-            ?: p.getStringSet("fav", emptySet()).orEmpty().map { "tg:$it" }.toSet()
-        _favorites.value = fav
+        val favKeys = p.getStringSet(KEY_FAV_KEYS, null)?.toSet()
+        if (favKeys != null) {
+            _favorites.value = favKeys
+            pendingLegacyFavIds = emptySet()
+        } else {
+            val legacyIds = p.getStringSet(KEY_FAV, null)?.toSet()
+                // Старый формат хранил id файлов Telegram числами.
+                ?: p.getStringSet("fav", emptySet()).orEmpty().map { "tg:$it" }.toSet()
+            // Локальные id совпадают с key сразу; Telegram id домигрируют в publishQueue().
+            _favorites.value = legacyIds.filterNot { it.startsWith("tg:") }.toSet()
+            pendingLegacyFavIds = legacyIds.filter { it.startsWith("tg:") }.toSet()
+        }
         _shuffle.value = p.getBoolean("shuffle", false)
         _repeat.value = runCatching { RepeatMode.valueOf(p.getString("repeat", "OFF").orEmpty()) }.getOrDefault(RepeatMode.OFF)
     }
@@ -216,6 +298,14 @@ object MusicPlayer {
         val all = (tgTracks.value + deviceTracks.value).distinctBy { it.id }
         _library.value = all
         val byId = all.associateBy { it.id }
+        if (pendingLegacyFavIds.isNotEmpty() && all.isNotEmpty()) {
+            val migrated = pendingLegacyFavIds.mapNotNull { byId[it]?.key }
+            if (migrated.isNotEmpty()) {
+                _favorites.value = _favorites.value + migrated
+                pendingLegacyFavIds = pendingLegacyFavIds.filterNot { byId[it] != null }.toSet()
+                prefs().edit().putStringSet(KEY_FAV_KEYS, _favorites.value).apply()
+            }
+        }
         // Играющий трек не выбрасываем, даже если его нет в библиотеке (музыка из профиля): иначе очередь
         // пустеет, индекс становится -1 и «следующий/предыдущий» перестают работать.
         _tracks.value = _tracks.value.mapNotNull { t -> byId[t.id] ?: t.takeIf { it.id == curId } }
@@ -230,29 +320,41 @@ object MusicPlayer {
         if (_tracks.value.map { it.id } != list.map { it.id }) {
             _tracks.value = list
             history.clear()
+            playedShuffleIds.clear()
             _index.value = curId?.let { c -> list.indexOfFirst { it.id == c } } ?: -1
         }
         if (same) toggle() else play(i)
     }
 
-    /** Запускает аудио из профиля в том же глобальном плеере, что и музыку из настроек. */
+    private fun ProfileMediaItem.toMusicTrack(): MusicTrack = MusicTrack(
+        id = "tg:$fileId",
+        source = MusicSource.TELEGRAM,
+        title = name.ifBlank { tr("Трек") },
+        artist = artist,
+        durationMs = duration * 1000,
+        format = formatOf(name, mimeType),
+        fileId = fileId,
+        coverFileId = previewFileId,
+        miniThumb = miniThumb,
+        size = size,
+    )
+
+    /** Запускает аудио из профиля/чата в глобальном плеере. */
     fun playProfileTrack(media: ProfileMediaItem) {
         if (media.kind != app.materialgram.feature.chat.data.MediaKind.AUDIO) return
-        val track = MusicTrack(
-            id = "tg:${media.fileId}",
-            source = MusicSource.TELEGRAM,
-            title = media.name.ifBlank { tr("Трек") },
-            artist = media.artist,
-            durationMs = media.duration * 1000,
-            format = formatOf(media.name, media.mimeType),
-            fileId = media.fileId,
-            coverFileId = media.previewFileId,
-            miniThumb = media.miniThumb,
-            size = media.size,
-        )
+        val track = media.toMusicTrack()
         // Трек есть в библиотеке — играем из неё, чтобы «следующий/предыдущий» переключали треки.
         val lib = _library.value
         if (lib.any { it.id == track.id }) playFrom(lib, track.id) else playFrom(listOf(track), track.id)
+    }
+
+    /** Запускает список аудио из профиля/чата как очередь глобального плеера. */
+    fun playAudioQueue(items: List<ProfileMediaItem>, targetFileId: Int) {
+        val queue = items.filter { it.kind == app.materialgram.feature.chat.data.MediaKind.AUDIO }
+            .distinctBy { it.fileId }
+            .map { it.toMusicTrack() }
+        val targetId = "tg:$targetFileId"
+        if (queue.any { it.id == targetId }) playFrom(queue, targetId)
     }
 
     /** Перечитывает музыку из Telegram. При сбое уже загруженный список сохраняется. */
@@ -345,15 +447,20 @@ object MusicPlayer {
     }
 
     /** Добавляет выбранные файлы в плейлист устройства. */
-    suspend fun addFiles(uris: List<Uri>): AddResult {
+    suspend fun addFiles(uris: List<Uri>): AddResult = addFilesInternal(uris, persistPermissions = true)
+
+    private suspend fun addFilesInternal(uris: List<Uri>, persistPermissions: Boolean): AddResult {
         _busy.value = true
         try {
             val known = deviceTracks.value.mapTo(HashSet()) { it.id }
             var skipped = 0
             val added = withContext(Dispatchers.IO) {
                 uris.mapNotNull { uri ->
-                    runCatching {
-                        ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    currentCoroutineContext().ensureActive()
+                    if (persistPermissions) {
+                        runCatching {
+                            ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
                     }
                     if (!known.add(uri.toString())) { skipped++; return@mapNotNull null }
                     readTrack(uri).also { if (it == null) skipped++ }
@@ -376,7 +483,7 @@ object MusicPlayer {
         _busy.value = true
         try {
             val files = withContext(Dispatchers.IO) { scanTree(tree) }
-            return addFiles(files)
+            return addFilesInternal(files, persistPermissions = false)
         } finally {
             _busy.value = false
         }
@@ -384,8 +491,9 @@ object MusicPlayer {
 
     private fun scanTree(tree: Uri): List<Uri> {
         val out = mutableListOf<Uri>()
+        val seenDocs = HashSet<String>()
         fun walk(docId: String) {
-            if (out.size >= MAX_FOLDER_FILES) return
+            if (out.size >= MAX_FOLDER_FILES || !seenDocs.add(docId)) return
             val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
             val rows = mutableListOf<Triple<String, String, String>>()
             runCatching {
@@ -414,15 +522,26 @@ object MusicPlayer {
     fun removeDevice(id: String) {
         val list = deviceTracks.value
         if (list.none { it.id == id }) return
-        if (curId == id) stop()
+        if (curId == id) stop(releasePlayer = true)
         deviceTracks.value = list.filterNot { it.id == id }
+        EmbeddedCovers.evict(id)
+        runCatching {
+            ctx.contentResolver.releasePersistableUriPermission(Uri.parse(id), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
         saveDevice()
         publishQueue()
     }
 
     fun clearDevice() {
-        if (_current.value?.source == MusicSource.DEVICE) stop()
+        val prev = deviceTracks.value
+        if (_current.value?.source == MusicSource.DEVICE) stop(releasePlayer = true)
         deviceTracks.value = emptyList()
+        prev.forEach { t ->
+            EmbeddedCovers.evict(t.id)
+            runCatching {
+                ctx.contentResolver.releasePersistableUriPermission(Uri.parse(t.id), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
         saveDevice()
         publishQueue()
     }
@@ -465,7 +584,16 @@ object MusicPlayer {
             override fun onPlayerError(error: PlaybackException) {
                 _loading.value = false
                 _playing.value = false
-                _error.value = tr("Не удалось воспроизвести: формат не поддерживается или файл повреждён")
+                p.stop()
+                p.clearMediaItems()
+                val cur = _current.value
+                val deviceUnavailable = cur?.source == MusicSource.DEVICE && cur.uri != null &&
+                    runCatching { ctx.contentResolver.openAssetFileDescriptor(Uri.parse(cur.uri), "r")?.close() }.isFailure
+                _error.value = if (deviceUnavailable) {
+                    tr("Файл удалён или доступ к нему отозван")
+                } else {
+                    tr("Не удалось воспроизвести: формат не поддерживается или файл повреждён")
+                }
             }
         })
         exo = p
@@ -485,9 +613,11 @@ object MusicPlayer {
         playJob?.cancel()
         val p = player()
         p.stop()
+        p.clearMediaItems()
         // Голосовые и музыка не должны звучать одновременно.
         AudioPlayback.stop()
         curId = t.id
+        playedShuffleIds.add(t.id)
         _current.value = t
         // Сервис нужен до начала воспроизведения: он держит процесс и медиауведомление в фоне.
         MusicPlaybackService.start(ctx)
@@ -507,7 +637,16 @@ object MusicPlayer {
                         var path = r.fileState(t.fileId).first().path
                         if (path == null) {
                             r.download(t.fileId, 16)
-                            path = withTimeoutOrNull(180_000) { r.fileState(t.fileId).first { it.path != null }.path }
+                            val initial = withTimeoutOrNull(4_000L) {
+                                r.fileState(t.fileId).first { it.path != null || it.active }
+                            }
+                            path = when {
+                                initial?.path != null -> initial.path
+                                initial?.active == true -> withTimeoutOrNull(180_000L) {
+                                    r.fileState(t.fileId).first { it.path != null || !it.active }
+                                }?.path
+                                else -> null
+                            }
                         }
                         path?.let { Uri.fromFile(File(it)).toString() }
                     }
@@ -550,11 +689,18 @@ object MusicPlayer {
         exo?.pause()
     }
 
-    /** Полностью останавливает воспроизведение и убирает трек (сервис завершится сам по пустому состоянию). */
-    fun stop() {
+    /** Полностью останавливает воспроизведение, освобождает движок и убирает трек (сервис завершится сам по пустому состоянию). */
+    fun stop(releasePlayer: Boolean = true) {
         playJob?.cancel()
-        exo?.let { it.stop(); it.clearMediaItems() }
+        tickJob?.cancel()
+        exo?.let {
+            it.stop()
+            it.clearMediaItems()
+            if (releasePlayer) it.release()
+        }
+        if (releasePlayer) exo = null
         curId = null
+        playedShuffleIds.clear()
         _current.value = null
         _index.value = -1
         _playing.value = false
@@ -565,22 +711,25 @@ object MusicPlayer {
 
     fun next(auto: Boolean = false) {
         val list = _tracks.value
-        val n = list.size
-        if (n == 0) return
         val cur = _index.value
-        if (auto && _repeat.value == RepeatMode.ONE && cur >= 0) { play(cur); return }
-        if (_shuffle.value && n > 1) {
-            var i: Int
-            do { i = (0 until n).random() } while (i == cur)
-            play(i)
-            return
-        }
-        val i = cur + 1
-        when {
-            i < n -> play(i)
-            !auto || _repeat.value == RepeatMode.ALL -> play(0)
-            else -> {   // плейлист закончился
+        val unplayed = list.indices.filter { list[it].id !in playedShuffleIds }
+        when (
+            val step = resolveNextQueueStep(
+                total = list.size,
+                currentIndex = cur,
+                auto = auto,
+                repeat = _repeat.value,
+                shuffle = _shuffle.value,
+                unplayedShuffleIndices = unplayed,
+            )
+        ) {
+            is QueueStep.Play -> {
+                if (_shuffle.value && unplayed.none { it != cur }) playedShuffleIds.clear()
+                play(step.index)
+            }
+            QueueStep.EndOfQueue -> {
                 playJob?.cancel()
+                tickJob?.cancel()
                 exo?.let { it.pause(); it.seekTo(0) }
                 _playing.value = false
                 _position.value = 0
@@ -606,6 +755,7 @@ object MusicPlayer {
         val pos = (d * fraction.coerceIn(0f, 1f)).toInt()
         p.seekTo(pos.toLong())
         _position.value = pos
+        MusicNotification.notifySeek()
     }
 
     fun cycleSpeed() {
@@ -616,6 +766,10 @@ object MusicPlayer {
 
     fun toggleShuffle() {
         _shuffle.value = !_shuffle.value
+        if (_shuffle.value) {
+            playedShuffleIds.clear()
+            curId?.let { playedShuffleIds.add(it) }
+        }
         prefs().edit().putBoolean("shuffle", _shuffle.value).apply()
     }
 
@@ -628,10 +782,26 @@ object MusicPlayer {
         prefs().edit().putString("repeat", _repeat.value.name).apply()
     }
 
-    fun toggleFavorite(id: String) {
+    fun isFavorite(track: MusicTrack): Boolean = track.key in _favorites.value || track.id in pendingLegacyFavIds
+
+    fun toggleFavorite(track: MusicTrack) {
+        pendingLegacyFavIds = pendingLegacyFavIds - track.id
+        val k = track.key
         val set = _favorites.value
-        _favorites.value = if (id in set) set - id else set + id
-        prefs().edit().putStringSet(KEY_FAV, _favorites.value).apply()
+        _favorites.value = if (k in set) set - k else set + k
+        prefs().edit().putStringSet(KEY_FAV_KEYS, _favorites.value).apply()
+    }
+
+    fun toggleFavorite(idOrKey: String) {
+        val byTrack = _library.value.firstOrNull { it.id == idOrKey || it.key == idOrKey }
+            ?: _current.value?.takeIf { it.id == idOrKey || it.key == idOrKey }
+        if (byTrack != null) {
+            toggleFavorite(byTrack)
+            return
+        }
+        val set = _favorites.value
+        _favorites.value = if (idOrKey in set) set - idOrKey else set + idOrKey
+        prefs().edit().putStringSet(KEY_FAV_KEYS, _favorites.value).apply()
     }
 
     private fun startTick() {

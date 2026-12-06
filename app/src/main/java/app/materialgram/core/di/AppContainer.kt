@@ -32,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -185,13 +186,22 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
         appScope.launch {
             authRepository.step.first { it == AuthStep.Ready }
             loadAccountSafely()
+            withContext(Dispatchers.Main.immediate) {
+                app.materialgram.feature.settings.player.MusicPlayer.attach(context.applicationContext, chatRepository)
+            }
             // Соединение поднимаем здесь, а не только из Activity: так оно работает и после перезапуска процесса системой.
             if (settings.notifications.value.backgroundConnection) ConnectionService.start(context.applicationContext)
         }
     }
 
-    /** Останавливает всё, что связано с аккаунтом контейнера: звонок, TDLib-клиент и корутины. Общие объекты не трогает. */
+    /** Останавливает всё, что связано с аккаунтом контейнера: звонок, TDLib-клиент, плагины и корутины. Общие объекты не трогает. */
     suspend fun shutdown() {
+        runCatching {
+            withContext(Dispatchers.Main.immediate) {
+                app.materialgram.feature.settings.player.MusicPlayer.detach(chatRepository)
+            }
+        }
+        runCatching { pluginApi.shutdown() }
         runCatching { callManager.hangUp() }
         runCatching { callAudio.stop() }
         notificationCenter.appVisible = false

@@ -29,6 +29,7 @@ internal data class PlayerGeometryInput(
     val insetEnd: Float,
     val insetBottom: Float,
     val density: Float,
+    val fontScale: Float = 1f,
     /** Предельная ширина свёрнутого плеера; [Float.MAX_VALUE] — без ограничения. */
     val collapsedMaxWidth: Float,
     val horizontalMargin: Float,
@@ -85,14 +86,14 @@ private class Metrics(
     val columnFixed: Float get() = titleH + artistH + error + seek + play + bottom
 }
 
-private fun regularMetrics(d: Float) = Metrics(
+private fun regularMetrics(d: Float, fs: Float) = Metrics(
     play = 76f * d, skip = 56f * d, small = 48f * d, seek = 68f * d,
-    titleH = 32f * d, artistH = 24f * d, error = 32f * d, bottom = 40f * d,
+    titleH = 32f * d * max(1f, fs), artistH = 24f * d * max(1f, fs), error = 32f * d, bottom = 40f * d,
 )
 
-private fun compactMetrics(d: Float) = Metrics(
+private fun compactMetrics(d: Float, fs: Float) = Metrics(
     play = 64f * d, skip = 48f * d, small = 40f * d, seek = 60f * d,
-    titleH = 32f * d, artistH = 24f * d, error = 28f * d, bottom = 36f * d,
+    titleH = 32f * d * max(1f, fs), artistH = 24f * d * max(1f, fs), error = 28f * d, bottom = 36f * d,
 )
 
 /** Колонка «название, исполнитель, «Нравится», ошибка, слайдер, кнопки, скорость/формат». */
@@ -206,11 +207,11 @@ internal fun computePlayerGeometry(i: PlayerGeometryInput): PlayerGeometry {
             contentW,
             min(dp(380f), availH - topBar - dp(8f) - m.columnFixed - dp(12f) - weights * minGap),
         )
-        var m = regularMetrics(d)
+        var m = regularMetrics(d, i.fontScale)
         var c = fitCover(m)
         var compact = false
         if (c < dp(150f)) {
-            m = compactMetrics(d)
+            m = compactMetrics(d, i.fontScale)
             c = fitCover(m)
             compact = true
         }
@@ -226,11 +227,11 @@ internal fun computePlayerGeometry(i: PlayerGeometryInput): PlayerGeometry {
         val colTop = top + topBar
         val colBottom = bottom - dp(12f)
         val colH = max(colBottom - colTop, dp(120f))
-        var m = regularMetrics(d)
+        var m = regularMetrics(d, i.fontScale)
         var gap = dp(14f)
         var compact = false
         if (m.columnFixed + 3f * gap > colH) {
-            m = compactMetrics(d)
+            m = compactMetrics(d, i.fontScale)
             compact = true
         }
         if (m.columnFixed + 3f * gap > colH) gap = max(dp(4f), (colH - m.columnFixed) / 3f)

@@ -52,6 +52,7 @@ fun MusicLocalScreen(repository: ChatRepository, contentPadding: PaddingValues) 
     val library by MusicPlayer.library.collectAsState()
     val current by MusicPlayer.current.collectAsState()
     val playing by MusicPlayer.playing.collectAsState()
+    val loading by MusicPlayer.loading.collectAsState()
     val listLoading by MusicPlayer.listLoading.collectAsState()
     val busy by MusicPlayer.busy.collectAsState()
     var menu by remember { mutableStateOf<MusicTrack?>(null) }
@@ -94,7 +95,7 @@ fun MusicLocalScreen(repository: ChatRepository, contentPadding: PaddingValues) 
         if (query.isBlank()) {
             item("hero") {
                 MusicHero(
-                    current = heroCurrent, playing = playing && heroCurrent != null, total = local.size,
+                    current = heroCurrent, playing = playing && heroCurrent != null, loading = loading && heroCurrent != null, total = local.size,
                     onToggle = {
                         when {
                             heroCurrent != null -> MusicPlayer.toggle()

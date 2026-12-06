@@ -12,31 +12,38 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
 import app.materialgram.core.ui.component.Button
 import app.materialgram.core.ui.component.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -81,7 +88,7 @@ internal fun PlaylistList(contentPadding: PaddingValues, onOpen: (String) -> Uni
     val favorites by MusicPlayer.favorites.collectAsState()
     var creating by remember { mutableStateOf(false) }
     val byKey = remember(library) { library.associateBy { it.key } }
-    val liked = remember(library, favorites) { library.filter { it.id in favorites } }
+    val liked = remember(library, favorites) { library.filter { it.key in favorites } }
     val query = MusicUi.query.trim()
     val visible = playlists.filter { query.isEmpty() || it.name.contains(query, true) }
 
@@ -203,7 +210,7 @@ internal fun PlaylistDetail(id: String, contentPadding: PaddingValues, onBack: (
     val byKey = remember(library) { library.associateBy { it.key } }
     // Пара «запись — трек»; трек null, если его сейчас нет в библиотеке.
     val rows: List<Pair<PlaylistEntry, MusicTrack?>> =
-        if (isFav) library.filter { it.id in favorites }.map { PlaylistEntry(it.id, it.title, it.artist) to it }
+        if (isFav) library.filter { it.key in favorites }.map { PlaylistEntry(it.key, it.title, it.artist) to it }
         else playlist!!.entries.map { it to byKey[it.key] }
     val playable = rows.mapNotNull { it.second }.distinctBy { it.id }
     val query = MusicUi.query.trim()
@@ -313,17 +320,42 @@ internal fun PlaylistDetail(id: String, contentPadding: PaddingValues, onBack: (
 
     if (adding && playlist != null) {
         val added = playlist.entries.mapTo(HashSet()) { it.key }
+        var pickerQuery by remember { mutableStateOf("") }
+        val filtered = remember(library, pickerQuery) { library.filter { it.matches(pickerQuery) } }
         ModalBottomSheet(onDismissRequest = { adding = false }) {
-            Text("Добавить треки", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 24.dp, bottom = 12.dp))
+            Text("Добавить треки", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 24.dp, bottom = 8.dp))
+            TextField(
+                value = pickerQuery,
+                onValueChange = { pickerQuery = it },
+                placeholder = { Text("Поиск музыки") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (pickerQuery.isNotEmpty()) {
+                        IconButton(onClick = { pickerQuery = "" }) {
+                            Icon(Icons.Filled.Close, contentDescription = tr("Очистить поиск"))
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = CircleShape,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                    unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                ),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            )
             LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                modifier = Modifier.navigationBarsPadding(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(SheetGap),
             ) {
-                if (library.isEmpty()) item { Text("Пока нет музыки", Modifier.padding(8.dp)) }
-                itemsIndexed(library, key = { _, t -> t.id }, contentType = { _, _ -> "library-track" }) { i, t ->
+                if (filtered.isEmpty()) item { Text(if (library.isEmpty()) "Пока нет музыки" else "Ничего не найдено", Modifier.padding(8.dp)) }
+                itemsIndexed(filtered, key = { _, t -> t.id }, contentType = { _, _ -> "library-track" }) { i, t ->
                     SheetAction(
                         t.title, if (t.key in added) Icons.Filled.CheckCircle else Icons.Filled.AddCircleOutline,
-                        segmentShape(i, library.size),
+                        segmentShape(i, filtered.size),
                         subtitle = t.artist.ifBlank { null },
                         onClick = { PlaylistStore.toggle(id, t) },
                     )
