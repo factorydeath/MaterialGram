@@ -283,7 +283,7 @@ fun MessageMenu(
                 val actionsEst = with(density) { (actions.size * 54 - 2).dp.roundToPx() }
                 var pillPx by remember { mutableStateOf(pillEst) }
                 var actionsPx by remember { mutableStateOf(actionsEst) }
-                val groupH = pillEst + actionsEst + msgH + timeEst + gap * 3
+                val groupH = pillPx + actionsPx + msgH + timeEst + gap * 3
                 val safeTop = maxOf(WindowInsets.systemBars.getTop(density), with(density) { 24.dp.roundToPx() }) + edge
                 val safeBottom = WindowInsets.systemBars.getBottom(density) + edge
                 // Меню сверху, сообщение под ним; вся группа по центру экрана, если помещается.

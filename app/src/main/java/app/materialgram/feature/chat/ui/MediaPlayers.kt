@@ -203,8 +203,17 @@ fun VideoViewerDialog(path: String, onDismiss: () -> Unit, onError: () -> Unit =
     var controls by remember { mutableStateOf(true) }
     var poke by remember { mutableIntStateOf(0) }
     var speedIndex by remember { mutableIntStateOf(1) }
+    var activeSurface by remember(player) { mutableStateOf<Surface?>(null) }
+    var dataSourceSet by remember(player) { mutableStateOf(false) }
 
-    DisposableEffect(player) { onDispose { runCatching { player.release() } } }
+    DisposableEffect(player) {
+        onDispose {
+            runCatching { player.setSurface(null) }
+            runCatching { player.release() }
+            activeSurface?.release()
+            activeSurface = null
+        }
+    }
 
     fun applySpeed() {
         runCatching { player.playbackParams = player.playbackParams.setSpeed(PlayerSpeeds[speedIndex]) }
@@ -274,25 +283,31 @@ fun VideoViewerDialog(path: String, onDismiss: () -> Unit, onError: () -> Unit =
                             surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                                 override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
                                     runCatching {
-                                        player.setSurface(Surface(texture))
-                                        player.setDataSource(path)
-                                        player.setOnVideoSizeChangedListener { _, vw, vh -> view.fit(vw, vh, crop = false) }
-                                        player.setOnPreparedListener {
-                                            duration = it.duration
-                                            prepared = true
-                                            it.start()
-                                            playing = true
+                                        val surface = Surface(texture)
+                                        activeSurface?.release()
+                                        activeSurface = surface
+                                        player.setSurface(surface)
+                                        if (!dataSourceSet) {
+                                            dataSourceSet = true
+                                            player.setDataSource(path)
+                                            player.setOnVideoSizeChangedListener { _, vw, vh -> view.fit(vw, vh, crop = false) }
+                                            player.setOnPreparedListener {
+                                                duration = it.duration
+                                                prepared = true
+                                                it.start()
+                                                playing = true
+                                            }
+                                            player.setOnCompletionListener {
+                                                playing = false
+                                                position = duration
+                                                controls = true
+                                            }
+                                            player.setOnErrorListener { _, _, _ ->
+                                                onError()
+                                                true
+                                            }
+                                            player.prepareAsync()
                                         }
-                                        player.setOnCompletionListener {
-                                            playing = false
-                                            position = duration
-                                            controls = true
-                                        }
-                                        player.setOnErrorListener { _, _, _ ->
-                                            onError()
-                                            true
-                                        }
-                                        player.prepareAsync()
                                     }
                                 }
 
@@ -300,7 +315,12 @@ fun VideoViewerDialog(path: String, onDismiss: () -> Unit, onError: () -> Unit =
                                     runCatching { view.fit(player.videoWidth, player.videoHeight, crop = false) }
                                 }
 
-                                override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean = true
+                                override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+                                    runCatching { player.setSurface(null) }
+                                    activeSurface?.release()
+                                    activeSurface = null
+                                    return true
+                                }
                                 override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
                             }
                         }

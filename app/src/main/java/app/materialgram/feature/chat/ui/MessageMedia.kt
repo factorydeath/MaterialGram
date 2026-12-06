@@ -191,15 +191,13 @@ fun MessageMedia(
 }
 
 private val InAppVideoExt = setOf("mp4", "m4v", "mkv", "webm", "mov", "3gp", "ts")
-private val InAppAudioExt = setOf("mp3", "m4a", "aac", "ogg", "oga", "opus", "wav", "flac")
 
-/** Файл, присланный «документом», но проигрываемый встроенным плеером (видео или аудио). */
+/** Файл-документ, являющийся видео: его можно открыть встроенным видеоплеером (аудио отдаём внешнему плееру). */
 internal fun isInAppPlayable(media: MediaItem): Boolean {
     if (media.kind != MediaKind.DOCUMENT) return false
     val mime = media.mimeType.lowercase()
     val ext = media.name.substringAfterLast('.', "").lowercase()
-    return mime.startsWith("video/") || mime.startsWith("audio/") ||
-            ext in InAppVideoExt || ext in InAppAudioExt
+    return mime.startsWith("video/") || ext in InAppVideoExt
 }
 
 /** Заглушка платного медиа: размытое превью, замок и цена в звёздах. */

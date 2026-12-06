@@ -279,6 +279,9 @@ class ChatRepository(
     /** Локальные черновики композера: ключ — чат + тема/ветка + фильтр «Избранного». */
     private val drafts = DraftStore(context)
 
+    /** Идентификатор каталога активного аккаунта для изоляции локальных кэшей и настроек. */
+    val accountDirName: String get() = telegram.accountDirName
+
     /** Уже скачанные файлы: путь известен сразу после перезапуска, без повторного запроса в TDLib. */
     private val mediaPaths = MediaPathStore(context, telegram.accountDirName)
 
@@ -474,7 +477,10 @@ class ChatRepository(
     private val inFlightDownloads = ConcurrentHashMap<Int, Int>()
 
     private fun fileFlow(fileId: Int): MutableStateFlow<FileState> {
-        if (fileFlows.size > 8192) fileFlows.clear() // файлы, которых нет на экране, больше не нужны
+        // Не очищаем всё разом: иначе живые экраны потеряют свои подписки на обновления.
+        if (fileFlows.size > 8192) {
+            fileFlows.entries.removeAll { it.value.subscriptionCount.value == 0 }
+        }
         return fileFlows.getOrPut(fileId) {
             // Сразу отдаём сохранённый путь: гифки, стикеры и медиа не мигают кнопкой «скачать».
             val cachedPath = mediaPaths.get(fileId)
@@ -1521,6 +1527,17 @@ class ChatRepository(
             returnDeletedFileStatistics = false,
             chatLimit = 0,
         ).getOrThrow()
+        withContext(Dispatchers.IO) {
+            if (everything) {
+                fileFlows.values.forEach { it.value = FileState() }
+            } else {
+                mediaPaths.pruneMissing()
+                fileFlows.values.forEach { flow ->
+                    val path = flow.value.path ?: return@forEach
+                    if (!File(path).exists()) flow.value = FileState()
+                }
+            }
+        }
         _storageAlert.value = null
         warnShown = false
         capShown = false
@@ -1799,7 +1816,7 @@ class ChatRepository(
         while (true) {
             val found = client.searchChatMessages(
                 chatId = chatId,
-                topicId = null,
+                topicId = topicParam(chatId),
                 query = query.trim(),
                 senderId = null,
                 fromMessageId = from,
@@ -1816,14 +1833,83 @@ class ChatRepository(
         }
     }
 
-    /** Сообщает TDLib, что чат открыт (ускоряет синхронизацию каналов, ботов и статусов прочтения). */
-    fun openChat(chatId: Long) {
-        scope.launch { runCatching { client.openChat(chatId = chatId) } }
+    private data class ChatScopeEntry(
+        val token: Long,
+        val topicId: Int,
+        val threadId: Long,
+        var savedTopicId: Long,
+        var savedTag: String,
+    )
+
+    private val openChatCounts = ConcurrentHashMap<Long, AtomicInteger>()
+    private val scopeTokens = java.util.concurrent.atomic.AtomicLong(0L)
+    private val chatScopeStacks = ConcurrentHashMap<Long, MutableList<ChatScopeEntry>>()
+
+    private fun applyTopChatScope(chatId: Long) {
+        val top = chatScopeStacks[chatId]?.lastOrNull()
+        setActiveTopic(chatId, top?.topicId ?: 0)
+        setActiveThread(chatId, top?.threadId ?: 0L)
+        setActiveSavedTopic(chatId, top?.savedTopicId ?: 0L)
+        setActiveSavedTag(chatId, top?.savedTag.orEmpty())
     }
 
-    /** Сообщает TDLib, что чат закрыт. */
+    /** Регистрирует открытый экран чата с учётом вложенности тем/веток и открывает чат в TDLib при первой сессии. */
+    fun pushChatScope(
+        chatId: Long,
+        topicId: Int = 0,
+        threadId: Long = 0L,
+        savedTopicId: Long = 0L,
+        savedTag: String = "",
+    ): Long {
+        val token = scopeTokens.incrementAndGet()
+        synchronized(chatScopeStacks) {
+            val stack = chatScopeStacks.getOrPut(chatId) { mutableListOf() }
+            stack.add(ChatScopeEntry(token, topicId, threadId, savedTopicId, savedTag))
+            applyTopChatScope(chatId)
+        }
+        openChat(chatId)
+        return token
+    }
+
+    fun updateSavedScope(chatId: Long, token: Long, savedTopicId: Long, savedTag: String) {
+        synchronized(chatScopeStacks) {
+            val stack = chatScopeStacks[chatId] ?: return
+            val entry = stack.lastOrNull { it.token == token } ?: return
+            entry.savedTopicId = savedTopicId
+            entry.savedTag = savedTag
+            if (stack.lastOrNull() === entry) applyTopChatScope(chatId)
+        }
+    }
+
+    /** Снимает сессию экрана чата и возвращает фильтры предыдущей (если она ещё открыта). */
+    fun popChatScope(chatId: Long, token: Long) {
+        synchronized(chatScopeStacks) {
+            val stack = chatScopeStacks[chatId]
+            if (stack != null) {
+                stack.removeAll { it.token == token }
+                if (stack.isEmpty()) chatScopeStacks.remove(chatId)
+                applyTopChatScope(chatId)
+            }
+        }
+        closeChat(chatId)
+    }
+
+    /** Сообщает TDLib, что чат открыт (ускоряет синхронизацию каналов, ботов и статусов прочтения). */
+    fun openChat(chatId: Long) {
+        val count = openChatCounts.computeIfAbsent(chatId) { AtomicInteger(0) }.incrementAndGet()
+        if (count == 1) {
+            scope.launch { runCatching { client.openChat(chatId = chatId) } }
+        }
+    }
+
+    /** Сообщает TDLib, что чат закрыт, когда закрывается последний экран этого чата. */
     fun closeChat(chatId: Long) {
-        scope.launch { runCatching { client.closeChat(chatId = chatId) } }
+        val counter = openChatCounts[chatId] ?: return
+        val count = counter.decrementAndGet()
+        if (count <= 0) {
+            openChatCounts.remove(chatId, counter)
+            scope.launch { runCatching { client.closeChat(chatId = chatId) } }
+        }
     }
 
     /** Сбрасывает одноразовую reply-клавиатуру бота в чате. */
@@ -2790,8 +2876,11 @@ class ChatRepository(
     /** Ставит реакцию или, если [remove], снимает свою. */
     suspend fun react(chatId: Long, messageId: Long, emoji: String, remove: Boolean = false) {
         val customId = if (emoji.startsWith("ce:")) emoji.removePrefix("ce:").toLongOrNull() else null
-        val type: dev.g000sha256.tdl.dto.ReactionType =
-            if (customId != null) ReactionTypeCustomEmoji(customEmojiId = customId) else ReactionTypeEmoji(emoji = emoji)
+        val type: dev.g000sha256.tdl.dto.ReactionType = when {
+            customId != null -> ReactionTypeCustomEmoji(customEmojiId = customId)
+            emoji == "⭐" -> dev.g000sha256.tdl.dto.ReactionTypePaid()
+            else -> ReactionTypeEmoji(emoji = emoji)
+        }
         if (remove) {
             client.removeMessageReaction(chatId = chatId, messageId = messageId, reactionType = type).getOrThrow()
         } else {
@@ -2855,9 +2944,16 @@ class ChatRepository(
         ReplyPreview(author, item.summary.ifEmpty { tr("Сообщение") }, item.emojis)
     }.getOrDefault(ReplyPreview("", "Сообщение недоступно"))
 
-    suspend fun editText(chatId: Long, messageId: Long, text: String, fromPlugin: Boolean = false) {
+    suspend fun editText(
+        chatId: Long,
+        messageId: Long,
+        text: String,
+        fromPlugin: Boolean = false,
+        customEmojis: List<CustomEmojiSpan> = emptyList(),
+    ) {
         // Правки плагина идут мимо хука before_edit, иначе плагин зациклится на собственных правках.
         val finalText = if (fromPlugin) text else plugins?.beforeEdit(chatId, messageId, text) ?: return
+        val effectiveEmojis = if (fromPlugin || finalText == text) customEmojis else emptyList()
         var messageId = messageId
         // Сразу после отправки TDLib иногда ещё не успевает синхронизировать сообщение
         // с серверной историей. В этот короткий момент editMessageText может вернуть
@@ -2871,7 +2967,7 @@ class ChatRepository(
                     messageId = messageId,
                     replyMarkup = null,
                     inputMessageContent = InputMessageText(
-                        text = buildFormattedText(finalText, emptyMap(), emptyList(), emptyList()),
+                        text = buildFormattedText(finalText, emptyMap(), effectiveEmojis, emptyList()),
                         linkPreviewOptions = null,
                         clearDraft = false,
                     ),
@@ -3329,6 +3425,23 @@ class ChatRepository(
         ),
     )
 
+    private suspend fun albumSendOptions(chatId: Long): MessageSendOptions {
+        val paidStars = chatPaidStars(chatId)
+        return MessageSendOptions(
+            suggestedPostInfo = null,
+            disableNotification = false,
+            fromBackground = false,
+            protectContent = false,
+            allowPaidBroadcast = false,
+            paidMessageStarCount = paidStars,
+            updateOrderOfInstalledStickerSets = false,
+            schedulingState = null,
+            effectId = 0L,
+            sendingId = 0,
+            onlyPreview = false,
+        ).withUniqueSendingId()
+    }
+
     /** Отправляет 2–10 фото одним альбомом; подпись цепляется к первому фото. */
     suspend fun sendPhotoAlbum(chatId: Long, paths: List<String>, caption: String = "") {
         val contents: List<InputMessageContent> = paths.take(10).mapIndexed { index, path ->
@@ -3351,7 +3464,7 @@ class ChatRepository(
             chatId = chatId,
             topicId = topicParam(chatId),
             replyTo = threadReply(chatId),
-            options = null,
+            options = albumSendOptions(chatId),
             inputMessageContents = contents.toTypedArray(),
         ).getOrThrow()
     }
@@ -3372,7 +3485,7 @@ class ChatRepository(
             chatId = chatId,
             topicId = topicParam(chatId),
             replyTo = threadReply(chatId),
-            options = null,
+            options = albumSendOptions(chatId),
             inputMessageContents = contents.toTypedArray(),
         ).getOrThrow()
     }
@@ -4097,14 +4210,12 @@ class ChatRepository(
                     ReactionItem("ce:${type.customEmojiId}", r.totalCount, r.isChosen, type.customEmojiId, recent)
                 is dev.g000sha256.tdl.dto.ReactionTypePaid ->
                     ReactionItem("⭐", r.totalCount, r.isChosen, paidStars = paidStars)
-                else -> null
             }
         }
 
-    private fun senderKey(sender: dev.g000sha256.tdl.dto.MessageSender): Long? = when (sender) {
+    private fun senderKey(sender: dev.g000sha256.tdl.dto.MessageSender): Long = when (sender) {
         is dev.g000sha256.tdl.dto.MessageSenderUser -> sender.userId
-        is dev.g000sha256.tdl.dto.MessageSenderChat -> -sender.chatId
-        else -> null
+        is dev.g000sha256.tdl.dto.MessageSenderChat -> sender.chatId
     }
 
     /**
@@ -4154,7 +4265,7 @@ class ChatRepository(
         val body = bodyOf(c, isOutgoing)
         val pollItem = (c as? MessagePoll)?.poll?.toItem()
         val locationItem = c.toLocationItem()
-        if (isOutgoing && locationItem != null && locationItem.isLive && locationItem.liveUntil > System.currentTimeMillis() / 1000) {
+        if (isOutgoing && id != 0L && locationItem != null && locationItem.isLive && locationItem.liveUntil > System.currentTimeMillis() / 1000) {
             LiveLocationSharer.track(chatId, id, locationItem.livePeriod, locationItem.liveUntil)
         }
         return MessageItem(
@@ -4729,8 +4840,25 @@ class ChatRepository(
             ?: client.getMe().getOrThrow().id.also { _ownUserId.value = it }
         // У «Избранного» id чата совпадает с id пользователя.
         val profile = profileAudios(meId)
-        val saved = sharedMessages(meId, limit = 500)
-            .mapNotNull { m -> m.media?.takeIf { it.kind == MediaKind.AUDIO } }
+        val saved = ArrayList<MediaItem>()
+        var fromId = 0L
+        repeat(3) {
+            val found = client.searchChatMessages(
+                chatId = meId,
+                topicId = null,
+                query = "",
+                senderId = null,
+                fromMessageId = fromId,
+                offset = 0,
+                limit = 100,
+                filter = SearchMessagesFilterAudio(),
+            ).getOrThrow()
+            val page = found.messages.orEmpty().filterNotNull()
+            if (page.isEmpty()) return@repeat
+            page.mapNotNullTo(saved) { m -> (m.content as? MessageAudio)?.audio?.toMediaItem() }
+            if (found.nextFromMessageId == 0L || found.nextFromMessageId == fromId) return@repeat
+            fromId = found.nextFromMessageId
+        }
         (profile + saved).distinctBy { it.fileId }
     }.getOrNull()
 
@@ -4779,12 +4907,8 @@ class ChatRepository(
             }
             is InternalLinkTypeChatInvite -> {
                 val info = client.checkChatInviteLink(inviteLink = normalized).getOrThrow()
-                targetChatId = if (info.chatId != 0L) {
-                    info.chatId
-                } else {
-                    client.joinChatByInviteLink(inviteLink = normalized).getOrThrow()
-                    client.checkChatInviteLink(inviteLink = normalized).getOrThrow().chatId
-                }
+                if (info.chatId == 0L) error(tr("Сначала вступите в этот чат или канал, затем импортируйте музыку"))
+                targetChatId = info.chatId
             }
             is InternalLinkTypeMessage -> {
                 val info = client.getMessageLinkInfo(url = normalized).getOrThrow()

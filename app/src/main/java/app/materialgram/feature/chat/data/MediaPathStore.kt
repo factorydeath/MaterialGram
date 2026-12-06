@@ -45,6 +45,13 @@ internal class MediaPathStore(context: Context, accountDir: String) {
         }
     }
 
+    fun pruneMissing() {
+        val stale = paths.entries.filter { !File(it.value).exists() }.map { it.key }
+        if (stale.isEmpty()) return
+        stale.forEach { paths.remove(it) }
+        persist()
+    }
+
     fun clear() {
         paths.clear()
         prefs.edit().clear().apply()

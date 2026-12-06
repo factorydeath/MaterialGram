@@ -9,6 +9,17 @@ import kotlinx.coroutines.flow.asStateFlow
 /** Один общий плеер для голосовых: одновременно звучит только одно сообщение. */
 object AudioPlayback {
     private var player: MediaPlayer? = null
+    private var prepared: Boolean = false
+    private var pendingSeek: Float? = null
+    private var stopActiveRound: (() -> Unit)? = null
+
+    internal fun setActiveRoundStop(stop: (() -> Unit)?) {
+        stopActiveRound = stop
+    }
+
+    internal fun clearActiveRoundStop(stop: () -> Unit) {
+        if (stopActiveRound === stop) stopActiveRound = null
+    }
 
     private val Speeds = listOf(1f, 1.5f, 2f)
     private val _current = MutableStateFlow<Int?>(null)
@@ -41,10 +52,15 @@ object AudioPlayback {
     }
 
     fun seekTo(fraction: Float) {
+        val f = fraction.coerceIn(0f, 1f)
         val p = player ?: return
+        if (!prepared) {
+            pendingSeek = f
+            _progress.value = f
+            return
+        }
         val total = runCatching { p.duration }.getOrDefault(0)
         if (total <= 0) return
-        val f = fraction.coerceIn(0f, 1f)
         runCatching { p.seekTo((f * total).toInt()) }
         _progress.value = f
     }
@@ -52,12 +68,14 @@ object AudioPlayback {
     fun toggle(fileId: Int, path: String) {
         val active = player
         if (_current.value == fileId && active != null) {
+            if (!prepared) return
             if (active.isPlaying) {
                 active.pause()
                 _playing.value = false
             } else {
-                // Музыка из настроек и голосовые не звучат одновременно.
+                // Музыка из настроек, кружки и голосовые не звучат одновременно.
                 MusicPlayer.pause()
+                stopActiveRound?.invoke()
                 active.start()
                 applySpeed(active)
                 _playing.value = true
@@ -65,10 +83,13 @@ object AudioPlayback {
             return
         }
         stop()
-        // Музыка из настроек и голосовые не звучат одновременно.
+        // Музыка из настроек, кружки и голосовые не звучат одновременно.
         MusicPlayer.pause()
+        stopActiveRound?.invoke()
         val p = MediaPlayer()
         player = p
+        prepared = false
+        pendingSeek = null
         _current.value = fileId
         _playing.value = false
         _progress.value = 0f
@@ -84,6 +105,14 @@ object AudioPlayback {
                 if (player !== mp) {
                     runCatching { mp.release() }
                     return@setOnPreparedListener
+                }
+                prepared = true
+                val seekFrac = pendingSeek
+                pendingSeek = null
+                val dur = runCatching { mp.duration }.getOrDefault(0)
+                if (seekFrac != null && dur > 0) {
+                    runCatching { mp.seekTo((seekFrac * dur).toInt()) }
+                    _progress.value = seekFrac
                 }
                 mp.start()
                 applySpeed(mp)
@@ -106,6 +135,8 @@ object AudioPlayback {
     fun stop() {
         runCatching { player?.release() }
         player = null
+        prepared = false
+        pendingSeek = null
         _current.value = null
         _playing.value = false
         _progress.value = 0f

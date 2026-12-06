@@ -27,5 +27,5 @@ suspend fun TdlClient.openComments(chatId: Long, messageId: Long): ThreadTarget?
 
 /** Загрузка комментариев (новые первыми, как обычная история). fromMessageId = 0 для первой порции. */
 suspend fun TdlClient.loadComments(target: ThreadTarget, fromMessageId: Long = 0L, limit: Int = 50): List<Message> =
-    getMessageThreadHistory(target.rootChatId, target.rootMessageId, fromMessageId, 0, limit)
+    getMessageThreadHistory(target.discussionChatId, target.threadId, fromMessageId, 0, limit)
         .okOrNull()?.messages?.filterNotNull().orEmpty()

@@ -113,15 +113,20 @@ fun CommentsScreen(
         maxOf(WindowInsets.ime.getBottom(density), WindowInsets.navigationBars.getBottom(density)).toDp()
     }
 
-    // Низ списка — самые новые: держимся за них при первой загрузке и после отправки.
-    // При подгрузке старых комментариев последний id не меняется, поэтому список не прыгает.
+    // При reverseLayout индекс 0 — самый новый комментарий внизу; подгрузка старых не сдвигает экран.
     LaunchedEffect(state.comments.lastOrNull()?.id) {
-        if (state.comments.isNotEmpty()) listState.animateScrollToItem(state.comments.lastIndex)
+        if (state.comments.isNotEmpty() && listState.firstVisibleItemIndex <= 2) {
+            listState.animateScrollToItem(0)
+        }
     }
     LaunchedEffect(listState, state.canLoadMore) {
         if (!state.canLoadMore) return@LaunchedEffect
-        snapshotFlow { listState.firstVisibleItemIndex }.collect { index ->
-            if (index <= 2) viewModel.loadMore()
+        snapshotFlow {
+            val total = listState.layoutInfo.totalItemsCount
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            total > 0 && lastVisible >= total - 3
+        }.collect { nearTop ->
+            if (nearTop) viewModel.loadMore()
         }
     }
 
@@ -142,6 +147,7 @@ fun CommentsScreen(
                 else -> LazyColumn(
                     Modifier.fillMaxSize(),
                     state = listState,
+                    reverseLayout = true,
                     contentPadding = PaddingValues(
                         start = 12.dp,
                         end = 12.dp,
@@ -150,15 +156,15 @@ fun CommentsScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    items(state.comments.asReversed(), key = { it.id }, contentType = { "comment" }) { msg ->
+                        CommentRow(msg, state.senders[senderKey(msg)], prefs)
+                    }
                     if (state.loadingMore) {
                         item(key = "comments-loading-more") {
                             Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                                 LoadingIndicator(Modifier.size(22.dp), contained = true)
                             }
                         }
-                    }
-                    items(state.comments, key = { it.id }, contentType = { "comment" }) { msg ->
-                        CommentRow(msg, state.senders[senderKey(msg)], prefs)
                     }
                 }
             }

@@ -268,7 +268,9 @@ fun VideoNoteRecorderOverlay(
         onDispose {
             closed = true
             handle.finish(send = false)
-            runCatching { ProcessCameraProvider.getInstance(context).get().unbindAll() }
+            if (!handle.awaitingFinalize) {
+                runCatching { ProcessCameraProvider.getInstance(context).get().unbindAll() }
+            }
         }
     }
 
@@ -330,6 +332,7 @@ fun VideoNoteRecorderOverlay(
                 .withAudioEnabled()
                 .start(executor) { event ->
                     if (event is VideoRecordEvent.Finalize) {
+                        handle.awaitingFinalize = false
                         if (!event.hasError() && file.length() > 0) handle.segments.add(file) else file.delete()
                         if (handle.switching && !handle.finishRequested) {
                             // Переворот камеры посреди записи: кусок закрыт, переключаем объектив и продолжим.
@@ -350,6 +353,9 @@ fun VideoNoteRecorderOverlay(
                                     handle.delivered = true
                                     close()
                                 }
+                            }
+                            if (closed) {
+                                runCatching { ProcessCameraProvider.getInstance(context).get().unbindAll() }
                             }
                         }
                     }
@@ -661,6 +667,8 @@ private class RecordingHandle {
     var finished: Boolean = false
     /** Результат уже передан в отправку: не отправляем один и тот же ролик дважды. */
     var delivered: Boolean = false
+    /** Ожидается Finalize от Recorder: камеру нельзя unbind-ить в onDispose до завершения записи файла. */
+    var awaitingFinalize: Boolean = false
 
     fun finish(send: Boolean) {
         if (finished) return
@@ -687,7 +695,8 @@ private class RecordingHandle {
         }
         recording = null
         if (switching) finishRequested = true
-        runCatching { r.stop() }
+        awaitingFinalize = send
+        if (runCatching { r.stop() }.isFailure) awaitingFinalize = false
     }
 
     var pendingDeliver: ((List<File>) -> Unit)? = null

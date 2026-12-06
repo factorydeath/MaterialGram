@@ -78,12 +78,14 @@ fun CommentsButton(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(modifier = Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.ChatBubble, contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelLarge,
                     color = content,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = 8.dp),
                 )
                 Spacer(Modifier.width(12.dp))
