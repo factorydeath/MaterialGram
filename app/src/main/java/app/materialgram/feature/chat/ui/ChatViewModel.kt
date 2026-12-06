@@ -76,11 +76,15 @@ class ChatViewModel(
      */
     val draftKey: String get() = "draft_${chatId}_${topicId}_${threadId}_${savedTopicId}_${savedTag}"
 
-    fun loadDraft(): ChatDraft? = repository.loadDraft(draftKey)
+    /** Облачный черновик есть только у основного чата: темы, ветки и «Избранное» остаются локальными. */
+    private val cloudDraftChatId: Long? get() =
+        chatId.takeIf { topicId == 0 && threadId == 0L && savedTopicId == 0L && savedTag.isEmpty() }
 
-    fun saveDraft(draft: ChatDraft) = repository.saveDraft(draftKey, draft)
+    fun loadDraft(): ChatDraft? = repository.loadDraft(draftKey, cloudDraftChatId)
 
-    fun clearDraft() = repository.clearDraft(draftKey)
+    fun saveDraft(draft: ChatDraft) = repository.saveDraft(draftKey, draft, cloudDraftChatId)
+
+    fun clearDraft() = repository.clearDraft(draftKey, cloudDraftChatId)
 
     private val scopeToken = repository.pushChatScope(
         chatId = chatId,

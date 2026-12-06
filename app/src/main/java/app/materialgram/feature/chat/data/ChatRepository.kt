@@ -51,7 +51,10 @@ import dev.g000sha256.tdl.dto.EmojiStatusTypeCustomEmoji
 import dev.g000sha256.tdl.dto.EmojiStatusTypeUpgradedGift
 import dev.g000sha256.tdl.dto.File as TdFile
 import dev.g000sha256.tdl.dto.FormattedText
+import dev.g000sha256.tdl.dto.UpdateChatDraftMessage
 import dev.g000sha256.tdl.dto.UpdateChatEmojiStatus
+import dev.g000sha256.tdl.dto.DraftMessage
+import dev.g000sha256.tdl.dto.DraftMessageContentText
 import dev.g000sha256.tdl.dto.UpdateChatLastMessage
 import dev.g000sha256.tdl.dto.UpdateChatNotificationSettings
 import dev.g000sha256.tdl.dto.UpdateChatPhoto
@@ -239,6 +242,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -455,6 +459,7 @@ class ChatRepository(
         val pinnedLists: Set<Int> = emptySet(),
         val lastReadOutboxId: Long = 0L,
         val emojiStatusId: Long = 0L,
+        val draftText: String = "",
     )
 
     private fun EmojiStatus?.customEmojiId(): Long = when (val t = this?.type) {
@@ -632,6 +637,14 @@ class ChatRepository(
         publish()
     }
 
+    private fun applyChatDraft(update: UpdateChatDraftMessage) {
+        chatStates.update { map ->
+            val state = map[update.chatId] ?: return@update map
+            map + (update.chatId to state.copy(draftText = update.draftMessage.previewText()))
+        }
+        publish()
+    }
+
     private fun applyChatNotificationSettings(update: UpdateChatNotificationSettings) {
         chatStates.update { map ->
             val state = map[update.chatId] ?: return@update map
@@ -760,6 +773,7 @@ class ChatRepository(
             pinnedLists = chat.positions.filter { it.isPinned }.mapNotNull { pinKey(it.list) }.toSet(),
             lastReadOutboxId = chat.lastReadOutboxMessageId,
             emojiStatusId = chat.emojiStatus.customEmojiId(),
+            draftText = chat.draftMessage.previewText(),
         )
     }
 
@@ -794,6 +808,7 @@ class ChatRepository(
         client.newChatUpdates.collectSafe("newChat") { update ->
             if (_ownUserId.value == 0L) runCatching { _ownUserId.value = client.getMe().getOrThrow().id }
             val chat = update.chat
+            cloudDraftOf(chat.id, chat.draftMessage)
             val state = chatStateOf(chat)
             chatStates.update { it + (chat.id to state) }
             replayChatUpdates(chat.id)
@@ -850,6 +865,14 @@ class ChatRepository(
                 return@collectSafe
             }
             applyChatPosition(update)
+        }
+        client.chatDraftMessageUpdates.collectSafe("chatDraft") { update ->
+            cloudDraftOf(update.chatId, update.draftMessage)
+            if (!chatStates.value.containsKey(update.chatId)) {
+                bufferChatUpdate(update.chatId) { applyChatDraft(update) }
+                return@collectSafe
+            }
+            applyChatDraft(update)
         }
         client.chatNotificationSettingsUpdates.collectSafe("chatNotifSettings") { update ->
             if (!chatStates.value.containsKey(update.chatId)) {
@@ -4073,6 +4096,7 @@ class ChatRepository(
                 lastRead = state.lastMessage?.let { it.isOutgoing && it.id <= state.lastReadOutboxId } == true,
                 lastMessageEmojis = state.lastMessage?.emojis.orEmpty(),
                 emojiStatusId = state.emojiStatusId,
+                draftText = state.draftText,
             )
         }
         _chats.value = all.filter { it.order != 0L }.sortedByDescending { it.order }
@@ -4798,6 +4822,7 @@ class ChatRepository(
         /** Сколько неизвестных чатов держим в буфере обновлений и сколько обновлений на чат. */
         const val MAX_PENDING_CHAT_UPDATES = 256
         const val MAX_PENDING_UPDATES_PER_CHAT = 8
+        const val CLOUD_DRAFT_DELAY_MS = 800L
 
         /** После стольких ошибок обработчиков перечитываем состояние с сервера. */
         const val COLLECTOR_ERRORS_BEFORE_RESYNC = 5
@@ -5124,16 +5149,87 @@ class ChatRepository(
         Unit
     }
 
-    fun loadDraft(key: String): ChatDraft? = drafts.load(key)
+    /** Черновики основного чата, лежащие в облаке Telegram: чат -> черновик. */
+    private val cloudDrafts = ConcurrentHashMap<Long, ChatDraft>()
+    private val cloudDraftJobs = ConcurrentHashMap<Long, Job>()
 
-    fun saveDraft(key: String, draft: ChatDraft) = drafts.save(key, draft)
+    private fun DraftMessage?.previewText(): String =
+        ((this?.content as? DraftMessageContentText)?.text?.text).orEmpty().trim().replace('\n', ' ')
 
-    fun clearDraft(key: String) = drafts.clear(key)
+    private fun cloudDraftOf(chatId: Long, draft: DraftMessage?) {
+        val text = draft?.content as? DraftMessageContentText
+        if (draft == null || text == null || text.text.text.isEmpty()) {
+            cloudDrafts.remove(chatId)
+            return
+        }
+        cloudDrafts[chatId] = ChatDraft(
+            text = text.text.text,
+            emojis = text.text.entities.orEmpty().filterNotNull().mapNotNull { e ->
+                (e.type as? TextEntityTypeCustomEmoji)?.let { DraftEmoji(e.offset, e.length, it.customEmojiId) }
+            },
+            replyToId = (draft.replyTo as? InputMessageReplyToMessage)?.messageId?.takeIf { it != 0L },
+            updatedAt = draft.date * 1000L,
+        )
+    }
+
+    /**
+     * Локальный черновик или облачный, смотря какой новее. Облачный есть только у основного чата:
+     * темы форумов, ветки и «Избранное» синхронизировать нечем.
+     */
+    fun loadDraft(key: String, cloudChatId: Long? = null): ChatDraft? {
+        val local = drafts.load(key)
+        val cloud = cloudChatId?.let { cloudDrafts[it] }
+        return if (cloud != null && (local == null || cloud.updatedAt > local.updatedAt)) cloud else local
+    }
+
+    /** Сохраняет черновик на устройстве и, для основного чата, в облаке (с задержкой, без спама запросов). */
+    fun saveDraft(key: String, draft: ChatDraft, cloudChatId: Long? = null) {
+        drafts.save(key, draft)
+        if (cloudChatId != null && draft.editMessageId == null) pushCloudDraft(cloudChatId, draft)
+    }
+
+    fun clearDraft(key: String, cloudChatId: Long? = null) {
+        drafts.clear(key)
+        if (cloudChatId == null) return
+        cloudDraftJobs.remove(cloudChatId)?.cancel()
+        if (cloudDrafts.containsKey(cloudChatId)) pushCloudDraft(cloudChatId, null)
+    }
+
+    private fun pushCloudDraft(chatId: Long, draft: ChatDraft?) {
+        val current = cloudDrafts[chatId]
+        if (draft == null && current == null) return
+        if (draft != null && current != null && current.text == draft.text &&
+            current.emojis == draft.emojis && current.replyToId == draft.replyToId
+        ) return
+        cloudDraftJobs.remove(chatId)?.cancel()
+        cloudDraftJobs[chatId] = scope.launch {
+            delay(CLOUD_DRAFT_DELAY_MS)
+            val message = draft?.takeIf { it.text.isNotEmpty() }?.let {
+                DraftMessage(
+                    replyTo = it.replyToId?.let { id ->
+                        InputMessageReplyToMessage(messageId = id, quote = null, checklistTaskId = 0, pollOptionId = "")
+                    },
+                    date = 0,
+                    content = DraftMessageContentText(
+                        text = FormattedText(
+                            text = it.text,
+                            entities = it.emojis.map { e -> TextEntity(e.offset, e.length, TextEntityTypeCustomEmoji(e.id)) }.toTypedArray(),
+                        ),
+                        linkPreviewOptions = null,
+                    ),
+                    effectId = 0L,
+                    suggestedPostInfo = null,
+                )
+            }
+            runCatching { client.setChatDraftMessage(chatId, null, message) }
+        }
+    }
 
     /** Удаляет все черновики сообщений в Telegram и локальные копии. */
     suspend fun clearAllDrafts() {
         client.clearAllDraftMessages(excludeSecretChats = false).getOrThrow()
         drafts.clearAll()
+        cloudDrafts.clear()
     }
 
     /** Добавляет контакт по номеру телефона и открывает с ним чат, если он зарегистрирован. */

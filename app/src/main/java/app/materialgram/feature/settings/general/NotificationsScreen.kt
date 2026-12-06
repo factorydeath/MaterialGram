@@ -8,7 +8,22 @@ import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Person
+import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import app.materialgram.core.settings.NotificationPrefs
+import app.materialgram.core.telegram.getOrThrow
+import app.materialgram.core.telegram.okOrNull
+import dev.g000sha256.tdl.dto.ScopeNotificationSettings
+import dev.g000sha256.tdl.TdlClient
+import dev.g000sha256.tdl.dto.NotificationSettingsScope
+import dev.g000sha256.tdl.dto.NotificationSettingsScopeChannelChats
+import dev.g000sha256.tdl.dto.NotificationSettingsScopeGroupChats
+import dev.g000sha256.tdl.dto.NotificationSettingsScopePrivateChats
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,21 +54,73 @@ private fun enabledLabel(enabled: Boolean) = if (enabled) "Включены" els
 
 private enum class NotificationDialog { CallVibration, Ringtone, Repeat, Reset }
 
+private enum class NotificationScope {
+    PrivateChats, Groups, Channels;
+
+    fun scope(): NotificationSettingsScope = when (this) {
+        PrivateChats -> NotificationSettingsScopePrivateChats()
+        Groups -> NotificationSettingsScopeGroupChats()
+        Channels -> NotificationSettingsScopeChannelChats()
+    }
+
+    fun write(prefs: NotificationPrefs, enabled: Boolean): NotificationPrefs = when (this) {
+        PrivateChats -> prefs.copy(privateChats = enabled)
+        Groups -> prefs.copy(groups = enabled)
+        Channels -> prefs.copy(channels = enabled)
+    }
+}
+
 @Composable
 fun NotificationsScreen(
     settings: SettingsRepository,
+    client: TdlClient,
     contentPadding: PaddingValues,
     onNavigate: (app.materialgram.feature.settings.SettingsPage) -> Unit = {},
 ) {
     val n by settings.notifications.collectAsState()
     var dialog by remember { mutableStateOf<NotificationDialog?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    // Переключатели личных чатов, групп и каналов хранятся в Telegram: на других устройствах они те же.
+    LaunchedEffect(Unit) {
+        for (target in NotificationScope.entries) {
+            val remote = client.getScopeNotificationSettings(target.scope()).okOrNull() ?: continue
+            settings.updateNotifications { target.write(it, remote.muteFor == 0) }
+        }
+    }
+    fun syncScope(target: NotificationScope, enabled: Boolean) {
+        settings.updateNotifications { target.write(it, enabled) }
+        scope.launch {
+            val failure = runCatching {
+                val current = client.getScopeNotificationSettings(target.scope()).getOrThrow()
+                client.setScopeNotificationSettings(
+                    target.scope(),
+                    ScopeNotificationSettings(
+                        muteFor = if (enabled) 0 else Int.MAX_VALUE,
+                        soundId = current.soundId,
+                        showPreview = current.showPreview,
+                        useDefaultMuteStories = current.useDefaultMuteStories,
+                        muteStories = current.muteStories,
+                        storySoundId = current.storySoundId,
+                        showStoryPoster = current.showStoryPoster,
+                        disablePinnedMessageNotifications = current.disablePinnedMessageNotifications,
+                        disableMentionNotifications = current.disableMentionNotifications,
+                    ),
+                ).getOrThrow()
+            }.exceptionOrNull() ?: return@launch
+            if (failure is CancellationException) throw failure
+            settings.updateNotifications { target.write(it, !enabled) }
+            Toast.makeText(context, failure.message ?: tr("Не удалось сохранить настройку"), Toast.LENGTH_SHORT).show()
+        }
+    }
 
     SettingsPageColumn(contentPadding) {
         SectionLabel("Уведомления из чатов")
         SettingGroup {
-            item { SwitchRow("Личные чаты", n.privateChats, { v -> settings.updateNotifications { it.copy(privateChats = v) } }, subtitle = enabledLabel(n.privateChats), icon = Icons.Filled.Person) }
-            item { SwitchRow("Группы", n.groups, { v -> settings.updateNotifications { it.copy(groups = v) } }, subtitle = enabledLabel(n.groups), icon = Icons.Filled.Group) }
-            item { SwitchRow("Каналы", n.channels, { v -> settings.updateNotifications { it.copy(channels = v) } }, subtitle = enabledLabel(n.channels), icon = Icons.Filled.Campaign) }
+            item { SwitchRow("Личные чаты", n.privateChats, { v -> syncScope(NotificationScope.PrivateChats, v) }, subtitle = enabledLabel(n.privateChats), icon = Icons.Filled.Person) }
+            item { SwitchRow("Группы", n.groups, { v -> syncScope(NotificationScope.Groups, v) }, subtitle = enabledLabel(n.groups), icon = Icons.Filled.Group) }
+            item { SwitchRow("Каналы", n.channels, { v -> syncScope(NotificationScope.Channels, v) }, subtitle = enabledLabel(n.channels), icon = Icons.Filled.Campaign) }
             item { SwitchRow("Истории", n.stories, { v -> settings.updateNotifications { it.copy(stories = v) } }, subtitle = enabledLabel(n.stories), icon = Icons.Filled.AutoStories) }
             item { SwitchRow("Реакции", n.reactions, { v -> settings.updateNotifications { it.copy(reactions = v) } }, subtitle = enabledLabel(n.reactions), icon = Icons.Filled.Favorite) }
         }

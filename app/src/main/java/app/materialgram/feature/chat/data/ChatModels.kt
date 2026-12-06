@@ -55,6 +55,8 @@ data class ChatItem(
     val lastMessageEmojis: List<CustomEmojiSpan> = emptyList(),
     /** Эмодзи-статус пользователя/канала (0 — нет). */
     val emojiStatusId: Long = 0L,
+    /** Облачный черновик основного чата одной строкой; пусто — черновика нет. */
+    val draftText: String = "",
 )
 
 /** Папка с чатами. */
