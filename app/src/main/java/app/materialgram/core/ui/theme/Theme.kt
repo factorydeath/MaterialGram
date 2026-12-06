@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.DeviceFontFamilyName
 import androidx.compose.ui.text.font.Font
@@ -302,35 +304,40 @@ private fun expressiveTypography(family: FontFamily, weightShift: Int, italic: B
         if (italic) r = r.copy(fontStyle = FontStyle.Italic)
         return r
     }
+    // Переносы: заголовки и подписи кнопок балансируются (без одиноких слов на строке),
+    // абзацы переносятся по качеству абзаца, длинные слова в пояснениях — с дефисом.
+    fun TextStyle.heading() = copy(lineBreak = LineBreak.Heading)
+    fun TextStyle.paragraph(hyphenate: Boolean) =
+        copy(lineBreak = LineBreak.Paragraph, hyphens = if (hyphenate) Hyphens.Auto else Hyphens.None)
     return t.copy(
         displayLarge = t.displayLarge.styled(),
         displayMedium = t.displayMedium.styled(),
         displaySmall = t.displaySmall.styled(),
-        headlineLarge = t.headlineLarge.styled(FontWeight.SemiBold),
-        headlineMedium = t.headlineMedium.styled(FontWeight.SemiBold),
-        headlineSmall = t.headlineSmall.styled(FontWeight.SemiBold),
-        titleLarge = t.titleLarge.styled(FontWeight.SemiBold),
-        titleMedium = t.titleMedium.styled(FontWeight.SemiBold),
-        titleSmall = t.titleSmall.styled(FontWeight.SemiBold),
+        headlineLarge = t.headlineLarge.styled(FontWeight.SemiBold).heading(),
+        headlineMedium = t.headlineMedium.styled(FontWeight.SemiBold).heading(),
+        headlineSmall = t.headlineSmall.styled(FontWeight.SemiBold).heading(),
+        titleLarge = t.titleLarge.styled(FontWeight.SemiBold).heading(),
+        titleMedium = t.titleMedium.styled(FontWeight.SemiBold).heading(),
+        titleSmall = t.titleSmall.styled(FontWeight.SemiBold).heading(),
         bodyLarge = t.bodyLarge.styled(),
-        bodyMedium = t.bodyMedium.styled(),
-        bodySmall = t.bodySmall.styled(),
-        labelLarge = t.labelLarge.styled(FontWeight.Medium),
-        labelMedium = t.labelMedium.styled(FontWeight.Medium),
+        bodyMedium = t.bodyMedium.styled().paragraph(hyphenate = true),
+        bodySmall = t.bodySmall.styled().paragraph(hyphenate = true),
+        labelLarge = t.labelLarge.styled(FontWeight.Medium).heading(),
+        labelMedium = t.labelMedium.styled(FontWeight.Medium).heading(),
         labelSmall = t.labelSmall.styled(FontWeight.Medium),
         displayLargeEmphasized = t.displayLargeEmphasized.styled(FontWeight.Bold),
         displayMediumEmphasized = t.displayMediumEmphasized.styled(FontWeight.Bold),
         displaySmallEmphasized = t.displaySmallEmphasized.styled(FontWeight.Bold),
         headlineLargeEmphasized = t.headlineLargeEmphasized.styled(FontWeight.Bold),
         headlineMediumEmphasized = t.headlineMediumEmphasized.styled(FontWeight.Bold),
-        headlineSmallEmphasized = t.headlineSmallEmphasized.styled(FontWeight.Bold),
-        titleLargeEmphasized = t.titleLargeEmphasized.styled(FontWeight.Bold),
-        titleMediumEmphasized = t.titleMediumEmphasized.styled(FontWeight.Bold),
+        headlineSmallEmphasized = t.headlineSmallEmphasized.styled(FontWeight.Bold).heading(),
+        titleLargeEmphasized = t.titleLargeEmphasized.styled(FontWeight.Bold).heading(),
+        titleMediumEmphasized = t.titleMediumEmphasized.styled(FontWeight.Bold).heading(),
         titleSmallEmphasized = t.titleSmallEmphasized.styled(FontWeight.Bold),
         bodyLargeEmphasized = t.bodyLargeEmphasized.styled(FontWeight.SemiBold),
         bodyMediumEmphasized = t.bodyMediumEmphasized.styled(FontWeight.SemiBold),
         bodySmallEmphasized = t.bodySmallEmphasized.styled(FontWeight.SemiBold),
-        labelLargeEmphasized = t.labelLargeEmphasized.styled(FontWeight.Bold),
+        labelLargeEmphasized = t.labelLargeEmphasized.styled(FontWeight.Bold).heading(),
         labelMediumEmphasized = t.labelMediumEmphasized.styled(FontWeight.Bold),
         labelSmallEmphasized = t.labelSmallEmphasized.styled(FontWeight.Bold),
     )

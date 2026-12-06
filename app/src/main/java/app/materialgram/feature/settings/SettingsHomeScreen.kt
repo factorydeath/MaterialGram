@@ -163,6 +163,7 @@ enum class SettingsPage(val title: String) {
     About("О приложении"),
     Blocked("Чёрный список"),
     Websites("Авторизованные сайты"),
+    Passkeys("Ключи доступа"),
     Extras("Настройки клиента"),
     Ghost("Режим призрака"),
     Spy("Шпион"),
@@ -184,7 +185,7 @@ enum class SettingsPage(val title: String) {
     /** Страница, на которую ведёт «Назад». */
     val parent: SettingsPage
         get() = when (this) {
-            Blocked, Websites -> Privacy
+            Blocked, Websites, Passkeys -> Privacy
             NotificationExceptions -> Notifications
             DataStorage, NetworkUsage, Stickers, Language, PowerSaving, Bypass -> SystemHub
             CreateGroup, CreateChannel -> CreateHub

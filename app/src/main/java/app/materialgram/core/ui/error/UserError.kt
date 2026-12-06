@@ -107,6 +107,13 @@ private fun rawMessageError(
             technical,
             retryable = false,
         )
+        raw.contains("FRESH_RESET_AUTHORISATION_FORBIDDEN", ignoreCase = true) ||
+            raw.contains("FRESH_CHANGE_", ignoreCase = true) -> UserError(
+            title,
+            tr("Telegram не разрешает менять настройки входа в только что созданной сессии. Повторите через 24 часа после входа."),
+            technical,
+            retryable = false,
+        )
         code == 420 || raw.contains("FROZEN", ignoreCase = true) -> UserError(
             title,
             tr("Аккаунт временно ограничен Telegram. Повторное действие сейчас недоступно."),

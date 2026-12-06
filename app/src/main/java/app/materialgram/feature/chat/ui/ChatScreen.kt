@@ -2715,7 +2715,10 @@ private fun MessageRow(
 
         val containerWidthDp = if (paneWidthDp > 0f) paneWidthDp else androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
         val groupReserve = if (!mine && viewModel.state.value.isGroup) chatAvatarSize + 14 else 0
-        val maxBubbleWidth = ((containerWidthDp * bubbleMaxWidthPercent / 100f) - groupReserve).coerceIn(220f, 440f).dp
+        // Кружок при просмотре увеличивается — ему нужна вся доступная ширина, а не лимит пузыря.
+        val roundOnly = bareMedia && m.media?.kind == MediaKind.VIDEO_NOTE
+        val maxBubbleWidth = if (roundOnly) (containerWidthDp - groupReserve - 16f).coerceAtLeast(220f).dp
+        else ((containerWidthDp * bubbleMaxWidthPercent / 100f) - groupReserve).coerceIn(220f, 440f).dp
         Column(
             Modifier
                 .widthIn(max = maxBubbleWidth)

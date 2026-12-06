@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -61,10 +62,13 @@ fun MessageNoteDialog(
         },
         confirmButton = { TextButton(onClick = { onSave(text) }) { Text(tr("Сохранить")) } },
         dismissButton = {
-            Column {
-                if (onDelete != null) TextButton(onClick = onDelete) { Text(tr("Удалить заметку")) }
-                TextButton(onClick = onDismiss) { Text(tr("Отмена")) }
+            if (onDelete != null) {
+                TextButton(
+                    onClick = onDelete,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text(tr("Удалить")) }
             }
+            TextButton(onClick = onDismiss) { Text(tr("Отмена")) }
         },
     )
 }

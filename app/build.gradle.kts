@@ -157,6 +157,8 @@ dependencies {
     // JNA: вызов libtgwsproxy.so (встроенный обход блокировок)
     implementation("net.java.dev.jna:jna:5.14.0@aar")
 
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
 

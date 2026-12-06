@@ -107,7 +107,7 @@ fun PrivacyScreen(
                     "Ключи доступа",
                     icon = Icons.Filled.Key,
                     value = sec.passkeys?.let { if (it == 0) "Выкл." else it.toString() } ?: "…",
-                    onClick = { toast(tr("Добавление ключей доступа пока не поддерживается")) },
+                    onClick = { onNavigate(SettingsPage.Passkeys) },
                 )
             }
             item {

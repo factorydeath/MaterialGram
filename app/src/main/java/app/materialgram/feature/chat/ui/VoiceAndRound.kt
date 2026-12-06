@@ -62,6 +62,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -78,6 +79,7 @@ import kotlinx.coroutines.flow.flowOf
 /** Голосовые и кружки меньше этого размера скачиваются сами, как в официальном клиенте. */
 private const val AutoDownloadLimit = 8L shl 20
 private const val WaveBars = 36
+private val RoundSize = 200.dp
 
 private fun formatDuration(seconds: Int): String = "%d:%02d".format(seconds / 60, seconds % 60)
 
@@ -252,6 +254,12 @@ fun VideoNoteView(media: MediaItem, viewModel: ChatViewModel, full: FileState, t
     val fadeSpec: FiniteAnimationSpec<Float> = if (lowTier) tween(100) else motion.defaultEffectsSpec()
     val overlayAlpha by animateFloatAsState(if (playing) 0f else 1f, fadeSpec, label = "roundOverlayAlpha")
 
+    // При просмотре кружок плавно увеличивается почти на всю ширину экрана, после — возвращается.
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val expanded = (screenWidth * 0.75f).coerceIn(RoundSize, 320.dp)
+    val sizeSpec: FiniteAnimationSpec<Dp> = if (lowTier) tween(160) else motion.defaultSpatialSpec()
+    val roundSize by animateDpAsState(if (playing) expanded else RoundSize, sizeSpec, label = "roundSize")
+
     // Время отправки — ВНЕ круга (под ним), чтобы не перекрывать видео и не обрезаться обводкой.
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
     Box(contentAlignment = Alignment.Center) {
@@ -263,7 +271,7 @@ fun VideoNoteView(media: MediaItem, viewModel: ChatViewModel, full: FileState, t
                     if (playing) shownPlayProgress
                     else if (full.total > 0) full.downloaded.toFloat() / full.total else 0f
                 },
-                modifier = Modifier.size(214.dp),
+                modifier = Modifier.size(roundSize + 14.dp),
                 color = MaterialTheme.colorScheme.primary,
                 strokeWidth = 4.dp,
                 wavelength = 40.dp,
@@ -271,12 +279,12 @@ fun VideoNoteView(media: MediaItem, viewModel: ChatViewModel, full: FileState, t
         }
         Box(
             Modifier
-                .size(200.dp)
+                .size(roundSize)
                 .clip(CircleShape)
                 // Кружок — это само видео, а не карточка на подложке: фон только внутри круга,
                 // чтобы до загрузки превью не просвечивал чат.
                 .background(Color.Black)
-                .clickable {
+                .clickable(role = Role.Button, onClickLabel = tr("Смотреть кружок")) {
                     val path = full.path
                     when {
                         playing -> playing = false
@@ -300,51 +308,19 @@ fun VideoNoteView(media: MediaItem, viewModel: ChatViewModel, full: FileState, t
             if (playing && path != null) {
                 RoundVideoPlayer(path = path, onProgress = { playProgress = it }, onEnded = { playing = false })
             }
-            Box(
-                Modifier
-                    .size(52.dp)
-                    .graphicsLayer {
-                        alpha = overlayAlpha
-                        val s = 0.7f + 0.3f * overlayAlpha
-                        scaleX = s
-                        scaleY = s
-                    }
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.46f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                val st = when {
-                    full.active -> 0
-                    playing -> 1
-                    else -> 2
+            // Поверх видео ничего не рисуем: только значок загрузки, пока файла ещё нет
+            // (прогресс скачивания показывает кольцо вокруг).
+            if (path == null && !full.active) {
+                Box(
+                    Modifier
+                        .size(52.dp)
+                        .graphicsLayer { alpha = overlayAlpha }
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.46f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Download, tr("Скачать"), tint = Color.White, modifier = Modifier.size(28.dp))
                 }
-                Crossfade(targetState = st, animationSpec = fadeSpec, label = "roundIcon") { s ->
-                    when (s) {
-                        0 -> LoadingIndicator(Modifier.size(36.dp), color = Color.White)
-                        1 -> Icon(Icons.Filled.Pause, null, tint = Color.White, modifier = Modifier.size(28.dp))
-                        else -> Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(32.dp))
-                    }
-                }
-            }
-            // Нижняя панель внутри круга: длительность. Время сообщения — под кружком (см. ниже).
-            Row(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .graphicsLayer { alpha = overlayAlpha }
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                    .fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    formatDuration(media.duration),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color.Black.copy(alpha = 0.56f))
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
-                )
             }
         }
     }
