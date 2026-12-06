@@ -273,7 +273,7 @@ fun SettingsHomeScreen(
 
         SectionLabel("ИИ-ассистент")
         SettingGroup {
-            item { SettingRow("ИИ-ассистент", subtitle = "Помощь по настройкам, работает на устройстве", icon = Icons.Filled.AutoAwesome, onClick = { onNavigate(SettingsPage.Assistant) }) }
+            item { SettingRow("ИИ-ассистент", subtitle = "Помощь по настройкам и приложению", icon = Icons.Filled.AutoAwesome, onClick = { onNavigate(SettingsPage.Assistant) }) }
         }
 
         // «О приложении» и обновление — сразу под профилем, в одной группе.

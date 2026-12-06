@@ -141,7 +141,9 @@ fun BrowserScreen(initialUrl: String, onClose: () -> Unit) {
                 safeBrowsingEnabled = true
             }
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
-            setDownloadListener { link, _, _, _, _ -> openExternally(context, link) }
+            setDownloadListener { link, _, _, _, _ ->
+                openExternally(context, httpsOnly(link))
+            }
 
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -411,15 +413,25 @@ private fun applyPageInsets(view: WebView, topDp: Int, bottomDp: Int) {
 /** intent://... со страницы: открываем подходящее приложение, а если его нет — запасную https-ссылку из самой intent-ссылки. */
 private fun openIntentUri(context: Context, view: WebView, raw: String) {
     val intent = runCatching { Intent.parseUri(raw, Intent.URI_INTENT_SCHEME) }.getOrNull() ?: return
+    val fallback = intent.getStringExtra("browser_fallback_url")
+    val scheme = intent.data?.scheme?.lowercase()
+    val allowedScheme = scheme != null && scheme in setOf("https", "tel", "mailto", "geo", "tg")
+    val allowedAction = intent.action == null || intent.action == Intent.ACTION_VIEW
+    if (!allowedAction || !allowedScheme) {
+        if (fallback != null && fallback.startsWith("https://", ignoreCase = true)) {
+            view.loadUrl(fallback)
+        } else {
+            Toast.makeText(context, tr("Ссылка заблокирована: недопустимая схема"), Toast.LENGTH_SHORT).show()
+        }
+        return
+    }
     // Страница не должна выбирать конкретный компонент или подставлять «селектор»: только обычное открытие по ссылке.
+    intent.action = Intent.ACTION_VIEW
     intent.addCategory(Intent.CATEGORY_BROWSABLE)
-    // Страница не должна ни выбирать компонент/пакет, ни приносить свои флаги (например,
-    // FLAG_GRANT_READ_URI_PERMISSION): остаётся только обычное открытие ссылки.
     intent.component = null
     intent.selector = null
     intent.setPackage(null)
     intent.setFlags(0)
-    val fallback = intent.getStringExtra("browser_fallback_url")
     try {
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: ActivityNotFoundException) {

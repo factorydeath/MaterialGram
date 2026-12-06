@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -67,7 +68,7 @@ fun QrScannerDialog(onResult: (String) -> Unit, onDismiss: () -> Unit) {
                     "Наведите камеру на QR-код в Telegram Desktop или Telegram Web",
                     color = Color.White,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(32.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(32.dp),
                 )
             } else if (denied) {
                 Text(

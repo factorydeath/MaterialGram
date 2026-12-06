@@ -173,6 +173,10 @@ fun DataStorageScreen(
                     onClick = { dialog = DataDialog.Proxy },
                 )
             }
+        }
+
+        SectionLabel("Черновики")
+        SettingGroup {
             item { SettingRow("Удалить черновики", onClick = { dialog = DataDialog.Drafts }) }
         }
         if (proxyErrorText != null) {

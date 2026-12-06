@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.materialgram.core.settings.MapPreview
 import app.materialgram.core.settings.SettingsRepository
@@ -139,7 +140,7 @@ fun PrivacyScreen(
         SectionLabel("Конфиденциальность")
         SettingGroup {
             PrivacyKey.entries.forEach { key ->
-                item { PrivacyRow(key, state.privacyDetail[key]) { editing = key } }
+                item { PrivacyRow(key, state.privacyDetail[key], failed = key in state.privacyErrors) { editing = key } }
             }
         }
 
@@ -325,7 +326,7 @@ fun PrivacyScreen(
 
 /** Строка приватности без иконки: название (для Premium со звездой) и значение справа. */
 @Composable
-private fun PrivacyRow(key: PrivacyKey, detail: PrivacyDetail?, onClick: () -> Unit) {
+private fun PrivacyRow(key: PrivacyKey, detail: PrivacyDetail?, failed: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -333,17 +334,25 @@ private fun PrivacyRow(key: PrivacyKey, detail: PrivacyDetail?, onClick: () -> U
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(key.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+        Text(
+            key.title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
         if (key.premium) {
             Spacer(Modifier.width(8.dp))
             Icon(Icons.Filled.Star, contentDescription = "Premium", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
         }
-        Spacer(Modifier.weight(1f))
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(12.dp))
         Text(
-            detail?.valueLabel() ?: "…",
+            detail?.valueLabel() ?: if (failed) tr("Ошибка") else "…",
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
+            color = if (detail == null && failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

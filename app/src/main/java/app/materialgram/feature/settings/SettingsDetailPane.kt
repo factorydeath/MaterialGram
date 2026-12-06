@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
@@ -42,6 +44,10 @@ import app.materialgram.feature.settings.about.UpdateGlassBar
 import app.materialgram.feature.settings.player.MusicPlayerHost
 import app.materialgram.feature.settings.player.MusicPlayerSheetState
 import app.materialgram.feature.settings.player.rememberMusicMiniInset
+import app.materialgram.feature.main.ui.BottomBarHeight
+import app.materialgram.feature.main.ui.BottomBarMargin
+import app.materialgram.feature.main.ui.PluginsGlassBar
+import app.materialgram.feature.settings.extras.PluginStoreTopBar
 
 /**
  * Страница настроек в правой панели планшета: заголовок со стрелкой «назад» (если есть куда вернуться)
@@ -59,52 +65,84 @@ fun SettingsDetailPane(
     val backdrop = rememberBackdropState()
     val glass by container.settings.glass.collectAsState()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val musicPage = page == SettingsPage.Music
-    val musicMiniInset = rememberMusicMiniInset(musicPage)
+    val isAssistant = page == SettingsPage.Assistant
+    val isPluginStore = page == SettingsPage.Plugins || page == SettingsPage.PluginsNew
+    val isPluginBar = isPluginStore || page == SettingsPage.PluginManager
+    val isUpdate = page == SettingsPage.Update
+    val showMiniPlayer = !isAssistant
+    val musicMiniInset = rememberMusicMiniInset(showMiniPlayer)
     val musicPlayer = rememberSaveable(saver = MusicPlayerSheetState.Saver) { MusicPlayerSheetState() }
+    androidx.compose.runtime.LaunchedEffect(page) {
+        if (page != SettingsPage.Music) app.materialgram.feature.settings.player.MusicUi.reset()
+    }
 
     Box(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(app.materialgram.core.ui.glass.TopBarShape)
-                    .background(app.materialgram.core.ui.glass.barTint())
-                    .statusBarsPadding()
-                    .height(56.dp)
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (canGoBack) {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Назад"))
-                    }
-                } else {
-                    Box(Modifier.padding(start = 12.dp))
-                }
-                Text(
-                    page.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+            if (isAssistant) {
+                app.materialgram.feature.assistant.ui.AssistantTopBar(
+                    assistant = container.assistant,
+                    backdrop = backdrop,
+                    glass = glass,
+                    topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
+                    onBack = onBack,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                if (page == SettingsPage.Plugins) {
-                    IconButton(onClick = { onNavigate(SettingsPage.PluginManager) }) {
-                        Icon(Icons.Filled.Extension, contentDescription = tr("Менеджер плагинов"))
+            } else {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(app.materialgram.core.ui.glass.TopBarShape)
+                        .background(app.materialgram.core.ui.glass.barTint()),
+                ) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .heightIn(min = 56.dp)
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (canGoBack) {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Назад"))
+                            }
+                        } else {
+                            Box(Modifier.padding(start = 12.dp))
+                        }
+                        Text(
+                            page.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (page == SettingsPage.Plugins) {
+                            IconButton(onClick = { onNavigate(SettingsPage.PluginManager) }) {
+                                Icon(Icons.Filled.Extension, contentDescription = tr("Менеджер плагинов"))
+                            }
+                        }
+                    }
+                    if (isPluginStore) {
+                        PluginStoreTopBar()
                     }
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth().backdropSource(backdrop)) {
                 val shapeBag = remember(page) { ShapeBag() }
                 CompositionLocalProvider(LocalShapeBag provides shapeBag) {
+                    val bottomExtra = when {
+                        isUpdate -> 128.dp
+                        isPluginBar -> BottomBarHeight + 24.dp
+                        page == SettingsPage.Music -> 16.dp
+                        else -> 8.dp
+                    }
                     SettingsPageContent(
                         page = page,
                         container = container,
-                        contentPadding = PaddingValues(bottom = navBottom + (if (musicPage) 16.dp else 8.dp) + musicMiniInset),
+                        contentPadding = PaddingValues(bottom = navBottom + bottomExtra + musicMiniInset),
                         onNavigate = onNavigate,
                         onOpenChat = onOpenChat,
                     )
@@ -113,16 +151,31 @@ fun SettingsDetailPane(
         }
         MusicPlayerHost(
             state = musicPlayer,
-            sectionVisible = musicPage,
+            sectionVisible = showMiniPlayer,
             backdrop = backdrop,
             glass = glass,
             bottomOffset = navBottom,
             modifier = Modifier.align(Alignment.BottomCenter),
             collapsedMaxWidth = 640.dp,
             horizontalMargin = 0.dp,
-            bottomBarReserve = 0.dp,
+            bottomBarReserve = when {
+                isUpdate -> 124.dp
+                isPluginBar -> BottomBarHeight + BottomBarMargin
+                else -> 0.dp
+            },
         )
-        if (page == SettingsPage.Update) {
+        if (isPluginBar) {
+            PluginsGlassBar(
+                selected = page,
+                onSelect = onNavigate,
+                backdrop = backdrop,
+                glass = glass,
+                bottomInset = navBottom,
+                progress = { 1f },
+                modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp),
+            )
+        }
+        if (isUpdate) {
             UpdateGlassBar(
                 updater = container.updater,
                 backdrop = backdrop,

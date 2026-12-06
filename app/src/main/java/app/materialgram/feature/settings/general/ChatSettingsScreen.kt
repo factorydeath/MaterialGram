@@ -182,6 +182,22 @@ fun ChatSettingsScreen(
                     trailing = { BubbleColorDot(prefs.otherBubbleColor) },
                 )
             }
+            item {
+                SettingRow(
+                    "Цвет имени",
+                    icon = Icons.Filled.Palette,
+                    onClick = { dialog = ChatDialog.NameColor },
+                    trailing = {
+                        val color = NameColors[prefs.nameColor.coerceIn(NameColors.indices)].second
+                        Box(
+                            Modifier
+                                .size(22.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(color),
+                        )
+                    },
+                )
+            }
         }
 
         }

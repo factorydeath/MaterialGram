@@ -8,6 +8,7 @@ import android.content.Context
 import android.view.HapticFeedbackConstants
 import android.net.http.SslError
 import android.os.SystemClock
+import android.webkit.CookieManager
 import android.webkit.PermissionRequest
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
@@ -178,6 +179,7 @@ fun MiniAppScreen(
     var fullscreen by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var viewportDp by remember { mutableFloatStateOf(0f) }
+    var pendingPermission by remember { mutableStateOf<PermissionRequest?>(null) }
     // Буфер обмена читаем только сразу после жеста пользователя, как требует Telegram.
     var lastGestureAt by remember { mutableLongStateOf(0L) }
 
@@ -195,6 +197,18 @@ fun MiniAppScreen(
         error = null
         pageError = null
         loading = true
+        progress = 0
+        mainBtn = BottomBtn()
+        secBtn = BottomBtn()
+        backVisible = false
+        settingsVisible = false
+        headerColor = null
+        bgColor = null
+        bottomColor = null
+        confirmClose = false
+        fullscreen = false
+        pendingPermission?.deny()
+        pendingPermission = null
         val theme = scheme.toThemeParameters()
         // Без таймаута запрос к TDLib мог висеть вечно, и спиннер не исчезал.
         val result = withTimeoutOrNull(20_000) {
@@ -311,8 +325,8 @@ fun MiniAppScreen(
                 popup = PopupSpec(d.optString("title").takeIf { it.isNotEmpty() }, d.optString("message"), buttons)
             }
             "web_app_open_link" -> {
-                val url = d.optString("url")
-                if (url.startsWith("https://t.me") || url.startsWith("tg:")) {
+                val url = d.optString("url").trim()
+                if (app.materialgram.core.ui.component.isTelegramUrl(url)) {
                     openLink(url)
                     onClose()
                 } else if (url.isNotBlank()) {
@@ -320,7 +334,9 @@ fun MiniAppScreen(
                 }
             }
             "web_app_open_tg_link" -> {
-                openLink("https://t.me" + d.optString("path_full"))
+                val path = d.optString("path_full").trim()
+                val normalized = if (path.startsWith("/")) path else "/$path"
+                openLink("https://t.me$normalized")
                 onClose()
             }
             "web_app_data_send" -> {
@@ -500,7 +516,9 @@ fun MiniAppScreen(
                                         javaScriptCanOpenWindowsAutomatically = false
                                         setSupportMultipleWindows(false)
                                         mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                        safeBrowsingEnabled = true
                                     }
+                                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
                                     webViewClient = object : WebViewClient() {
                                         override fun onPageStarted(v: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                                             super.onPageStarted(v, url, favicon)
@@ -518,7 +536,11 @@ fun MiniAppScreen(
                                                     latestClose()
                                                     true
                                                 }
-                                                scheme0 == "http" || scheme0 == "https" -> false
+                                                scheme0 == "https" -> false
+                                                scheme0 == "http" -> {
+                                                    v.loadUrl(app.materialgram.core.ui.component.httpsOnly(u.toString()))
+                                                    true
+                                                }
                                                 scheme0 == "tg" -> {
                                                     latestOpenLink(u.toString())
                                                     latestClose()
@@ -554,7 +576,7 @@ fun MiniAppScreen(
                                             progress = newProgress
                                         }
 
-                                        // Камера и микрофон — только если разрешение уже выдано приложению.
+                                        // Камера и микрофон: только для допустимых ресурсов и только после подтверждения пользователем.
                                         override fun onPermissionRequest(req: PermissionRequest) {
                                             val granted = req.resources.filter { res ->
                                                 val perm = when (res) {
@@ -565,7 +587,16 @@ fun MiniAppScreen(
                                                 perm != null && androidx.core.content.ContextCompat.checkSelfPermission(ctx, perm) ==
                                                         android.content.pm.PackageManager.PERMISSION_GRANTED
                                             }
-                                            if (granted.isEmpty()) req.deny() else req.grant(granted.toTypedArray())
+                                            if (granted.isEmpty()) {
+                                                req.deny()
+                                            } else {
+                                                pendingPermission?.deny()
+                                                pendingPermission = req
+                                            }
+                                        }
+
+                                        override fun onPermissionRequestCanceled(req: PermissionRequest) {
+                                            if (pendingPermission === req) pendingPermission = null
                                         }
                                     }
                                     web = this
@@ -661,6 +692,40 @@ fun MiniAppScreen(
                 }) { Text("Закрыть") }
             },
             dismissButton = { TextButton(onClick = { closeAsk = false }) { Text("Отмена") } },
+        )
+    }
+
+    pendingPermission?.let { req ->
+        val askVideo = PermissionRequest.RESOURCE_VIDEO_CAPTURE in req.resources
+        val askAudio = PermissionRequest.RESOURCE_AUDIO_CAPTURE in req.resources
+        val what = when {
+            askVideo && askAudio -> tr("камере и микрофону")
+            askVideo -> tr("камере")
+            else -> tr("микрофону")
+        }
+        val originHost = req.origin?.host?.takeIf { it.isNotBlank() } ?: botName.ifBlank { tr("мини-приложение") }
+        AlertDialog(
+            onDismissRequest = {
+                req.deny()
+                pendingPermission = null
+            },
+            title = { Text("Доступ к оборудованию") },
+            text = { Text(tr("Разрешить {0} доступ к {1}?", originHost, what)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val allowed = req.resources.filter {
+                        it == PermissionRequest.RESOURCE_VIDEO_CAPTURE || it == PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                    }.toTypedArray()
+                    if (allowed.isNotEmpty()) req.grant(allowed) else req.deny()
+                    pendingPermission = null
+                }) { Text("Разрешить") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    req.deny()
+                    pendingPermission = null
+                }) { Text("Запретить") }
+            },
         )
     }
 
