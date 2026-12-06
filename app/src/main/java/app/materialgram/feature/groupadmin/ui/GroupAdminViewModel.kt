@@ -117,6 +117,13 @@ class GroupAdminViewModel(
     /** Состояние файла аватарки для [app.materialgram.core.ui.component.FileAvatar]. */
     val fileState: (Int) -> Flow<FileState> = chatRepository::fileState
 
+    // Объявлены до init: loadPermissions() из init присваивает permissionsJob, а инициализатор,
+    // стоящий ниже init, затёр бы его обратно в null.
+    private var permissionsJob: Job? = null
+    private var membersJob: Job? = null
+    private var membersGeneration = 0
+    private var memberQueryJob: Job? = null
+
     init {
         loadPermissions()
     }
@@ -329,11 +336,6 @@ class GroupAdminViewModel(
     }
 
     // ── Участники ──
-
-    private var permissionsJob: Job? = null
-    private var membersJob: Job? = null
-    private var membersGeneration = 0
-    private var memberQueryJob: Job? = null
 
     private fun loadPermissions() {
         if (permissionsJob?.isActive == true) return
