@@ -201,6 +201,7 @@ class AccountManager(context: Context) {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             .putExtra(app.materialgram.RestartActivity.EXTRA_INTENT, launchIntent)
         runCatching { appContext.stopService(Intent(appContext, ConnectionService::class.java)) }
+        flushPendingDeletes()
         appContext.startActivity(restart)
         Runtime.getRuntime().exit(0)
     }
@@ -242,21 +243,30 @@ class AccountManager(context: Context) {
         val default = listOf(AccountEntry(id = DEFAULT_ACCOUNT_ID, name = "Основной аккаунт"))
         val raw = prefs.getString(KEY_ACCOUNTS_JSON, null)
         if (raw.isNullOrBlank()) return default
-        return runCatching {
+        val decodedPhoneFailures = HashSet<String>()
+        val list = runCatching {
             val array = JSONArray(raw)
             List(array.length()) { i ->
                 val obj = array.getJSONObject(i)
+                val id = obj.getString("id")
+                val rawPhone = obj.optString("phone", "")
+                val decoded = SecureValue.decode(rawPhone)
+                if (rawPhone.isNotEmpty() && decoded == null) decodedPhoneFailures += id
                 AccountEntry(
-                    id = obj.getString("id"),
+                    id = id,
                     userId = obj.optLong("userId", 0L),
                     name = obj.optString("name", "Аккаунт"),
-                    phone = SecureValue.decode(obj.optString("phone", "")).orEmpty(),
+                    phone = decoded.orEmpty(),
                     username = obj.optString("username", "").ifEmpty { null },
                     avatarFileId = obj.optInt("avatarFileId", 0).takeIf { it != 0 },
                 )
             }
         }.getOrNull()?.takeIf { it.isNotEmpty() } ?: default
+        failedPhoneDecodes.addAll(decodedPhoneFailures)
+        return list
     }
+
+    private val failedPhoneDecodes = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     private fun saveAccounts(list: List<AccountEntry>) {
         // Если Keystore временно недоступен, нельзя записывать телефон открытым текстом
@@ -275,8 +285,11 @@ class AccountManager(context: Context) {
         val array = JSONArray()
         list.forEach { acc ->
             val phone = when {
-                acc.phone.isEmpty() -> ""
-                else -> SecureValue.encode(acc.phone) ?: previousPhones[acc.id].orEmpty()
+                acc.phone.isEmpty() -> if (acc.id in failedPhoneDecodes) previousPhones[acc.id].orEmpty() else ""
+                else -> {
+                    failedPhoneDecodes.remove(acc.id)
+                    SecureValue.encode(acc.phone) ?: previousPhones[acc.id].orEmpty()
+                }
             }
             if (acc.phone.isNotEmpty() && !SecureValue.isEncrypted(phone)) {
                 android.util.Log.w("MaterialGramAccounts", "phone for ${acc.id} kept in previous form: Keystore unavailable")

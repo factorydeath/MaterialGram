@@ -95,9 +95,8 @@ class NotificationCenter(
         }
     }
 
-    fun launch(block: suspend () -> Unit) {
+    fun launch(block: suspend () -> Unit): kotlinx.coroutines.Job =
         scope.launch { block() }
-    }
 
     private fun createChannels() {
         fun channel(id: String, name: String, importance: Int) =
@@ -123,8 +122,10 @@ class NotificationCenter(
     private fun notifyId(groupId: Int) = BASE_ID + groupId
 
     private suspend fun onActive(list: List<Snapshot>) {
+        val activeIds = list.filter { !it.skip }.map { it.id }.toSet()
+        groups.keys.filter { it !in activeIds }.forEach { groups.remove(it) }
         list.filter { !it.skip }.forEach { apply(it.id, it.chatId, it.added, emptySet(), alert = false) }
-        val keep = list.filter { !it.skip }.map { notifyId(it.id) }.toSet()
+        val keep = activeIds.map { notifyId(it) }.toSet()
         // Уведомления прошлого запуска, которых TDLib больше не считает активными.
         nm.activeNotifications.filter { it.id >= BASE_ID && it.id !in keep }.forEach { nm.cancel(it.id) }
         updateSummary()

@@ -18,7 +18,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
             ?.getCharSequence(NotificationCenter.KEY_REPLY)?.toString().orEmpty()
         val action = intent.action
         val pending = goAsync()
-        center.launch {
+        val job = center.launch {
             try {
                 when (action) {
                     NotificationCenter.ACTION_REPLY -> center.reply(chatId, groupId, messageId, text)
@@ -29,5 +29,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 pending.finish()
             }
         }
+        // Если appScope уже отменён (перезагрузка контейнера), invokeOnCompletion сработает сразу,
+        // гарантируя вызов pending.finish() даже если тело корутины не запустилось.
+        job.invokeOnCompletion { runCatching { pending.finish() } }
     }
 }

@@ -13,6 +13,7 @@ import org.json.JSONObject
 internal class OtaClient(private val config: OtaConfig) {
 
     // Условные запросы: ответ 304 не расходует лимит GitHub API (60/час без токена), поэтому можно опрашивать часто.
+    private val cacheLock = Any()
     private var listEtag: String? = null
     private var listBody: String? = null
     private var lastChannel: UpdateChannel? = null
@@ -36,25 +37,33 @@ internal class OtaClient(private val config: OtaConfig) {
         val repo = config.githubRepo.trim()
         check(Regex("""[\w.-]+/[\w.-]+""").matches(repo)) { config.tr("не задан репозиторий обновлений (owner/repo)") }
 
-        val conn = open("https://api.github.com/repos/$repo/releases?per_page=50", etag = listEtag)
+        val (etagSnapshot, bodySnapshot) = synchronized(cacheLock) { listEtag to listBody }
+        val conn = open("https://api.github.com/repos/$repo/releases?per_page=50", etag = etagSnapshot)
         val body: String
         try {
-            if (conn.responseCode == HttpURLConnection.HTTP_NOT_MODIFIED && listBody != null) {
-                if (hasResult && lastChannel == channel) return lastResult
-                body = listBody!!
+            if (conn.responseCode == HttpURLConnection.HTTP_NOT_MODIFIED && bodySnapshot != null) {
+                synchronized(cacheLock) {
+                    if (hasResult && lastChannel == channel) return lastResult
+                }
+                body = bodySnapshot
             } else {
                 body = conn.inputStream.bufferedReader().use { it.readText() }
-                listEtag = conn.getHeaderField("ETag")
-                listBody = body
-                hasResult = false
+                val newEtag = conn.getHeaderField("ETag")
+                synchronized(cacheLock) {
+                    listEtag = newEtag
+                    listBody = body
+                    hasResult = false
+                }
             }
         } finally {
             conn.disconnect()
         }
         val result = pick(JSONArray(body), channel, installId)
-        lastChannel = channel
-        lastResult = result
-        hasResult = true
+        synchronized(cacheLock) {
+            lastChannel = channel
+            lastResult = result
+            hasResult = true
+        }
         return result
     }
 
@@ -154,7 +163,13 @@ internal class OtaClient(private val config: OtaConfig) {
         // Всё уже скачано в прошлый раз.
         if (expectedSize > 0 && offset == expectedSize) return
 
-        val conn = open(info.apkUrl, rangeFrom = offset)
+        var conn = openAllowing416(info.apkUrl, rangeFrom = offset)
+        if (offset > 0 && conn.responseCode == 416) {
+            conn.disconnect()
+            part.delete()
+            offset = 0
+            conn = openAllowing416(info.apkUrl, rangeFrom = 0L)
+        }
         try {
             // Сервер мог проигнорировать Range и отдать файл целиком — тогда начинаем с нуля.
             val resumed = offset > 0 && conn.responseCode == HttpURLConnection.HTTP_PARTIAL
@@ -194,6 +209,22 @@ internal class OtaClient(private val config: OtaConfig) {
         }
     }
 
+    private fun openAllowing416(url: String, rangeFrom: Long): HttpURLConnection {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 15_000
+        conn.readTimeout = 30_000
+        conn.instanceFollowRedirects = true
+        conn.setRequestProperty("User-Agent", "MaterialGram/${config.versionName}")
+        conn.setRequestProperty("Accept", "application/vnd.github+json, application/octet-stream, */*")
+        if (rangeFrom > 0) conn.setRequestProperty("Range", "bytes=$rangeFrom-")
+        val code = conn.responseCode
+        if (code !in 200..299 && !(rangeFrom > 0 && code == 416)) {
+            conn.disconnect()
+            error(httpError(code))
+        }
+        return conn
+    }
+
     private fun open(url: String, rangeFrom: Long = 0L, etag: String? = null): HttpURLConnection {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 15_000
@@ -206,14 +237,14 @@ internal class OtaClient(private val config: OtaConfig) {
         val code = conn.responseCode
         if (code !in 200..299 && !(etag != null && code == HttpURLConnection.HTTP_NOT_MODIFIED)) {
             conn.disconnect()
-            error(
-                when (code) {
-                    403, 429 -> config.tr("GitHub временно ограничил запросы, попробуйте позже")
-                    404 -> config.tr("обновление не найдено на GitHub (HTTP 404)")
-                    else -> "HTTP $code"
-                },
-            )
+            error(httpError(code))
         }
         return conn
+    }
+
+    private fun httpError(code: Int): String = when (code) {
+        403, 429 -> config.tr("GitHub временно ограничил запросы, попробуйте позже")
+        404 -> config.tr("обновление не найдено на GitHub (HTTP 404)")
+        else -> "HTTP $code"
     }
 }

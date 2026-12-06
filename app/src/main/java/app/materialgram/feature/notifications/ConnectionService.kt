@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 class ConnectionService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
+    private var lastStartId: Int = 0
 
     private val container get() = (application as MaterialGramApp).container
 
@@ -46,12 +47,13 @@ class ConnectionService : Service() {
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         // startForeground нужно вызвать сразу, иначе система убьёт процесс.
         if (!promote()) {
-            stopSelf()
+            stopSelf(startId)
             return START_NOT_STICKY
         }
-        if (job == null) {
+        if (job?.isActive != true) {
             job = scope.launch {
                 // flatMapLatest: при смене аккаунта следим уже за новым контейнером.
                 (application as MaterialGramApp).containerState.flatMapLatest { c ->
@@ -62,7 +64,7 @@ class ConnectionService : Service() {
                 }.distinctUntilChanged().collect { keep ->
                     if (!keep) {
                         stopForeground(STOP_FOREGROUND_REMOVE)
-                        stopSelf()
+                        stopSelf(lastStartId)
                     }
                 }
             }
@@ -100,6 +102,7 @@ class ConnectionService : Service() {
     }
 
     override fun onDestroy() {
+        job = null
         scope.cancel()
         super.onDestroy()
     }

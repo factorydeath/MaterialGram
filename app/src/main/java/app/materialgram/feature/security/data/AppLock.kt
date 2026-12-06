@@ -2,6 +2,7 @@ package app.materialgram.feature.security.data
 
 import android.content.Context
 import android.hardware.biometrics.BiometricManager
+import android.os.Build
 import android.os.SystemClock
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
@@ -20,6 +21,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 enum class LockType { None, Pin, Pattern }
@@ -83,6 +86,7 @@ class AppLock(context: Context) {
     }
 
     private var backgroundAt = 0L
+    private val verifyMutex = Mutex()
 
     private fun readSettings(): LockSettings {
         val hasSecret = prefs.getString(KEY_HASH, null) != null && prefs.getString(KEY_SALT, null) != null
@@ -141,21 +145,23 @@ class AppLock(context: Context) {
 
     /** Проверяет код; при успехе снимает блокировку. */
     suspend fun verify(secret: String): VerifyResult = withContext(Dispatchers.Default) {
-        val now = SystemClock.elapsedRealtime()
-        val until = _lockoutUntil.value
-        if (until > now) return@withContext VerifyResult.LockedOut(until - now)
+        verifyMutex.withLock {
+            val now = SystemClock.elapsedRealtime()
+            val until = _lockoutUntil.value
+            if (until > now) return@withLock VerifyResult.LockedOut(until - now)
 
-        val salt = prefs.getString(KEY_SALT, null)?.let { Base64.getDecoder().decode(it) }
-        val stored = prefs.getString(KEY_HASH, null)?.let { Base64.getDecoder().decode(it) }
-        if (salt == null || stored == null) return@withContext VerifyResult.Wrong
+            val salt = prefs.getString(KEY_SALT, null)?.let { Base64.getDecoder().decode(it) }
+            val stored = prefs.getString(KEY_HASH, null)?.let { Base64.getDecoder().decode(it) }
+            if (salt == null || stored == null) return@withLock VerifyResult.Wrong
 
-        val ok = MessageDigest.isEqual(hash(_settings.value.type, secret, salt), stored)
-        if (ok) {
-            clearFailures()
-            _locked.value = false
-            VerifyResult.Success
-        } else {
-            registerFailure(now)
+            val ok = MessageDigest.isEqual(hash(_settings.value.type, secret, salt), stored)
+            if (ok) {
+                clearFailures()
+                _locked.value = false
+                VerifyResult.Success
+            } else {
+                registerFailure(now)
+            }
         }
     }
 
@@ -224,38 +230,49 @@ class AppLock(context: Context) {
 
     // --- Отпечаток ---
 
+    @Suppress("DEPRECATION")
     fun biometricLevel(): BiometricLevel {
         val manager = appContext.getSystemService(BiometricManager::class.java) ?: return BiometricLevel.None
-        return when {
-            manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS ->
-                BiometricLevel.Strong
-            manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS ->
-                BiometricLevel.Weak
-            else -> BiometricLevel.None
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return when {
+                manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS ->
+                    BiometricLevel.Strong
+                manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS ->
+                    BiometricLevel.Weak
+                else -> BiometricLevel.None
+            }
+        }
+        return if (manager.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS) {
+            BiometricLevel.Strong
+        } else {
+            BiometricLevel.None
         }
     }
 
     fun biometricAvailable(): Boolean = biometricLevel() != BiometricLevel.None
 
     /** Создаёт ключ Keystore, который требует отпечаток при каждом использовании. */
+    @Suppress("DEPRECATION")
     fun prepareBiometricKey(): Boolean = try {
         deleteBiometricKey()
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
-        generator.init(
-            KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-            )
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setUserAuthenticationRequired(true)
-                .setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
-                .setInvalidatedByBiometricEnrollment(true)
-                .build(),
+        val spec = KeyGenParameterSpec.Builder(
+            KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
         )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setUserAuthenticationRequired(true)
+            .setInvalidatedByBiometricEnrollment(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            spec.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
+        } else {
+            spec.setUserAuthenticationValidityDurationSeconds(-1)
+        }
+        generator.init(spec.build())
         generator.generateKey()
         true
-    } catch (_: Exception) {
+    } catch (_: Throwable) {
         false
     }
 

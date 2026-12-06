@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -46,12 +47,15 @@ class AppUpdater(
     val channel: StateFlow<UpdateChannel> = _channel.asStateFlow()
 
     fun setChannel(c: UpdateChannel) {
-        if (c == _channel.value || _state.value is UpdateState.Downloading) return
-        job?.cancel()
-        prefs.edit().putString("channel", c.key).apply()
-        _channel.value = c
-        _postponed.value = null
-        _state.value = UpdateState.Idle
+        synchronized(jobLock) {
+            if (c == _channel.value || _state.value is UpdateState.Downloading) return
+            job?.cancel()
+            job = null
+            prefs.edit().putString("channel", c.key).apply()
+            _channel.value = c
+            _postponed.value = null
+            _state.value = UpdateState.Idle
+        }
         check()
     }
 
@@ -69,43 +73,62 @@ class AppUpdater(
         _postponed.value = info.versionName
     }
 
+    private val jobLock = Any()
     private var job: Job? = null
 
     fun check() {
-        if (job?.isActive == true) return
-        // Уже скачанное или качающееся обновление не сбрасываем повторной проверкой.
-        if (_state.value is UpdateState.Downloading || _state.value is UpdateState.Ready) return
-        _state.value = UpdateState.Checking
-        job = scope.launch {
-            _state.value = runCatching {
-                withContext(Dispatchers.IO) { client.fetchLatest(_channel.value, installId()) }
-            }.fold(
-                onSuccess = {
-                    if (it != null && it.isNewerThan(config)) UpdateState.Available(it)
-                    else UpdateState.UpToDate
-                },
-                onFailure = {
-                    UpdateState.Error(config.tr("Не удалось проверить обновления: {0}", it.message ?: it.javaClass.simpleName))
-                },
-            )
+        synchronized(jobLock) {
+            if (job?.isActive == true) return
+            // Уже скачанное или качающееся обновление не сбрасываем повторной проверкой.
+            if (_state.value is UpdateState.Downloading || _state.value is UpdateState.Ready) return
+            _state.value = UpdateState.Checking
+            val expectedChannel = _channel.value
+            job = scope.launch {
+                try {
+                    val info = withContext(Dispatchers.IO) { client.fetchLatest(expectedChannel, installId()) }
+                    _state.value = if (info != null && info.isNewerThan(config)) {
+                        UpdateState.Available(info)
+                    } else {
+                        UpdateState.UpToDate
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    _state.value = UpdateState.Error(
+                        config.tr("Не удалось проверить обновления: {0}", e.message ?: e.javaClass.simpleName),
+                    )
+                }
+            }
         }
     }
 
     /** Для фонового воркера: не трогает [state]. null — обновления нет или не удалось проверить. */
     suspend fun peek(): UpdateInfo? = withContext(Dispatchers.IO) {
-        runCatching { client.fetchLatest(_channel.value, installId()) }.getOrNull()?.takeIf { it.isNewerThan(config) }
+        try {
+            client.fetchLatest(_channel.value, installId())?.takeIf { it.isNewerThan(config) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     fun download() {
-        val info = (_state.value as? UpdateState.Available)?.info ?: return
-        _state.value = UpdateState.Downloading(info, 0f)
-        job = scope.launch {
-            _state.value = runCatching { withContext(Dispatchers.IO) { downloadApk(info) } }.fold(
-                onSuccess = { UpdateState.Ready(info, it) },
-                onFailure = {
-                    UpdateState.Error(config.tr("Не удалось скачать: {0}", it.message ?: it.javaClass.simpleName))
-                },
-            )
+        synchronized(jobLock) {
+            val info = (_state.value as? UpdateState.Available)?.info ?: return
+            _state.value = UpdateState.Downloading(info, 0f)
+            job = scope.launch {
+                try {
+                    val file = withContext(Dispatchers.IO) { downloadApk(info) }
+                    _state.value = UpdateState.Ready(info, file)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    _state.value = UpdateState.Error(
+                        config.tr("Не удалось скачать: {0}", e.message ?: e.javaClass.simpleName),
+                    )
+                }
+            }
         }
     }
 

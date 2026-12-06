@@ -51,7 +51,12 @@ class AuthTokenStore(context: Context) {
     private fun write(tokens: List<String>) {
         val json = JSONArray(tokens).toString()
         // Токены дают вход без кода из SMS — на диск только в зашифрованном виде.
-        prefs.edit().putString(KEY_TOKENS, SecureValue.encode(json) ?: json).apply()
+        val encoded = SecureValue.encode(json)
+        if (encoded == null) {
+            android.util.Log.w("MaterialGramAuth", "AuthTokenStore: Keystore unavailable, skipping plaintext write")
+            return
+        }
+        prefs.edit().putString(KEY_TOKENS, encoded).apply()
     }
 
     private companion object {

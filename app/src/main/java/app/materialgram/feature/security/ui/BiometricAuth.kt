@@ -3,6 +3,7 @@ package app.materialgram.feature.security.ui
 import android.content.Context
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
+import android.os.Build
 import android.os.CancellationSignal
 import app.materialgram.feature.security.data.AppLock
 
@@ -22,14 +23,16 @@ fun showBiometricPrompt(
 ): Boolean {
     val cipher = if (weak) null else (appLock.biometricCipher() ?: return false)
     val executor = context.mainExecutor
-    val prompt = BiometricPrompt.Builder(context)
+    val builder = BiometricPrompt.Builder(context)
         .setTitle(title)
-        .setAllowedAuthenticators(
-            if (weak) BiometricManager.Authenticators.BIOMETRIC_WEAK else BiometricManager.Authenticators.BIOMETRIC_STRONG,
-        )
         .setConfirmationRequired(false)
         .setNegativeButton("Использовать код", executor) { _, _ -> onCancel() }
-        .build()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        builder.setAllowedAuthenticators(
+            if (weak) BiometricManager.Authenticators.BIOMETRIC_WEAK else BiometricManager.Authenticators.BIOMETRIC_STRONG,
+        )
+    }
+    val prompt = builder.build()
     val callback = object : BiometricPrompt.AuthenticationCallback() {
         override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
             if (weak) {

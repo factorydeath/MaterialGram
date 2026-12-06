@@ -172,9 +172,19 @@ fun PluginSlot(
             modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
-        ) { items.forEach { PluginUiView(it, api, chatId, messageId, compact = true) } }
+        ) {
+            items.forEach { item ->
+                androidx.compose.runtime.key(item.pluginId, item.id) {
+                    PluginUiView(item, api, chatId, messageId, compact = true)
+                }
+            }
+        }
         PluginSlotLayout.Column -> Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items.forEach { PluginUiView(it, api, chatId, messageId, compact = false) }
+            items.forEach { item ->
+                androidx.compose.runtime.key(item.pluginId, item.id) {
+                    PluginUiView(item, api, chatId, messageId, compact = false)
+                }
+            }
         }
     }
 }
@@ -201,7 +211,7 @@ private fun PluginUiView(item: PluginUiItem, api: PluginApi, chatId: Long, messa
         }
 
         "switch" -> {
-            var checked by remember(item.checked) { mutableStateOf(item.checked) }
+            var checked by remember(item.pluginId, item.id, item.checked) { mutableStateOf(item.checked) }
             val toggle = { value: Boolean ->
                 checked = value
                 api.invokeUi(item, value, chatId, messageId)

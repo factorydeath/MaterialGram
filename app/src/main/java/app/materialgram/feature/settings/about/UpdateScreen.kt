@@ -146,7 +146,8 @@ fun UpdateScreen(
             else -> Unit
         }
     }
-    val hasUpdate = state is UpdateState.Available || state is UpdateState.Downloading || state is UpdateState.Ready
+    val hasUpdate = state is UpdateState.Available || state is UpdateState.Downloading ||
+        state is UpdateState.Ready || state is UpdateState.Error
     val info = lastInfo.takeIf { hasUpdate }
 
     // Снизу страницу закрывает стеклянная панель с кнопкой: оставляем под неё место.

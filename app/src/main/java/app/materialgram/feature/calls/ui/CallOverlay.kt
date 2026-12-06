@@ -35,6 +35,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,8 +51,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Bluetooth
@@ -162,6 +165,20 @@ fun CallOverlay(manager: CallManager, chats: ChatRepository, backdrop: BackdropS
         }
     }
 
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            manager.toggleCamera(true)
+        } else {
+            Toast.makeText(context, tr("Нужен доступ к камере"), Toast.LENGTH_SHORT).show()
+        }
+    }
+    val onToggleCamera: (Boolean) -> Unit = { enable ->
+        if (!enable || has(Manifest.permission.CAMERA)) {
+            manager.toggleCamera(enable)
+        } else {
+            cameraPermission.launch(Manifest.permission.CAMERA)
+        }
+    }
     val remoteVideoFlow = remember(manager.engine) {
         (manager.engine as? TgCallsEngine)?.remoteVideoActive ?: MutableStateFlow(false)
     }
@@ -228,6 +245,7 @@ fun CallOverlay(manager: CallManager, chats: ChatRepository, backdrop: BackdropS
                     remoteVideo = remoteVideo,
                     frontCamera = frontCamera,
                     onAccept = requestPermissions,
+                    onToggleCamera = onToggleCamera,
                     onMinimize = { minimized = true },
                 )
             }
@@ -364,6 +382,7 @@ private fun CallContent(
     remoteVideo: Boolean,
     frontCamera: Boolean,
     onAccept: (Boolean) -> Unit,
+    onToggleCamera: (Boolean) -> Unit,
     onMinimize: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -442,7 +461,9 @@ private fun CallContent(
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
                 Column(
-                    Modifier.padding(top = 56.dp, start = 24.dp, end = 24.dp),
+                    Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = 60.dp, start = 24.dp, end = if (c.isVideo && c.phase == CallPhase.ACTIVE) 124.dp else 24.dp, bottom = 240.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     CallAvatar(c, chats, ringing = incoming)
@@ -516,8 +537,8 @@ private fun CallContent(
                 Box(
                     modifier = Modifier
                         .offset { IntOffset(offsetX.value.roundToInt(), offsetY.value.roundToInt()) }
-                        .padding(16.dp)
-                        .size(110.dp, 160.dp)
+                        .padding(top = 60.dp, end = 12.dp, bottom = 12.dp, start = 12.dp)
+                        .size(96.dp, 136.dp)
                         .clip(RoundedCornerShape(28.dp))
                         .border(2.dp, scheme.surfaceContainerHighest, RoundedCornerShape(28.dp))
                         .pointerInput(Unit) {
@@ -601,8 +622,10 @@ private fun CallContent(
                                 color = scheme.surfaceContainer.copy(alpha = 0.92f),
                             ) {
                                 Row(
-                                    Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                                    Modifier
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                                     verticalAlignment = Alignment.Top,
                                 ) {
                                     CallActionButton(
@@ -614,7 +637,7 @@ private fun CallContent(
                                     CallActionButton(
                                         icon = if (c.isVideo) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
                                         label = "Камера",
-                                        onClick = { manager.toggleCamera(!c.isVideo) },
+                                        onClick = { onToggleCamera(!c.isVideo) },
                                         active = c.isVideo,
                                     )
                                     AnimatedVisibility(

@@ -6,6 +6,7 @@ import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.os.Build
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -63,7 +64,16 @@ class CallAudio(context: Context) {
         if (!running) return
         running = false
         runCatching { am.unregisterAudioDeviceCallback(deviceCallback) }
-        runCatching { am.clearCommunicationDevice() }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching { am.clearCommunicationDevice() }
+        } else {
+            @Suppress("DEPRECATION")
+            runCatching {
+                am.stopBluetoothSco()
+                am.isBluetoothScoOn = false
+                am.isSpeakerphoneOn = false
+            }
+        }
         focus?.let { am.abandonAudioFocusRequest(it) }
         focus = null
         am.mode = AudioManager.MODE_NORMAL
@@ -82,10 +92,14 @@ class CallAudio(context: Context) {
             val max = am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL)
             runCatching { am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, max / 2, 0) }
         }
-        // Лишний setCommunicationDevice на то же устройство заставляет систему перестроить маршрут и
-        // рвёт уже открытые аудиопотоки движка (звук собеседника пропадает), поэтому трогаем только при реальной смене.
-        val wanted = deviceFor(_route.value)
-        if (wanted == null || am.communicationDevice?.id != wanted.id) setRoute(_route.value)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Лишний setCommunicationDevice на то же устройство заставляет систему перестроить маршрут и
+            // рвёт уже открытые аудиопотоки движка (звук собеседника пропадает), поэтому трогаем только при реальной смене.
+            val wanted = deviceFor(_route.value)
+            if (wanted == null || am.communicationDevice?.id != wanted.id) setRoute(_route.value)
+        } else {
+            setRoute(_route.value)
+        }
     }
 
     private fun deviceFor(target: AudioRoute): AudioDeviceInfo? = when (target) {
@@ -96,9 +110,34 @@ class CallAudio(context: Context) {
 
     @Synchronized
     fun setRoute(target: AudioRoute) {
-        val device = deviceFor(target) ?: return
-        // SecurityException без BLUETOOTH_CONNECT не должен валить приложение во время звонка.
-        val ok = runCatching { am.setCommunicationDevice(device) }.getOrDefault(false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val device = deviceFor(target) ?: return
+            // SecurityException без BLUETOOTH_CONNECT не должен валить приложение во время звонка.
+            val ok = runCatching { am.setCommunicationDevice(device) }.getOrDefault(false)
+            if (ok) _route.value = target
+            return
+        }
+        @Suppress("DEPRECATION")
+        val ok = runCatching {
+            when (target) {
+                AudioRoute.BLUETOOTH -> {
+                    am.isSpeakerphoneOn = false
+                    am.startBluetoothSco()
+                    am.isBluetoothScoOn = true
+                }
+                AudioRoute.SPEAKER -> {
+                    am.stopBluetoothSco()
+                    am.isBluetoothScoOn = false
+                    am.isSpeakerphoneOn = true
+                }
+                AudioRoute.EARPIECE -> {
+                    am.stopBluetoothSco()
+                    am.isBluetoothScoOn = false
+                    am.isSpeakerphoneOn = false
+                }
+            }
+            true
+        }.getOrDefault(false)
         if (ok) _route.value = target
     }
 
@@ -128,9 +167,18 @@ class CallAudio(context: Context) {
         }
     }
 
-    private fun byType(type: Int): AudioDeviceInfo? = am.availableCommunicationDevices.firstOrNull { it.type == type }
+    private fun communicationDevices(): List<AudioDeviceInfo> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            am.availableCommunicationDevices
+        } else {
+            am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
+        }
 
-    private fun bluetoothDevice(): AudioDeviceInfo? = am.availableCommunicationDevices.firstOrNull {
-        it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+    private fun byType(type: Int): AudioDeviceInfo? = communicationDevices().firstOrNull { it.type == type }
+
+    private fun bluetoothDevice(): AudioDeviceInfo? = communicationDevices().firstOrNull {
+        it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && it.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
     }
 }
