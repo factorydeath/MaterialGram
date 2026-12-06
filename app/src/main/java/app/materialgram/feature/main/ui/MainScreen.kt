@@ -259,6 +259,8 @@ fun MainScreen(
     onOpenSettingsDetail: ((SettingsPage) -> Unit)? = null,
     /** Ушли с вкладки «Настройки»: правая панель со страницей настроек закрывается. */
     onSettingsTabLeft: () -> Unit = {},
+    /** Планшет: в правой панели сейчас открыта страница настроек — плеер рисует она, а не список. */
+    detailShowsSettings: Boolean = false,
 ) {
     val glass by container.settings.glass.collectAsState()
     val chatPrefs by container.settings.chatPrefs.collectAsState()
@@ -442,6 +444,8 @@ fun MainScreen(
     LaunchedEffect(tab) { chatListViewModel.clearSelection() }
     val folderId = selectedFolder?.takeIf { id -> folders.any { it.id == id } }
     val showFolders = tab == MainTab.Chats && folders.isNotEmpty() && !archiveOpen
+    // Полоса папок растёт при крупном системном шрифте: отступ списка берём из фактической высоты.
+    var folderBarHeight by remember { mutableStateOf(FolderBarHeight) }
 
     // Свайп влево-вправо по списку переключает папки; чипы вверху и пейджер синхронизированы в обе стороны.
     val folderPage = folders.indexOfFirst { it.id == folderId } + 1
@@ -460,7 +464,7 @@ fun MainScreen(
     val storiesTop = if (showStories) StoriesBarHeight else 0.dp
     val chatsPadding = if (showFolders) {
         PaddingValues(
-            top = topInset + TopBarContentHeight + FolderBarHeight + storiesTop + 6.dp,
+            top = topInset + TopBarContentHeight + folderBarHeight + storiesTop + 6.dp,
             bottom = contentPadding.calculateBottomPadding(),
         )
     } else PaddingValues(
@@ -644,7 +648,7 @@ fun MainScreen(
                                 GlobalSearchScreen(
                                     viewModel = searchViewModel,
                                     query = query,
-                                    contentPadding = PaddingValues(top = chatsPadding.calculateTopPadding(), bottom = bottomInset + 16.dp),
+                                    contentPadding = chatsPadding,
                                     fileState = container.chatRepository::fileState,
                                     onOpenChat = onOpenChat,
                                     onOpenMessage = onOpenMessage,
@@ -690,7 +694,7 @@ fun MainScreen(
                             ) {
                                 SettingsSearchResults(
                                     query = query,
-                                    contentPadding = PaddingValues(top = contentPadding.calculateTopPadding(), bottom = bottomInset + 16.dp),
+                                    contentPadding = contentPadding,
                                     onOpen = {
                                         openSettingsPage(it)
                                         searching = false
@@ -748,6 +752,7 @@ fun MainScreen(
                     else -> null
                 },
                 folders = if (showFolders) folders else emptyList(),
+                onFolderBarHeight = { folderBarHeight = it },
                 folderUnread = folderUnread,
                 selectionCount = if (selectionActive) selection.size else 0,
                 selectionAllMuted = selectedChats.isNotEmpty() && selectedChats.all { it.muted },
@@ -954,7 +959,7 @@ fun MainScreen(
         // Плеер: мини-версия над нижней панелью раздела «Музыка» и полноэкранная версия поверх всего.
         MusicPlayerHost(
             state = musicPlayer,
-            sectionVisible = showMiniPlayer && onOpenSettingsDetail == null,
+            sectionVisible = showMiniPlayer && !detailShowsSettings,
             backdrop = backdrop,
             glass = glass,
             bottomOffset = bottomInset,
@@ -1002,6 +1007,8 @@ private fun GlassTopBar(
     onCloseSearch: () -> Unit,
     onBack: (() -> Unit)?,
     folders: List<ChatFolderItem>,
+    /** Фактическая высота полосы папок (растёт при крупном шрифте). */
+    onFolderBarHeight: (Dp) -> Unit = {},
     folderUnread: Map<Int?, Int>,
     selectionCount: Int,
     selectionAllMuted: Boolean,
@@ -1046,7 +1053,8 @@ private fun GlassTopBar(
     val searchFadeOut: FiniteAnimationSpec<Float> =
         if (lowTier) tween(SearchAnimationMillis / 2) else motion.fastEffectsSpec()
     val storiesH = if (stories.isNotEmpty()) StoriesBarHeight else 0.dp
-    val foldersH = if (folders.isNotEmpty()) FolderBarHeight else 0.dp
+    var folderBarH by remember { mutableStateOf(FolderBarHeight) }
+    val foldersH = if (folders.isNotEmpty()) folderBarH else 0.dp
     Box(
         modifier
             // Уезжает вверх только строка с заголовком и историями: стекло под статус-баром и папки остаются.
@@ -1262,7 +1270,11 @@ private fun GlassTopBar(
                     unread = folderUnread,
                     selected = selectedFolder,
                     onSelect = onSelectFolder,
-                    modifier = Modifier.fillMaxWidth().height(FolderBarHeight),
+                    modifier = Modifier.fillMaxWidth(),
+                    onHeightChanged = {
+                        if (folderBarH != it) folderBarH = it
+                        onFolderBarHeight(it)
+                    },
                 )
             }
             // Магазин плагинов: поиск и категории под заголовком.
@@ -1286,7 +1298,9 @@ private fun FolderTabs(
     selected: Int?,
     onSelect: (Int?) -> Unit,
     modifier: Modifier = Modifier,
+    onHeightChanged: (Dp) -> Unit = {},
 ) {
+    val density = LocalDensity.current
     val scroll = rememberScrollState()
     var viewportPx by remember { mutableIntStateOf(0) }
     // Положение и ширина каждой вкладки внутри прокручиваемого ряда (ключ: id папки, null = «Все»).
@@ -1300,10 +1314,13 @@ private fun FolderTabs(
         scroll.animateScrollTo((center - viewportPx / 2).coerceAtLeast(0))
     }
     Row(
-        Modifier
+        modifier
             .heightIn(min = FolderBarHeight)
             .fillMaxWidth()
-            .onSizeChanged { viewportPx = it.width }
+            .onSizeChanged {
+                viewportPx = it.width
+                onHeightChanged(with(density) { it.height.toDp() })
+            }
             .horizontalScroll(scroll)
             .padding(start = 20.dp, end = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

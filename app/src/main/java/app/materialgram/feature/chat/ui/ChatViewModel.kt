@@ -158,11 +158,12 @@ class ChatViewModel(
 
     private var inlineJob: Job? = null
     private var inlineGeneration = 0
-    /** username → id бота; null — адрес проверен и ботом не является. */
+    /** username (в нижнем регистре) → id inline-бота; null — адрес проверен и inline-ботом не является. */
     private val inlineBotIds = HashMap<String, Long?>()
 
     /**
      * Реагирует на черновик: `@bot запрос` в начале строки запускает inline-запрос.
+     * Панель появляется только для inline-ботов: обычное упоминание `@user текст` её не открывает.
      * Вызывается на каждое изменение текста, поэтому сам запрос откладывается на 300 мс.
      */
     fun onInlineQueryTextChanged(text: String) {
@@ -173,26 +174,52 @@ class ChatViewModel(
         }
         val username = parsed.username
         val query = parsed.query
+        val key = username.lowercase()
+        if (inlineBotIds.containsKey(key) && inlineBotIds[key] == null) {
+            dismissInlineQuery()
+            return
+        }
         val current = _inlineQuery.value
-        if (current != null && current.username.equals(username, ignoreCase = true) && current.query == query) return
+        val sameBot = current?.username.equals(username, ignoreCase = true)
+        if (sameBot && current?.query == query) return
 
         inlineJob?.cancel()
         val generation = ++inlineGeneration
-        _inlineQuery.value = InlineQueryUiState(username = username, query = query, loading = true)
+        // Тот же бот — обновляем запрос в уже открытой панели; другой адрес — прячем панель до проверки.
+        _inlineQuery.value = if (sameBot) {
+            current?.copy(query = query, loading = true, loadingMore = false, error = null)
+        } else {
+            null
+        }
         inlineJob = viewModelScope.launch {
             delay(300)
-            val key = username.lowercase()
             val botId = if (inlineBotIds.containsKey(key)) {
                 inlineBotIds[key]
             } else {
-                runCatching { repository.resolveBot(username) }.getOrNull().also { inlineBotIds[key] = it }
+                try {
+                    repository.resolveInlineBot(username).also { inlineBotIds[key] = it }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Временный сбой не кэшируем: следующая правка текста проверит адрес снова.
+                    if (generation != inlineGeneration) return@launch
+                    _inlineQuery.value = null
+                    return@launch
+                }
             }
             if (generation != inlineGeneration) return@launch
             if (botId == null) {
-                _inlineQuery.update { it?.copy(loading = false, error = tr("Бот @{0} не найден", username)) }
+                _inlineQuery.value = null
                 return@launch
             }
-            _inlineQuery.update { it?.copy(botUserId = botId) }
+            _inlineQuery.update { prev ->
+                (prev ?: InlineQueryUiState(username = username, query = query)).copy(
+                    username = username,
+                    query = query,
+                    botUserId = botId,
+                    loading = true,
+                )
+            }
             try {
                 val page = repository.inlineQuery(botUserId = botId, chatId = chatId, query = query)
                 if (generation != inlineGeneration) return@launch
@@ -293,7 +320,8 @@ class ChatViewModel(
     }
 
     fun dismissInlineQuery() {
-        if (_inlineQuery.value == null) return
+        // Панель может быть ещё скрыта, пока проверяется адрес: отменяем и эту проверку.
+        if (_inlineQuery.value == null && inlineJob?.isActive != true) return
         inlineJob?.cancel()
         inlineGeneration++
         _inlineQuery.value = null
@@ -600,9 +628,14 @@ class ChatViewModel(
         viewModelScope.launch {
             repository.incomingFor(chatId).collect { message ->
                 _state.update { s ->
-                    val key = message.itemKey
-                    if (s.messages.any { it.itemKey == key }) s
-                    else s.copy(messages = listOf(message) + s.messages)
+                    // Дедупликация в пределах своего класса: pending (id=0) — по временному ключу,
+                    // реальные — по серверному id (в т.ч. если уже вставлены после подтверждения отправки).
+                    val duplicate = if (message.id == 0L) {
+                        s.messages.any { it.id == 0L && it.itemKey == message.itemKey }
+                    } else {
+                        s.messages.any { it.id == message.id }
+                    }
+                    if (duplicate) s else s.copy(messages = listOf(message) + s.messages)
                 }
                 if (!message.isOutgoing) {
                     when {
@@ -654,9 +687,12 @@ class ChatViewModel(
                     } ?: return@update s
                     val stabilized = event.message.copy(stableKey = prev.itemKey)
                     // Pending-сообщения имеют id=0: сортировка по id унесла бы их в начало истории.
-                    val replaced = s.messages.map {
-                        if (it.itemKey == prev.itemKey || it.id == event.oldMessageId) stabilized else it
-                    }
+                    // Убираем и pending, и возможный дубль с уже реальным id того же сообщения.
+                    val replaced = s.messages.mapNotNull {
+                        if (it.itemKey == prev.itemKey || it.id == event.oldMessageId ||
+                            it === prev || it.id == stabilized.id
+                        ) null else it
+                    } + stabilized
                     s.copy(messages = replaced.sortedByDescending { if (it.id == 0L) Long.MAX_VALUE else it.id })
                 }
             }
@@ -1552,8 +1588,14 @@ internal fun shiftCustomEmojis(
     }
 }
 
-/** Объединяет живые, исторические и локально сохранённые сообщения: дедупликация по серверному id или ключу pending-сообщения. */
-internal fun mergeAndOrderChatMessages(messages: List<MessageItem>): List<MessageItem> =
-    messages
-        .distinctBy { if (it.id != 0L) it.id else it.itemKey }
-        .sortedByDescending { if (it.id == 0L) Long.MAX_VALUE else it.id }
+/**
+ * Объединяет живые, исторические и локально сохранённые сообщения.
+ * Дедупликация: реальные сообщения (id != 0) по серверному id — реальный экземпляр приоритетнее
+ * pending-копии; pending-сообщения (id == 0) по временному ключу. Pending сортируются вверх
+ * (они самые новые), порядок внутри групп сохраняется.
+ */
+internal fun mergeAndOrderChatMessages(messages: List<MessageItem>): List<MessageItem> {
+    val real = messages.filter { it.id != 0L }.distinctBy { it.id }
+    val pending = messages.filter { it.id == 0L }.distinctBy { it.itemKey }
+    return (real + pending).sortedByDescending { if (it.id == 0L) Long.MAX_VALUE else it.id }
+}

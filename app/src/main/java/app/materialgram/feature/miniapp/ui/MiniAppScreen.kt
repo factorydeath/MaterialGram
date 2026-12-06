@@ -179,7 +179,8 @@ fun MiniAppScreen(
     var fullscreen by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var viewportDp by remember { mutableFloatStateOf(0f) }
-    var pendingPermission by remember { mutableStateOf<PermissionRequest?>(null) }
+    // Запрос WebView и уже разрешённые приложению ресурсы: грантуем только их.
+    var pendingPermission by remember { mutableStateOf<Pair<PermissionRequest, Array<String>>?>(null) }
     // Буфер обмена читаем только сразу после жеста пользователя, как требует Telegram.
     var lastGestureAt by remember { mutableLongStateOf(0L) }
 
@@ -207,7 +208,7 @@ fun MiniAppScreen(
         bottomColor = null
         confirmClose = false
         fullscreen = false
-        pendingPermission?.deny()
+        pendingPermission?.first?.deny()
         pendingPermission = null
         val theme = scheme.toThemeParameters()
         // Без таймаута запрос к TDLib мог висеть вечно, и спиннер не исчезал.
@@ -590,13 +591,13 @@ fun MiniAppScreen(
                                             if (granted.isEmpty()) {
                                                 req.deny()
                                             } else {
-                                                pendingPermission?.deny()
-                                                pendingPermission = req
+                                                pendingPermission?.first?.deny()
+                                                pendingPermission = req to granted.toTypedArray()
                                             }
                                         }
 
                                         override fun onPermissionRequestCanceled(req: PermissionRequest) {
-                                            if (pendingPermission === req) pendingPermission = null
+                                            if (pendingPermission?.first === req) pendingPermission = null
                                         }
                                     }
                                     web = this
@@ -695,9 +696,9 @@ fun MiniAppScreen(
         )
     }
 
-    pendingPermission?.let { req ->
-        val askVideo = PermissionRequest.RESOURCE_VIDEO_CAPTURE in req.resources
-        val askAudio = PermissionRequest.RESOURCE_AUDIO_CAPTURE in req.resources
+    pendingPermission?.let { (req, granted) ->
+        val askVideo = PermissionRequest.RESOURCE_VIDEO_CAPTURE in granted
+        val askAudio = PermissionRequest.RESOURCE_AUDIO_CAPTURE in granted
         val what = when {
             askVideo && askAudio -> tr("камере и микрофону")
             askVideo -> tr("камере")
@@ -713,10 +714,7 @@ fun MiniAppScreen(
             text = { Text(tr("Разрешить {0} доступ к {1}?", originHost, what)) },
             confirmButton = {
                 TextButton(onClick = {
-                    val allowed = req.resources.filter {
-                        it == PermissionRequest.RESOURCE_VIDEO_CAPTURE || it == PermissionRequest.RESOURCE_AUDIO_CAPTURE
-                    }.toTypedArray()
-                    if (allowed.isNotEmpty()) req.grant(allowed) else req.deny()
+                    if (granted.isNotEmpty()) req.grant(granted) else req.deny()
                     pendingPermission = null
                 }) { Text("Разрешить") }
             },

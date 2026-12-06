@@ -415,13 +415,14 @@ fun MaterialGramNavHost(container: AppContainer) {
                 ) {
                     // movableContentOf: вкладка, прокрутка и поиск не сбрасываются при складывании/раскладывании.
                     val mainPane = remember {
-                        movableContentOf { selected: Long?, onOpenDetail: ((SettingsPage) -> Unit)? ->
+                        movableContentOf { selected: Long?, onOpenDetail: ((SettingsPage) -> Unit)?, settingsOnRight: Boolean ->
                             MainScreen(
                                 container = container,
                                 onOpenChat = { chatId -> openChat(chatId, 0L) },
                                 onOpenMessage = { chatId, messageId -> openChat(chatId, messageId) },
                                 selectedChatId = selected,
                                 onOpenSettingsDetail = onOpenDetail,
+                                detailShowsSettings = settingsOnRight,
                                 onSettingsTabLeft = { if (detailNow.value.lastOrNull() is DetailRoute.Settings) setDetail(emptyList()) },
                                 onOpenStories = { chatId, storyId -> navController.navigate("stories/$chatId/$storyId") },
                                 onOpenProfile = { id ->
@@ -439,7 +440,7 @@ fun MaterialGramNavHost(container: AppContainer) {
                         }
                         TwoPaneShell(
                             detail = detail.lastOrNull(),
-                            listPane = { mainPane(selectedChat, openSettingsDetail) },
+                            listPane = { mainPane(selectedChat, openSettingsDetail, detail.lastOrNull() is DetailRoute.Settings) },
                             detailPane = { route -> DetailPane(route, detail, setDetail, container, navController) },
                         )
                         // Регистрируем после TwoPaneShell/MainScreen, чтобы «Назад» сначала закрывал правую панель.
@@ -448,7 +449,7 @@ fun MaterialGramNavHost(container: AppContainer) {
                             setDetail(detail.dropLast(1))
                         }
                     } else {
-                        mainPane(selectedChat, null)
+                        mainPane(selectedChat, null, false)
                     }
                 }
                 composable(

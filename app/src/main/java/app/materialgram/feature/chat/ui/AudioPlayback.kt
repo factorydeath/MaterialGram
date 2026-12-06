@@ -133,6 +133,8 @@ object AudioPlayback {
     }
 
     fun stop() {
+        // Кружок тоже должен замолчать: stop() вызывается и при запуске музыки/другого голосового.
+        stopActiveRound?.invoke()
         runCatching { player?.release() }
         player = null
         prepared = false

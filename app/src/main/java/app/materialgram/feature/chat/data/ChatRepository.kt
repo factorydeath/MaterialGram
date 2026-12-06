@@ -1088,16 +1088,24 @@ class ChatRepository(
         val button: InlineQueryButton?,
     )
 
-    /** Username бота → id пользователя. Не бот или неизвестный адрес → null. */
-    suspend fun resolveBot(username: String): Long? = runCatching {
+    /**
+     * Username → id бота с включённым inline-режимом. null — адрес точно не такой бот (пользователь, канал,
+     * несуществующий username, бот без inline-режима). Сетевые и прочие сбои пробрасываются, чтобы
+     * вызывающий не запомнил временную ошибку как «не бот».
+     */
+    suspend fun resolveInlineBot(username: String): Long? {
         val clean = username.trim().removePrefix("@")
-        if (clean.isEmpty()) return@runCatching null
-        val chat = client.searchPublicChat(username = clean).getOrThrow()
-        val type = client.getChat(chatId = chat.id).getOrThrow().type as? ChatTypePrivate
-            ?: return@runCatching null
+        if (clean.isEmpty()) return null
+        val chat = when (val r = client.searchPublicChat(username = clean)) {
+            is TdlResult.Success -> r.result
+            // 400 USERNAME_NOT_OCCUPIED / USERNAME_INVALID: такого адреса нет — это не бот.
+            is TdlResult.Failure -> if (r.code == 400) return null else throw TelegramException(r.code, r.message)
+        }
+        val type = chat.type as? ChatTypePrivate ?: return null
         val user = client.getUser(userId = type.userId).getOrThrow()
-        type.userId.takeIf { user.type is UserTypeBot }
-    }.getOrNull()
+        val bot = user.type as? UserTypeBot ?: return null
+        return type.userId.takeIf { bot.isInline }
+    }
 
     /** Результаты inline-запроса. [offset] — значение [InlineQueryPage.nextOffset] предыдущей страницы. */
     suspend fun inlineQuery(
@@ -4842,7 +4850,10 @@ class ChatRepository(
         val profile = profileAudios(meId)
         val saved = ArrayList<MediaItem>()
         var fromId = 0L
+        // Не больше трёх страниц; return@repeat лишь пропускает итерацию, поэтому выходим явным флагом.
+        var hasMore = true
         repeat(3) {
+            if (!hasMore) return@repeat
             val found = client.searchChatMessages(
                 chatId = meId,
                 topicId = null,
@@ -4854,10 +4865,12 @@ class ChatRepository(
                 filter = SearchMessagesFilterAudio(),
             ).getOrThrow()
             val page = found.messages.orEmpty().filterNotNull()
-            if (page.isEmpty()) return@repeat
             page.mapNotNullTo(saved) { m -> (m.content as? MessageAudio)?.audio?.toMediaItem() }
-            if (found.nextFromMessageId == 0L || found.nextFromMessageId == fromId) return@repeat
-            fromId = found.nextFromMessageId
+            if (page.isEmpty() || found.nextFromMessageId == 0L || found.nextFromMessageId == fromId) {
+                hasMore = false
+            } else {
+                fromId = found.nextFromMessageId
+            }
         }
         (profile + saved).distinctBy { it.fileId }
     }.getOrNull()

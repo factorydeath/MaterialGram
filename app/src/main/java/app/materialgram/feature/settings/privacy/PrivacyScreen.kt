@@ -340,7 +340,8 @@ private fun PrivacyRow(key: PrivacyKey, detail: PrivacyDetail?, failed: Boolean 
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
+            // weight(fill = true): значение прижимается к правому краю строки.
+            modifier = Modifier.weight(1f),
         )
         if (key.premium) {
             Spacer(Modifier.width(8.dp))
