@@ -235,9 +235,13 @@ class StoriesRepository(
         ).getOrThrow()
         r.interactions.map { i ->
             val name = when (val a = i.actorId) {
-                is MessageSenderUser -> client.getUser(userId = a.userId).getOrThrow()
-                    .let { u -> listOf(u.firstName, u.lastName).filter { it.isNotBlank() }.joinToString(" ") }
-                is MessageSenderChat -> client.getChat(chatId = a.chatId).getOrThrow().title
+                is MessageSenderUser -> runCatching {
+                    client.getUser(userId = a.userId).getOrThrow()
+                        .let { u -> listOf(u.firstName, u.lastName).filter { it.isNotBlank() }.joinToString(" ") }
+                }.getOrNull().orEmpty().ifBlank { tr("Пользователь") }
+                is MessageSenderChat -> runCatching {
+                    client.getChat(chatId = a.chatId).getOrThrow().title
+                }.getOrNull().orEmpty().ifBlank { tr("Чат") }
             }
             val reaction = ((i.type as? StoryInteractionTypeView)?.chosenReactionType as? ReactionTypeEmoji)?.emoji
             StoryViewer(name, i.interactionDate, reaction)

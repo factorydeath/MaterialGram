@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
@@ -508,17 +509,19 @@ fun GiftMarketplaceSheet(
                                              },
                                          )
                                      }
-                                }
-                                if (page.nextOffset.isNotEmpty()) {
-                                    OutlinedButton(
-                                        onClick = { reloadResale(collection, append = true) },
-                                        enabled = !resaleLoading,
-                                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                                    ) {
-                                        if (resaleLoading) {
-                                            LoadingIndicator(Modifier.size(20.dp))
-                                        } else {
-                                            Text(tr("Показать ещё"))
+                                    if (page.nextOffset.isNotEmpty()) {
+                                        item(span = { GridItemSpan(maxLineSpan) }, key = "resale-more") {
+                                            OutlinedButton(
+                                                onClick = { reloadResale(collection, append = true) },
+                                                enabled = !resaleLoading,
+                                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
+                                            ) {
+                                                if (resaleLoading) {
+                                                    LoadingIndicator(Modifier.size(20.dp))
+                                                } else {
+                                                    Text(tr("Показать ещё"))
+                                                }
+                                            }
                                         }
                                     }
                                 }

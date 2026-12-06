@@ -189,26 +189,38 @@ class StoryViewerViewModel(
         }
     }
 
-    /** true — в очереди ещё есть истории, false — экран нужно закрыть. */
-    fun deleteCurrent(): Boolean {
-        val s = state.value ?: return false
-        val p = _pos.value
-        val q = _queue.value.toMutableList()
-        val ref = q.getOrNull(p.user) ?: return false
-        viewModelScope.launch { runCatching { repo.delete(ref.chatId, s.storyId) } }
+    fun deleteCurrent(onEmpty: () -> Unit) {
+        val s = state.value ?: return
+        val prevQueue = _queue.value
+        val prevPos = _pos.value
+        val q = prevQueue.toMutableList()
+        val ref = q.getOrNull(prevPos.user) ?: return
         val ids = ref.storyIds - s.storyId
-        if (ids.isEmpty()) {
-            q.removeAt(p.user)
-            if (q.isEmpty()) return false
-            _queue.value = q
-            val u = min(p.user, q.lastIndex)
-            _pos.value = Pos(u, firstUnread(q[u]))
+        val emptyAfter = if (ids.isEmpty()) {
+            q.removeAt(prevPos.user)
+            if (q.isEmpty()) {
+                true
+            } else {
+                _queue.value = q
+                val u = min(prevPos.user, q.lastIndex)
+                _pos.value = Pos(u, firstUnread(q[u]))
+                false
+            }
         } else {
-            q[p.user] = ref.copy(storyIds = ids)
+            q[prevPos.user] = ref.copy(storyIds = ids)
             _queue.value = q
-            _pos.value = Pos(p.user, min(p.story, ids.lastIndex))
+            _pos.value = Pos(prevPos.user, min(prevPos.story, ids.lastIndex))
+            false
         }
-        return true
+        viewModelScope.launch {
+            runCatching { repo.delete(ref.chatId, s.storyId) }
+                .onSuccess { if (emptyAfter) onEmpty() }
+                .onFailure {
+                    _queue.value = prevQueue
+                    _pos.value = prevPos
+                    _message.value = tr("Не удалось удалить историю")
+                }
+        }
     }
 
     fun loadViewers() {

@@ -104,8 +104,8 @@ fun ContactsScreen(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 groups.forEach { (letter, group) ->
-                    // Липкий заголовок-«таблетка» с буквой.
-                    stickyHeader(key = "header-$letter") {
+                    // Заголовок-«таблетка» с буквой: прокручивается вместе со списком, не застревая под верхней стеклянной панелью.
+                    item(key = "header-$letter", contentType = "header") {
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.secondaryContainer,

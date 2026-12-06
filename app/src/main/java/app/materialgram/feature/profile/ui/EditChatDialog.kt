@@ -405,8 +405,11 @@ fun EditChatDialog(
                             try {
                                 val newPerms = perms
                                 if (permsChanged && newPerms != null) {
-                                    runCatching { viewModel.savePerms(newPerms) }.onFailure {
+                                    val permOk = runCatching { viewModel.savePerms(newPerms) }.isSuccess
+                                    if (!permOk) {
                                         Toast.makeText(context, tr("Не удалось сохранить права"), Toast.LENGTH_SHORT).show()
+                                        busy = false
+                                        return@launch
                                     }
                                 }
                                 val warnings = viewModel.saveEdit(

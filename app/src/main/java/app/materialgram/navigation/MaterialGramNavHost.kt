@@ -139,6 +139,9 @@ fun MaterialGramNavHost(container: AppContainer) {
     }
     fun openChat(chatId: Long, messageId: Long = 0L, topicId: Int = 0) {
         if (twoPaneNow.value) {
+            if (navController.currentDestination?.route != ROUTE_CHATS) {
+                navController.popBackStack(ROUTE_CHATS, inclusive = false)
+            }
             setDetail(listOf(DetailRoute.Chat(chatId, messageId, topicId)))
         } else {
             val route = when {
@@ -155,6 +158,10 @@ fun MaterialGramNavHost(container: AppContainer) {
     LaunchedEffect(twoPane) {
         if (step != AuthStep.Ready) return@LaunchedEffect
         if (twoPane) {
+            val curRoute = navController.currentDestination?.route
+            if (curRoute == ROUTE_GROUP_ADMIN || curRoute == app.materialgram.feature.chat.comments.navigation.COMMENTS_ROUTE) {
+                return@LaunchedEffect
+            }
             val items = listOfNotNull(navController.previousBackStackEntry, navController.currentBackStackEntry)
                 .mapNotNull { it.toDetailRoute() }
             if (items.isNotEmpty()) {
@@ -193,11 +200,12 @@ fun MaterialGramNavHost(container: AppContainer) {
         }
     }
 
-    // Тап по уведомлению: открываем нужный чат поверх списка, когда вход выполнен.
+    // Тап по уведомлению: открываем нужный чат поверх списка, когда вход выполнен и приложение разблокировано.
+    val appLocked by container.appLock.locked.collectAsState()
     val pendingChat by container.pendingOpenChat.collectAsState()
-    LaunchedEffect(pendingChat, step) {
+    LaunchedEffect(pendingChat, step, appLocked) {
         val id = pendingChat ?: return@LaunchedEffect
-        if (step != AuthStep.Ready) return@LaunchedEffect
+        if (step != AuthStep.Ready || appLocked) return@LaunchedEffect
         if (navController.currentDestination?.route !in READY_ROUTES) {
             navController.navigate(ROUTE_CHATS) { popUpTo(0) { inclusive = true } }
         }
@@ -207,8 +215,8 @@ fun MaterialGramNavHost(container: AppContainer) {
 
     // Тап по медиауведомлению: возвращаемся к списку, а раздел «Музыка» откроет MainScreen.
     val pendingMusic by container.pendingOpenMusic.collectAsState()
-    LaunchedEffect(pendingMusic, step) {
-        if (!pendingMusic || step != AuthStep.Ready) return@LaunchedEffect
+    LaunchedEffect(pendingMusic, step, appLocked) {
+        if (!pendingMusic || step != AuthStep.Ready || appLocked) return@LaunchedEffect
         val route = navController.currentDestination?.route
         if (route !in READY_ROUTES) {
             navController.navigate(ROUTE_CHATS) { popUpTo(0) { inclusive = true } }
@@ -255,6 +263,9 @@ fun MaterialGramNavHost(container: AppContainer) {
                     when (val r = runCatching { linkHandler.resolve(url) }.getOrDefault(TgLinkResult.Failed)) {
                         is TgLinkResult.OpenChat -> openChat(r.chatId, r.messageId, r.topicId)
                         is TgLinkResult.OpenProfile -> if (twoPaneNow.value) {
+                            if (navController.currentDestination?.route != ROUTE_CHATS) {
+                                navController.popBackStack(ROUTE_CHATS, inclusive = false)
+                            }
                             setDetail(detailNow.value + DetailRoute.Profile(r.chatId))
                         } else {
                             navController.navigate("profile/${r.chatId}")
@@ -285,11 +296,11 @@ fun MaterialGramNavHost(container: AppContainer) {
     }
     val openLinkNow = rememberUpdatedState(openLink)
 
-    // Ссылка пришла снаружи (браузер, другое приложение): открываем после входа.
+    // Ссылка пришла снаружи (браузер, другое приложение): открываем после входа и разблокировки.
     val pendingUrl by container.pendingOpenUrl.collectAsState()
-    LaunchedEffect(pendingUrl, step) {
+    LaunchedEffect(pendingUrl, step, appLocked) {
         val url = pendingUrl ?: return@LaunchedEffect
-        if (step != AuthStep.Ready) return@LaunchedEffect
+        if (step != AuthStep.Ready || appLocked) return@LaunchedEffect
         if (navController.currentDestination?.route !in READY_ROUTES) {
             navController.navigate(ROUTE_CHATS) { popUpTo(0) { inclusive = true } }
         }
@@ -327,6 +338,9 @@ fun MaterialGramNavHost(container: AppContainer) {
                 } else if (id < 0) {
                     openChat(id, 0L)
                 } else if (twoPaneNow.value) {
+                    if (navController.currentDestination?.route != ROUTE_CHATS) {
+                        navController.popBackStack(ROUTE_CHATS, inclusive = false)
+                    }
                     setDetail(detailNow.value + DetailRoute.Profile(id))
                 } else {
                     navController.navigate("profile/$id")
@@ -401,13 +415,13 @@ fun MaterialGramNavHost(container: AppContainer) {
                 ) {
                     // movableContentOf: вкладка, прокрутка и поиск не сбрасываются при складывании/раскладывании.
                     val mainPane = remember {
-                        movableContentOf { selected: Long? ->
+                        movableContentOf { selected: Long?, onOpenDetail: ((SettingsPage) -> Unit)? ->
                             MainScreen(
                                 container = container,
                                 onOpenChat = { chatId -> openChat(chatId, 0L) },
                                 onOpenMessage = { chatId, messageId -> openChat(chatId, messageId) },
                                 selectedChatId = selected,
-                                onOpenSettingsDetail = if (twoPaneNow.value) { page -> setDetail(listOf(DetailRoute.Settings(page.name))) } else null,
+                                onOpenSettingsDetail = onOpenDetail,
                                 onSettingsTabLeft = { if (detailNow.value.lastOrNull() is DetailRoute.Settings) setDetail(emptyList()) },
                                 onOpenStories = { chatId, storyId -> navController.navigate("stories/$chatId/$storyId") },
                                 onOpenProfile = { id ->
@@ -420,17 +434,21 @@ fun MaterialGramNavHost(container: AppContainer) {
                     val selectedChat = detail.firstNotNullOfOrNull { (it as? DetailRoute.Chat)?.chatId }
                     if (twoPane) {
                         val haptics = app.materialgram.core.ui.rememberHaptics()
+                        val openSettingsDetail: (SettingsPage) -> Unit = { page ->
+                            setDetail(listOf(DetailRoute.Settings(page.name)))
+                        }
+                        TwoPaneShell(
+                            detail = detail.lastOrNull(),
+                            listPane = { mainPane(selectedChat, openSettingsDetail) },
+                            detailPane = { route -> DetailPane(route, detail, setDetail, container, navController) },
+                        )
+                        // Регистрируем после TwoPaneShell/MainScreen, чтобы «Назад» сначала закрывал правую панель.
                         BackHandler(enabled = detail.isNotEmpty()) {
                             haptics(app.materialgram.core.ui.Haptics.Kind.Tick)
                             setDetail(detail.dropLast(1))
                         }
-                        TwoPaneShell(
-                            detail = detail.lastOrNull(),
-                            listPane = { mainPane(selectedChat) },
-                            detailPane = { route -> DetailPane(route, detail, setDetail, container, navController) },
-                        )
                     } else {
-                        mainPane(selectedChat)
+                        mainPane(selectedChat, null)
                     }
                 }
                 composable(
@@ -572,8 +590,12 @@ fun MaterialGramNavHost(container: AppContainer) {
                         onBack = goBackSafe,
                         onOpenChat = {
                             // Если профиль открыт из этого же чата — просто возвращаемся, иначе открываем чат.
-                            val previous = navController.previousBackStackEntry?.arguments?.getLong("chatId")
-                            if (previous == chatId) goBackSafe() else navController.navigate("chat/$chatId")
+                            val prev = navController.previousBackStackEntry
+                            if (prev?.destination?.route == ROUTE_CHAT && prev.arguments?.getLong("chatId") == chatId) {
+                                goBackSafe()
+                            } else {
+                                navController.navigate("chat/$chatId")
+                            }
                         },
                         onLeft = {
                             if (!navController.popBackStack(ROUTE_CHATS, inclusive = false)) {

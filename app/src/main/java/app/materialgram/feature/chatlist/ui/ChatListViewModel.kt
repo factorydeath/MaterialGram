@@ -106,11 +106,11 @@ class ChatListViewModel(private val repository: ChatRepository) : ViewModel() {
     }
 
     /** Прочитать все непрочитанные чаты текущей вкладки («Все» или выбранной папки). */
-    fun markAllRead() {
+    fun markAllRead(hiddenIds: Set<Long> = emptySet()) {
         val key = _selectedFolder.value?.takeIf { id -> folders.value.any { it.id == id } }
         val ids = chats.value
             .filter { c ->
-                c.unreadCount > 0 &&
+                c.id !in hiddenIds && c.unreadCount > 0 &&
                         if (key == null) c.archiveOrder == 0L else (c.folderOrders[key] ?: 0L) != 0L
             }
             .map { it.id }
