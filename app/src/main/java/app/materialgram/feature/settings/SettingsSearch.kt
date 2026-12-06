@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Tune
@@ -85,6 +86,8 @@ private val searchEntries = listOf(
     SearchEntry(SettingsPage.MessageFilters.title, null, Icons.Filled.VisibilityOff, SettingsPage.MessageFilters, "фильтр сообщений"),
     SearchEntry(SettingsPage.SharedFilters.title, null, Icons.Filled.VisibilityOff, SettingsPage.SharedFilters, "фильтр общие"),
     SearchEntry(SettingsPage.ShadowBan.title, null, Icons.Filled.VisibilityOff, SettingsPage.ShadowBan, "бан теневой"),
+    SearchEntry(SettingsPage.Bypass.title, "Встроенный прокси для Telegram", Icons.Filled.Shield, SettingsPage.Bypass,
+        "обход блокировок прокси впн vpn тг ws proxy cloudflare заблокирован не работает телеграм"),
     SearchEntry("Плагины", "Оформление, безопасность и т.д.", Icons.Filled.Extension, SettingsPage.Plugins, "плагин модуль расширение ygplugin"),
     SearchEntry(SettingsPage.PluginManager.title, "Установленные нативные плагины", Icons.Filled.Extension, SettingsPage.PluginManager, "менеджер плагинов .so c++"),
     SearchEntry("Музыка", "Треки, плейлисты и плеер", Icons.Filled.MusicNote, SettingsPage.Music, "музыка аудио плеер треки плейлист"),

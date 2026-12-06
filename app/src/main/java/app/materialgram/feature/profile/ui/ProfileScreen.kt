@@ -24,7 +24,15 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -1229,13 +1237,14 @@ private fun InfoGroup(
                         Icons.Filled.QrCode2,
                         { copyText(context, "@$u") },
                         copyValue = "@$u",
+                        qrLink = "https://t.me/$u",
                     ),
                 )
             }
         } else {
             details.link?.let { l ->
                 val label = tr("Ссылка-приглашение") + if (others.isNotEmpty()) tr(" · также {0}", others) else ""
-                add(InfoRowData(l, label, Icons.Filled.QrCode2, { copyText(context, l) }, copyValue = l))
+                add(InfoRowData(l, label, Icons.Filled.QrCode2, { copyText(context, l) }, copyValue = l, qrLink = fullLink(l)))
             }
         }
         if (showId) {
@@ -1287,7 +1296,7 @@ private fun InfoGroup(
     // иначе строки профиля и карточка коллекционных активов рисуются друг поверх друга.
     Column(Modifier.fillMaxWidth()) {
         SectionLabel(if (isUser) "О пользователе" else "Информация")
-        InfoRows(rows, context)
+        InfoRows(rows, context, details.title)
         if (collectibleAssets.isNotEmpty()) {
             SectionLabel(tr("Коллекционные активы"))
             CollectibleAssetsGroup(collectibleAssets)
@@ -1297,7 +1306,9 @@ private fun InfoGroup(
 
 /** Список строк профиля с отдельной кнопкой копирования у телефона, username и ID. */
 @Composable
-private fun InfoRows(rows: List<InfoRowData>, context: Context) {
+private fun InfoRows(rows: List<InfoRowData>, context: Context, title: String) {
+    var qr by remember { mutableStateOf<String?>(null) }
+    qr?.let { link -> ProfileQrDialog(title, link, onDismiss = { qr = null }) }
     SettingGroup {
         rows.forEach { row ->
             item {
@@ -1309,7 +1320,13 @@ private fun InfoRows(rows: List<InfoRowData>, context: Context) {
                         {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 row.trailing?.let { icon ->
-                                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    if (row.qrLink != null) {
+                                        IconButton(onClick = { qr = row.qrLink }, modifier = Modifier.size(40.dp)) {
+                                            Icon(icon, contentDescription = tr("QR-код"), tint = MaterialTheme.colorScheme.primary)
+                                        }
+                                    } else {
+                                        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    }
                                 }
                                 row.copyValue?.let { value ->
                                     IconButton(
@@ -1340,7 +1357,85 @@ private class InfoRowData(
     val onClick: (() -> Unit)? = null,
     /** Полное значение для отдельной кнопки копирования; null — кнопки нет. */
     val copyValue: String? = null,
+    /** Ссылка для QR-кода; не null — иконка QR становится кнопкой. */
+    val qrLink: String? = null,
 )
+
+private fun fullLink(link: String): String =
+    if (link.startsWith("http", ignoreCase = true) || link.startsWith("tg:", ignoreCase = true)) link else "https://$link"
+
+/** QR-код ссылки на профиль: белая плашка с чёрными модулями, читается в любой теме. */
+@Composable
+private fun ProfileQrDialog(title: String, link: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val matrix = remember(link) {
+        runCatching {
+            QRCodeWriter().encode(
+                link, BarcodeFormat.QR_CODE, 1, 1,
+                mapOf(EncodeHintType.MARGIN to 0, EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M),
+            )
+        }.getOrNull()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (matrix == null) {
+                    Text(tr("Не удалось построить QR-код"), color = MaterialTheme.colorScheme.error)
+                } else {
+                    Box(
+                        Modifier
+                            .widthIn(max = 240.dp)
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color.White)
+                            .padding(14.dp),
+                    ) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            val n = matrix.width
+                            val cell = size.width / n
+                            for (y in 0 until n) for (x in 0 until n) {
+                                if (matrix.get(x, y)) {
+                                    drawRoundRect(
+                                        color = Color.Black,
+                                        topLeft = Offset(x * cell, y * cell),
+                                        size = Size(cell + 0.6f, cell + 0.6f),
+                                        cornerRadius = CornerRadius(cell * 0.25f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    link.removePrefix("https://"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
+                try {
+                    context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: ActivityNotFoundException) {
+                    copyText(context, link)
+                }
+            }) { Text(tr("Поделиться")) }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { copyText(context, link) }) { Text(tr("Копировать")) }
+                TextButton(onClick = onDismiss) { Text(tr("Закрыть")) }
+            }
+        },
+    )
+}
 
 /** Коллекционный актив профиля: анонимный номер или Fragment-username. */
 private class CollectibleAsset(

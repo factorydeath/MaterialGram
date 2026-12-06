@@ -68,8 +68,8 @@ android {
         targetSdk = 36
 
         // Суффикс версии: -b — бета, -r — релиз.
-        val appVersion = "1.5.12-r"
-        versionCode = 57
+        val appVersion = "1.5.13-r"
+        versionCode = 58
         versionName = appVersion
         buildConfigField("String", "RELEASE_TYPE", "\"${if (appVersion.endsWith("-r")) "release" else "beta"}\"")
 
@@ -156,6 +156,8 @@ dependencies {
     implementation(project(":navbar"))
     implementation(project(":ota"))
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    // JNA: вызов libtgwsproxy.so (встроенный обход блокировок)
+    implementation("net.java.dev.jna:jna:5.14.0@aar")
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

@@ -28,13 +28,16 @@ import androidx.compose.ui.res.painterResource
 import app.materialgram.R
 
 /** Названия видов значка: индекс совпадает со значением, которое пишется в «О себе». */
-val BadgeStyleNames = listOf("Классика", "Сакура", "Неон", "Хеллоуин")
+val BadgeStyleNames = listOf("Классика", "Сакура", "Неон", "Хеллоуин", "Pin 1", "Pin 2", "Pin 3", "Pin 4", "Pin 5", "Pin 6")
 
 /**
  * Имена PNG в res/drawable для видов 1..3. Если файла нет, значок рисуется кодом:
  * 1 и 2 — форма Material Expressive с градиентом, 3 — тыква.
  */
-private val BadgeStyleResNames = listOf("", "ic_badge_sakura", "ic_badge_neon", "ic_badge_halloween")
+private val BadgeStyleResNames = listOf(
+    "", "ic_badge_sakura", "ic_badge_neon", "ic_badge_halloween",
+    "ic_badge_pin1", "ic_badge_pin2", "ic_badge_pin3", "ic_badge_pin4", "ic_badge_pin5", "ic_badge_pin6",
+)
 
 @Composable
 fun BadgeStyleIcon(style: Int, modifier: Modifier = Modifier) {
@@ -52,7 +55,7 @@ fun BadgeStyleIcon(style: Int, modifier: Modifier = Modifier) {
         )
         return
     }
-    if (style >= 3) {
+    if (style == 3) {
         PumpkinBadge(modifier)
         return
     }

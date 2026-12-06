@@ -156,6 +156,7 @@ enum class SettingsPage(val title: String) {
     Archive("Архив"),
     Devices("Устройства"),
     PowerSaving("Энергосбережение"),
+    Bypass("Обход блокировок"),
     CreateGroup("Создать группу"),
     CreateChannel("Создать канал"),
     Language("Язык"),
@@ -185,7 +186,7 @@ enum class SettingsPage(val title: String) {
         get() = when (this) {
             Blocked, Websites -> Privacy
             NotificationExceptions -> Notifications
-            DataStorage, NetworkUsage, Stickers, Language, PowerSaving -> SystemHub
+            DataStorage, NetworkUsage, Stickers, Language, PowerSaving, Bypass -> SystemHub
             CreateGroup, CreateChannel -> CreateHub
             Ghost, Spy, MessageFilters, HiddenChats, MessageNotes, AutoReply -> Extras
             SharedFilters, ShadowBan -> MessageFilters

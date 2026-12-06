@@ -237,6 +237,7 @@ class ProfileViewModel(
                 }
             }
         } catch (e: Exception) {
+            android.util.Log.w("ProfileVM", "reload failed", e)
             _state.update { it.copy(loading = false, error = e.message) }
         }
     }

@@ -11,17 +11,23 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
@@ -103,12 +109,52 @@ fun Brush.Companion.wallpaper(colors: List<Color>, w: Float, h: Float): Brush =
  * Фон под сообщениями, поэтому сам ничего не перехватывает.
  */
 @Composable
-fun WallpaperBackground(config: WallpaperConfig, modifier: Modifier = Modifier, patternScale: Float = 1f) {
-    when (config.kind) {
-        WallpaperKind.None -> Box(modifier)
-        WallpaperKind.Preset -> GradientCanvas(config.resolvePreset(), config, null, 0f, modifier, patternScale)
-        WallpaperKind.Pattern -> GradientCanvas(config.resolvePreset(), config, config.pattern, config.patternIntensity, modifier, patternScale)
-        WallpaperKind.Photo -> PhotoWallpaper(config, modifier)
+fun WallpaperBackground(
+    config: WallpaperConfig,
+    modifier: Modifier = Modifier,
+    patternScale: Float = 1f,
+    scope: WallpaperScope = WallpaperScope.Chat,
+) {
+    if (config.kind == WallpaperKind.None) {
+        Box(modifier)
+        return
+    }
+    // Насыщенность и яркость применяются ко всему слою обоев (градиент, узор, фото) одним ColorFilter.
+    val filter = remember(config.saturation, config.brightness) { colorFilterFor(config.saturation, config.brightness) }
+    val layered = if (filter == null) modifier else modifier.drawWithContent {
+        val paint = androidx.compose.ui.graphics.Paint().apply { colorFilter = filter }
+        drawIntoCanvas { canvas ->
+            canvas.saveLayer(androidx.compose.ui.geometry.Rect(Offset.Zero, size), paint)
+            drawContent()
+            canvas.restore()
+        }
+    }
+    Box(layered) {
+        val fill = Modifier.fillMaxSize()
+        when (config.kind) {
+            WallpaperKind.None -> Unit
+            WallpaperKind.Preset -> GradientCanvas(config.resolvePreset(), config, null, 0f, fill, patternScale)
+            WallpaperKind.Pattern -> GradientCanvas(config.resolvePreset(), config, config.pattern, config.patternIntensity, fill, patternScale)
+            WallpaperKind.Photo -> PhotoWallpaper(config, scope, fill)
+        }
+    }
+}
+
+/**
+ * Фон главного экрана: обои приложения под лёгкой вуалью цвета темы (чтобы текст на фоне читался) либо обычный фон темы.
+ * Лежит внутри слоя backdropSource, поэтому стекло панелей размывает и обои.
+ */
+@Composable
+fun AppWallpaperLayer(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val store = remember { WallpaperStore.get(context) }
+    val config by store.appConfig.collectAsState()
+    val base = androidx.compose.material3.MaterialTheme.colorScheme.background
+    Box(modifier.background(base)) {
+        if (config.kind != WallpaperKind.None) {
+            WallpaperBackground(config, Modifier.fillMaxSize(), scope = WallpaperScope.App)
+            Box(Modifier.fillMaxSize().background(base.copy(alpha = 0.4f)))
+        }
     }
 }
 
@@ -140,13 +186,33 @@ private fun GradientCanvas(
     }
 }
 
+private fun colorFilterFor(saturation: Float, brightness: Float): ColorFilter? {
+    if (saturation == 1f && brightness == 1f) return null
+    val s = saturation.coerceIn(0f, 3f)
+    val b = brightness.coerceIn(0f, 3f)
+    val inv = 1f - s
+    val lumR = 0.213f * inv
+    val lumG = 0.715f * inv
+    val lumB = 0.072f * inv
+    return ColorFilter.colorMatrix(
+        ColorMatrix(
+            floatArrayOf(
+                (lumR + s) * b, lumG * b, lumB * b, 0f, 0f,
+                lumR * b, (lumG + s) * b, lumB * b, 0f, 0f,
+                lumR * b, lumG * b, (lumB + s) * b, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f,
+            ),
+        ),
+    )
+}
+
 @Composable
-private fun PhotoWallpaper(config: WallpaperConfig, modifier: Modifier) {
+private fun PhotoWallpaper(config: WallpaperConfig, scope: WallpaperScope, modifier: Modifier) {
     val context = LocalContext.current
     val store = remember { WallpaperStore.get(context) }
-    val bitmap by produceState<ImageBitmap?>(null, config.photoStamp) {
+    val bitmap by produceState<ImageBitmap?>(null, config.photoStamp, scope) {
         value = withContext(Dispatchers.IO) {
-            runCatching { android.graphics.BitmapFactory.decodeFile(store.photoFile.path)?.asImageBitmap() }.getOrNull()
+            runCatching { android.graphics.BitmapFactory.decodeFile(store.photoFile(scope).path)?.asImageBitmap() }.getOrNull()
         }
     }
     Box(modifier.clipToBounds().background(Color.Black)) {
@@ -155,9 +221,17 @@ private fun PhotoWallpaper(config: WallpaperConfig, modifier: Modifier) {
                 bitmap = bmp,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().then(
-                    if (config.photoBlur > 0.5f) Modifier.blur(config.photoBlur.dp, BlurredEdgeTreatment.Unbounded) else Modifier,
-                ),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = config.photoScale.coerceIn(0.5f, 3f)
+                        scaleY = config.photoScale.coerceIn(0.5f, 3f)
+                        translationX = config.photoOffsetX.coerceIn(-1f, 1f) * size.width
+                        translationY = config.photoOffsetY.coerceIn(-1f, 1f) * size.height
+                    }
+                    .then(
+                        if (config.photoBlur > 0.5f) Modifier.blur(config.photoBlur.dp, BlurredEdgeTreatment.Unbounded) else Modifier,
+                    ),
             )
         }
         if (config.photoDim > 0.01f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = config.photoDim)))

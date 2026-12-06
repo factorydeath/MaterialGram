@@ -1,6 +1,10 @@
 package app.materialgram.core.di
 
 import android.content.Context
+import app.materialgram.core.bypass.BypassEndpoint
+import app.materialgram.core.bypass.BypassManager
+import app.materialgram.core.bypass.BypassService
+import app.materialgram.core.bypass.BypassState
 import app.materialgram.core.settings.PlateRepository
 import app.materialgram.core.settings.SettingsRepository
 import app.materialgram.core.telegram.TelegramClient
@@ -36,6 +40,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -67,6 +72,8 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
 
     // Общие для всех аккаунтов объекты.
     val settings: SettingsRepository = previous?.settings ?: SettingsRepository(context.applicationContext)
+    /** Встроенный обход блокировок живёт весь процесс и переживает смену аккаунта. */
+    val bypass: BypassManager = previous?.bypass ?: BypassManager(context.applicationContext, settings, processScope)
     val plugins: NativePluginManager = previous?.plugins ?: NativePluginManager(context.applicationContext)
     val plates: PlateRepository = previous?.plates ?: PlateRepository(context.applicationContext)
     val appLock: AppLock = previous?.appLock ?: AppLock(context.applicationContext)
@@ -134,9 +141,11 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
         if (accountLoadPending) appScope.launch { loadAccountSafely() }
     }
 
+    private fun currentBypassEndpoint(): BypassEndpoint? = (bypass.state.value as? BypassState.Running)?.endpoint
+
     private suspend fun applyProxySafely() {
         try {
-            telegram.applyProxy(settings.dataPrefs.value)
+            telegram.applyProxy(settings.dataPrefs.value, currentBypassEndpoint())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -167,11 +176,20 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
         // dlopen плагинов — тяжёлая операция: не блокируем главный поток при холодном старте.
         // PluginApi уже создан, поэтому загруженные плагины сразу получают рабочий мост.
         appScope.launch(Dispatchers.IO) { plugins.loadAll() }
+        bypass.start()
+        // Служба с уведомлением нужна, пока обход включён: она же держит процесс живым в фоне.
+        appScope.launch {
+            settings.bypass.map { it.enabled }.distinctUntilChanged().collect { enabled ->
+                if (enabled) BypassService.start(context.applicationContext)
+            }
+        }
         telegram.start()
         // Прокси из настроек (в том числе заданный на экране входа) передаём в TDLib при каждом изменении.
         appScope.launch {
-            settings.dataPrefs
-                .map { listOf(it.proxyType, it.proxyServer, it.proxyPort, it.proxyUser, it.proxyPass) }
+            combine(
+                settings.dataPrefs.map { listOf(it.proxyType, it.proxyServer, it.proxyPort, it.proxyUser, it.proxyPass) },
+                bypass.endpoint,
+            ) { manual, local -> manual to local }
                 .distinctUntilChanged()
                 // Ошибку показываем пользователю; runCatching здесь ещё и глотал отмену корутины.
                 .collect { applyProxySafely() }

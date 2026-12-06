@@ -275,6 +275,21 @@ class SettingsDetailsViewModel(
         }
     }
 
+    fun loadPrivacyExceptions(key: PrivacyKey, onResult: (app.materialgram.feature.account.data.PrivacyExceptions) -> Unit) =
+        launchCatching { onResult(account.loadPrivacyExceptions(key)) }
+
+    fun setPrivacyExceptions(key: PrivacyKey, exceptions: app.materialgram.feature.account.data.PrivacyExceptions) = launchCatching {
+        account.setPrivacyExceptions(key, exceptions)
+        val detail = account.loadPrivacy(key)
+        _state.update { it.copy(privacyDetail = it.privacyDetail + (key to detail)) }
+    }
+
+    fun loadContacts(onResult: (List<app.materialgram.feature.chat.data.ContactItem>) -> Unit) = launchCatching {
+        onResult(chats.loadContacts())
+    }
+
+    val chatList = chats.chats
+
     fun loadSecurity() = launchCatching {
         val info = account.loadSecurity()
         _state.update { it.copy(security = info) }

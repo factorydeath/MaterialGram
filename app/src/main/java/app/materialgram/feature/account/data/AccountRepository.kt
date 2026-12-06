@@ -100,6 +100,14 @@ data class StorageInfo(val filesBytes: Long, val databaseBytes: Long)
 /** Общее правило и число исключений: [allowCount] — «всегда разрешать», [restrictCount] — «всегда запрещать». */
 data class PrivacyDetail(val level: PrivacyLevel, val allowCount: Int, val restrictCount: Int)
 
+/** Исключения приватности: кому всегда разрешить / кому всегда запретить (пользователи и участники чатов). */
+data class PrivacyExceptions(
+    val allowUsers: Set<Long> = emptySet(),
+    val restrictUsers: Set<Long> = emptySet(),
+    val allowChats: Set<Long> = emptySet(),
+    val restrictChats: Set<Long> = emptySet(),
+)
+
 /** Параметры безопасности; null — не удалось загрузить. */
 data class SecurityInfo(
     val hasPassword: Boolean? = null,
@@ -310,6 +318,37 @@ class AccountRepository(
             }
         }
         return PrivacyDetail(level, allow, restrict)
+    }
+
+    /** Текущие исключения приватности (пользователи и участники чатов). */
+    suspend fun loadPrivacyExceptions(key: PrivacyKey): PrivacyExceptions {
+        val rules = rulesOf(key)
+        return PrivacyExceptions(
+            allowUsers = rules.filterIsInstance<UserPrivacySettingRuleAllowUsers>().flatMap { it.userIds.toList() }.toSet(),
+            restrictUsers = rules.filterIsInstance<UserPrivacySettingRuleRestrictUsers>().flatMap { it.userIds.toList() }.toSet(),
+            allowChats = rules.filterIsInstance<UserPrivacySettingRuleAllowChatMembers>().flatMap { it.chatIds.toList() }.toSet(),
+            restrictChats = rules.filterIsInstance<UserPrivacySettingRuleRestrictChatMembers>().flatMap { it.chatIds.toList() }.toSet(),
+        )
+    }
+
+    /**
+     * Заменяет исключения приватности, сохраняя базовое правило (Все / Контакты / Никто) и прочие правила.
+     */
+    suspend fun setPrivacyExceptions(key: PrivacyKey, exceptions: PrivacyExceptions) {
+        val kept = rulesOf(key).filterNot {
+            it is UserPrivacySettingRuleAllowUsers || it is UserPrivacySettingRuleRestrictUsers ||
+                    it is UserPrivacySettingRuleAllowChatMembers || it is UserPrivacySettingRuleRestrictChatMembers
+        }
+        val added = buildList<UserPrivacySettingRule> {
+            if (exceptions.allowUsers.isNotEmpty()) add(UserPrivacySettingRuleAllowUsers(exceptions.allowUsers.toLongArray()))
+            if (exceptions.restrictUsers.isNotEmpty()) add(UserPrivacySettingRuleRestrictUsers(exceptions.restrictUsers.toLongArray()))
+            if (exceptions.allowChats.isNotEmpty()) add(UserPrivacySettingRuleAllowChatMembers(exceptions.allowChats.toLongArray()))
+            if (exceptions.restrictChats.isNotEmpty()) add(UserPrivacySettingRuleRestrictChatMembers(exceptions.restrictChats.toLongArray()))
+        }
+        client.setUserPrivacySettingRules(
+            setting = key.setting(),
+            rules = UserPrivacySettingRules(rules = (kept + added).toTypedArray()),
+        ).getOrThrow()
     }
 
     /** Меняет базовое правило, сохраняя исключения (списки конкретных пользователей и чатов). */

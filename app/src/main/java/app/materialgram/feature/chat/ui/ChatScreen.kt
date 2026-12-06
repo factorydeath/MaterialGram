@@ -2578,7 +2578,6 @@ private fun MessageRow(
                         it.kind == MediaKind.ANIMATION || it.kind == MediaKind.STICKER ||
                         it.kind == MediaKind.VIDEO_NOTE
             }
-    val roundVideoOnly = bareMedia && m.media?.kind == MediaKind.VIDEO_NOTE
     val bubbleColor = when {
         deleted -> scheme.errorContainer.copy(alpha = 0.6f)
         bareMedia -> Color.Transparent
@@ -2926,7 +2925,8 @@ private fun MessageRow(
                                         media, viewModel,
                                         onOpenPhoto = { onOpenMedia(listOf(it), 0) },
                                         onLockedClick = if (media.locked) ({ onBuyPaidMedia(m.id, media) }) else null,
-                                        timeLabel = if (roundVideoOnly) metaTime else null,
+                                        // Время отправки кружка — всегда снаружи круга (под ним), не перекрывается краями.
+                                        timeLabel = if (media.kind == MediaKind.VIDEO_NOTE) metaTime else null,
                                     )
                                     if (bareMedia && media.kind != MediaKind.VIDEO_NOTE) {
                                         MediaMetaBadge(

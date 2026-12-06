@@ -22,3 +22,6 @@
 /keystore.properties
 __pycache__/
 *.pyc
+
+# Rust build output
+/tgwsproxy-native/target/

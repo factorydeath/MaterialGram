@@ -44,6 +44,7 @@ import app.materialgram.feature.settings.extras.SpyModeScreen
 import app.materialgram.feature.settings.general.AccountScreen
 import app.materialgram.feature.settings.general.ArchiveScreen
 import app.materialgram.feature.settings.general.CreateChatScreen
+import app.materialgram.feature.settings.general.BypassScreen
 import app.materialgram.feature.settings.general.DataStorageScreen
 import app.materialgram.feature.settings.general.LanguageScreen
 import app.materialgram.feature.settings.general.NetworkUsageScreen
@@ -170,7 +171,8 @@ fun SettingsPageContent(
         )
         SettingsPage.Business -> BusinessScreen(contentPadding)
         SettingsPage.CreateHub -> CreateHubScreen(container.accountManager, contentPadding, onNavigate)
-        SettingsPage.SystemHub -> SystemHubScreen(contentPadding, onNavigate)
+        SettingsPage.SystemHub -> SystemHubScreen(container.bypass, contentPadding, onNavigate)
+        SettingsPage.Bypass -> BypassScreen(container.bypass, container.settings, contentPadding)
     }
 
     if (showGift) {
