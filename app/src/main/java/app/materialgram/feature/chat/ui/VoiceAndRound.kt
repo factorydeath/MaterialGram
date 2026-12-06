@@ -252,6 +252,8 @@ fun VideoNoteView(media: MediaItem, viewModel: ChatViewModel, full: FileState, t
     val fadeSpec: FiniteAnimationSpec<Float> = if (lowTier) tween(100) else motion.defaultEffectsSpec()
     val overlayAlpha by animateFloatAsState(if (playing) 0f else 1f, fadeSpec, label = "roundOverlayAlpha")
 
+    // Время отправки — ВНЕ круга (под ним), чтобы не перекрывать видео и не обрезаться обводкой.
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
     Box(contentAlignment = Alignment.Center) {
         if (playing || full.active) {
             // Кольцо = прогресс: при воспроизведении — сколько проиграно, при загрузке — сколько скачано.
@@ -324,8 +326,7 @@ fun VideoNoteView(media: MediaItem, viewModel: ChatViewModel, full: FileState, t
                     }
                 }
             }
-            // Нижняя панель отделяет длительность от времени сообщения. Оба значения
-            // остаются внутри круга и не попадают под обводку/кнопку воспроизведения.
+            // Нижняя панель внутри круга: длительность. Время сообщения — под кружком (см. ниже).
             Row(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -344,19 +345,18 @@ fun VideoNoteView(media: MediaItem, viewModel: ChatViewModel, full: FileState, t
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White,
                 )
-                if (timeLabel != null) {
-                    Text(
-                        timeLabel,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color.Black.copy(alpha = 0.56f))
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                    )
-                }
             }
         }
+    }
+    if (timeLabel != null) {
+        // Время сообщения под кружком, как у обычной плашки: внутри круга оно закрывало видео.
+        Text(
+            timeLabel,
+            modifier = Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
     }
 }
 

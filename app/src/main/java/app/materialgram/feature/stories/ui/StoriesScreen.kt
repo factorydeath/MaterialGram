@@ -73,6 +73,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -580,22 +581,36 @@ fun StoryComposerDialog(
     )
     val busy by vm.busy.collectAsState()
     val error by vm.error.collectAsState()
-    var media by remember { mutableStateOf<PreparedMedia?>(null) }
-    var mediaName by remember { mutableStateOf("") }
-    var caption by remember { mutableStateOf("") }
-    var audience by remember { mutableStateOf(StoryAudience.Everyone) }
-    var periodHours by remember { mutableIntStateOf(24) }
-    var protect by remember { mutableStateOf(false) }
+    // Состояние переживает поворот: файл в кэше не теряется и не остаётся мусором.
+    var mediaPath by rememberSaveable { mutableStateOf<String?>(null) }
+    var mediaIsVideo by rememberSaveable { mutableStateOf(false) }
+    var mediaDurationSec by rememberSaveable { mutableStateOf(0.0) }
+    var mediaName by rememberSaveable { mutableStateOf("") }
+    var caption by rememberSaveable { mutableStateOf("") }
+    var audienceName by rememberSaveable { mutableStateOf(StoryAudience.Everyone.name) }
+    var periodHours by rememberSaveable { mutableIntStateOf(24) }
+    var protect by rememberSaveable { mutableStateOf(false) }
+    val media = mediaPath?.takeIf { File(it).exists() }?.let { PreparedMedia(it, mediaIsVideo, mediaDurationSec) }
+    val audience = runCatching { StoryAudience.valueOf(audienceName) }.getOrDefault(StoryAudience.Everyone)
+
+    // Закрытие без публикации: удаляем подготовленный файл и старую ошибку прошлой публикации.
+    fun discard() {
+        mediaPath?.let { File(it).delete() }
+        mediaPath = null
+        mediaName = ""
+        vm.clearError()
+    }
+    LaunchedEffect(Unit) { vm.clearError() }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val prepared = withContext(Dispatchers.IO) {
+                val mime = context.contentResolver.getType(uri).orEmpty()
+                val isVideo = mime.startsWith("video/")
+                val ext = if (isVideo) "mp4" else "jpg"
+                val out = File(context.cacheDir, "story_${System.currentTimeMillis()}.$ext")
                 runCatching {
-                    val mime = context.contentResolver.getType(uri).orEmpty()
-                    val isVideo = mime.startsWith("video/")
-                    val ext = if (isVideo) "mp4" else "jpg"
-                    val out = File(context.cacheDir, "story_${System.currentTimeMillis()}.$ext")
                     context.contentResolver.openInputStream(uri)?.use { input ->
                         out.outputStream().use { input.copyTo(it) }
                     } ?: error(tr("Не удалось прочитать файл"))
@@ -609,11 +624,13 @@ fun StoryComposerDialog(
                         }
                     } else 0.0
                     PreparedMedia(out.absolutePath, isVideo, duration.coerceAtLeast(if (isVideo) 1.0 else 0.0))
-                }.getOrNull()
+                }.onFailure { out.delete() }.getOrNull()
             }
             if (prepared != null) {
-                media?.let { File(it.path).delete() }
-                media = prepared
+                mediaPath?.let { File(it).delete() }
+                mediaPath = prepared.path
+                mediaIsVideo = prepared.isVideo
+                mediaDurationSec = prepared.durationSec
                 mediaName = if (prepared.isVideo) tr("Видео ({0} с)", prepared.durationSec.toInt()) else tr("Фото выбрано")
                 vm.clearError()
             } else {
@@ -623,7 +640,12 @@ fun StoryComposerDialog(
     }
 
     AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
+        onDismissRequest = {
+            if (!busy) {
+                discard()
+                onDismiss()
+            }
+        },
         title = { Text("Новая история") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -652,7 +674,7 @@ fun StoryComposerDialog(
                     ).forEach { (aud, label) ->
                         FilterChip(
                             selected = audience == aud,
-                            onClick = { if (!busy) audience = aud },
+                            onClick = { if (!busy) audienceName = aud.name },
                             label = { Text(label, maxLines = 1) },
                         )
                     }
@@ -683,6 +705,8 @@ fun StoryComposerDialog(
                     val m = media ?: return@Button
                     vm.publish(m, caption, audience, periodHours, protect) {
                         File(m.path).delete()
+                        mediaPath = null
+                        mediaName = ""
                         Toast.makeText(context, tr("История опубликована"), Toast.LENGTH_SHORT).show()
                         onDismiss()
                     }
@@ -693,7 +717,7 @@ fun StoryComposerDialog(
         },
         dismissButton = {
             TextButton(enabled = !busy, onClick = {
-                media?.let { File(it.path).delete() }
+                discard()
                 onDismiss()
             }) { Text("Отмена") }
         },

@@ -169,7 +169,7 @@ fun SendGiftSheet(
                     }
                 }
                 catalog.isEmpty() -> {
-                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().heightIn(min = 180.dp), contentAlignment = Alignment.Center) {
                         GiftEmptyState(
                             icon = Icons.Filled.CardGiftcard,
                             title = tr("Каталог пуст"),

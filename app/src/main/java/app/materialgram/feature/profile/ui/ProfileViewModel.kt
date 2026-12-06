@@ -40,6 +40,8 @@ data class ProfileUiState(
     val shared: List<MessageItem> = emptyList(),
     /** Треки из профиля пользователя (без аудио из переписки). */
     val profileMusic: List<MediaItem> = emptyList(),
+    /** Музыка профиля ещё грузится: на вкладке «Музыка» показываем спиннер, а не «пусто». */
+    val musicLoading: Boolean = true,
     val gifts: List<ProfileGiftUi> = emptyList(),
     val giftCollections: List<GiftCollectionUi> = emptyList(),
     val selectedGiftCollectionId: Int = 0,
@@ -86,7 +88,7 @@ class ProfileViewModel(
             }
             launch {
                 val music = repository.profileAudios(chatId)
-                _state.update { it.copy(profileMusic = music) }
+                _state.update { it.copy(profileMusic = music, musicLoading = false) }
             }
             launch {
                 loadGifts()
@@ -100,8 +102,9 @@ class ProfileViewModel(
 
     fun reloadProfileMusic() {
         viewModelScope.launch {
+            _state.update { it.copy(musicLoading = true) }
             val music = repository.profileAudios(chatId)
-            _state.update { it.copy(profileMusic = music) }
+            _state.update { it.copy(profileMusic = music, musicLoading = false) }
         }
     }
 

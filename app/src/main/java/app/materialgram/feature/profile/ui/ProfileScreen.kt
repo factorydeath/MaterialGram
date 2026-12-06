@@ -471,7 +471,9 @@ fun ProfileScreen(
                 }
                 if (app.materialgram.plugin.PluginUi.PROFILE_TABS !in pluginHidden) {
                     when {
-                        state.sharedLoading && tab != ProfileTab.DELETED && tab != ProfileTab.GIFTS -> item(key = "loading") {
+                        // Вкладка «Музыка» грузится отдельно (profileMusic), общий список её не блокирует.
+                        state.sharedLoading && tab != ProfileTab.DELETED && tab != ProfileTab.GIFTS &&
+                                tab != ProfileTab.MUSIC -> item(key = "loading") {
                             Box(Modifier.animateItem().fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                                 LoadingIndicator(Modifier.size(28.dp))
                             }
@@ -512,7 +514,15 @@ fun ProfileScreen(
                                     }
                                 }
                             }
-                            if (music.isEmpty()) item(key = "empty") { EmptyHint(Modifier.animateItem()) }
+                            if (state.musicLoading) {
+                                item(key = "music-loading") {
+                                    Box(Modifier.animateItem().fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                                        LoadingIndicator(Modifier.size(28.dp))
+                                    }
+                                }
+                            } else if (music.isEmpty()) {
+                                item(key = "empty") { EmptyHint(Modifier.animateItem()) }
+                            }
                             music.forEach { track ->
                                 val inProfile = track.fileId in profileTrackIds
                                 item(key = "m${track.fileId}") {

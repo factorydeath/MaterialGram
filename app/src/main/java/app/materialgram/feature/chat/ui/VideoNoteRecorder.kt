@@ -320,7 +320,11 @@ fun VideoNoteRecorderOverlay(
 
     fun start() {
         if (closed || handle.finished) return
-        val capture = videoCapture ?: return
+        // Камера ещё не привязана (пользователь нажал запись раньше, чем превью готово):
+        // запоминаем запрос и запускаем запись, как только VideoCapture появится.
+        val capture = videoCapture
+        if (capture == null) { handle.pendingStart = true; return }
+        handle.pendingStart = false
         if (handle.recording != null) return
         val file = File(context.cacheDir, "round_${System.currentTimeMillis()}.mp4")
         if (handle.segments.isEmpty()) handle.startedAt = System.currentTimeMillis()
@@ -372,9 +376,12 @@ fun VideoNoteRecorderOverlay(
 
     // После переворота камеры в записи — продолжаем новым куском, как только новая камера готова.
     LaunchedEffect(videoCapture) {
-        if (handle.resumeAfterBind && videoCapture != null) {
+        if (videoCapture == null) return@LaunchedEffect
+        if (handle.resumeAfterBind) {
             handle.resumeAfterBind = false
             handle.switching = false
+            start()
+        } else if (handle.pendingStart && !handle.finished && !closed) {
             start()
         }
     }
@@ -669,6 +676,8 @@ private class RecordingHandle {
     var delivered: Boolean = false
     /** Ожидается Finalize от Recorder: камеру нельзя unbind-ить в onDispose до завершения записи файла. */
     var awaitingFinalize: Boolean = false
+    /** Запись запрошена до готовности камеры: стартуем, когда VideoCapture появится. */
+    var pendingStart: Boolean = false
 
     fun finish(send: Boolean) {
         if (finished) return
