@@ -133,7 +133,9 @@ fun PluginsScreen(manager: NativePluginManager, contentPadding: PaddingValues) {
                     PluginCard(
                         plugin = plugin,
                         shape = if (connected) segmentShape(index, plugins.size) else CardShape,
-                        onToggle = { manager.setEnabled(plugin.manifest.id, it) },
+                        onToggle = { enabled ->
+                            scope.launch(Dispatchers.IO) { manager.setEnabled(plugin.manifest.id, enabled) }
+                        },
                         onSettings = { settingsFor = plugin },
                         onDelete = { pendingDelete = plugin },
                     )
@@ -155,7 +157,7 @@ fun PluginsScreen(manager: NativePluginManager, contentPadding: PaddingValues) {
                 SettingRow(
                     title = "Перезагрузить плагины",
                     icon = Icons.Filled.Refresh,
-                    onClick = { manager.loadAll() },
+                    onClick = { scope.launch(Dispatchers.IO) { manager.loadAll() } },
                 )
             }
         }
@@ -214,8 +216,9 @@ fun PluginsScreen(manager: NativePluginManager, contentPadding: PaddingValues) {
             text = { Text(plugin.manifest.name) },
             confirmButton = {
                 TextButton(onClick = {
-                    manager.uninstall(plugin.manifest.id)
+                    val id = plugin.manifest.id
                     pendingDelete = null
+                    scope.launch(Dispatchers.IO) { manager.uninstall(id) }
                 }) { Text("Удалить") }
             },
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Отмена") } },

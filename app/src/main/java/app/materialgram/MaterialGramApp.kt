@@ -94,20 +94,13 @@ class MaterialGramApp : Application() {
         reloadScope.launch {
             reloadMutex.withLock {
                 val old = mutableContainer.value
-                val sameDir = old.telegram.accountDirName == old.accountManager.activeAccountId.value
-                // Та же папка TDLib (выход из единственного аккаунта) — старый клиент должен закрыться раньше нового.
-                if (sameDir) {
-                    old.shutdown()
-                    old.accountManager.flushPendingDeletes()
-                }
-                // Сборка контейнера грузит плагины (dlopen), открывает базу и сеть: только не на главном потоке.
+                // Сначала останавливаем старый контейнер, его TDLib и мост плагинов,
+                // чтобы новый контейнер не перетирал plugins.api и не грузил плагины поверх живого старого.
+                old.shutdown()
+                old.accountManager.flushPendingDeletes()
                 val fresh = AppContainer(this@MaterialGramApp, old)
-                fresh.start()
                 mutableContainer.value = fresh
-                if (!sameDir) {
-                    old.shutdown()
-                    old.accountManager.flushPendingDeletes()
-                }
+                fresh.start()
             }
         }
     }

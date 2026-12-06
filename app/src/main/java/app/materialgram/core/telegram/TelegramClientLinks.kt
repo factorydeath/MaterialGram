@@ -111,7 +111,12 @@ private suspend fun TdlClient.fallbackPublicChat(url: String): TgLinkResult {
             parsed.getQueryParameter("slug")?.trim()?.takeIf { it.isNotEmpty() }?.let { return TgLinkResult.OpenUpgradedGift(it) }
         else -> {
             val seg = parsed.pathSegments?.firstOrNull()?.trim().orEmpty()
-            seg.takeIf { it.isNotEmpty() && !it.startsWith("+") && it != "joinchat" && it != "c" && it != "s" }
+            val reserved = setOf(
+                "joinchat", "c", "s", "socks", "proxy", "addstickers", "addemoji", "addtheme",
+                "addlist", "share", "setlanguage", "bg", "boost", "giftcode", "confirmphone",
+                "iv", "login", "invoice", "nft", "m",
+            )
+            seg.takeIf { it.isNotEmpty() && !it.startsWith("+") && it.lowercase() !in reserved }
         }
     }?.removePrefix("@") ?: return TgLinkResult.Failed
     if (username.isEmpty() || username.length < 3 || !username.all { it.isLetterOrDigit() || it == '_' }) {

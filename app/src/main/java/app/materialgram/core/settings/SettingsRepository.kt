@@ -768,6 +768,7 @@ class SettingsRepository(private val context: Context) {
     fun updateDataPrefs(transform: (DataPrefs) -> DataPrefs) {
         val d = transform(_dataPrefs.value)
         _dataPrefs.value = d
+        val passEncoded = if (d.proxyPass.isEmpty()) "" else SecureValue.encode(d.proxyPass) ?: prefs.getString("d_proxy_pass", "").orEmpty()
         prefs.edit()
             .putBoolean("d_auto_mobile", d.autoMobile)
             .putBoolean("d_auto_wifi", d.autoWifi)
@@ -784,7 +785,7 @@ class SettingsRepository(private val context: Context) {
             .putString("d_proxy_server", d.proxyServer)
             .putString("d_proxy_port", d.proxyPort)
             .putString("d_proxy_user", d.proxyUser)
-            .putString("d_proxy_pass", SecureValue.encode(d.proxyPass) ?: d.proxyPass)
+            .putString("d_proxy_pass", passEncoded)
             .putString("d_proxy_type", d.proxyType)
             .apply()
     }
@@ -836,20 +837,34 @@ class SettingsRepository(private val context: Context) {
     private fun loadActiveProxyId(list: List<ProxyEntry>): String? =
         prefs.getString("proxy_active", null)?.takeIf { id -> list.any { it.id == id } }
 
-    private fun proxiesToJson(list: List<ProxyEntry>): String = JSONArray().apply {
-        list.forEach {
-            put(
-                JSONObject()
-                    .put("id", it.id).put("type", it.type).put("server", it.server)
-                    .put("port", it.port).put("user", it.user)
-                    .put("pass", SecureValue.encode(it.pass) ?: it.pass),
-            )
-        }
-    }.toString()
+    private fun proxiesToJson(list: List<ProxyEntry>, previousRaw: String? = null): String {
+        val prevPasses = runCatching {
+            val raw = previousRaw ?: return@runCatching emptyMap<String, String>()
+            val arr = JSONArray(raw)
+            buildMap {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    put(o.getString("id"), o.optString("pass"))
+                }
+            }
+        }.getOrDefault(emptyMap())
+        return JSONArray().apply {
+            list.forEach {
+                val pass = if (it.pass.isEmpty()) "" else SecureValue.encode(it.pass) ?: prevPasses[it.id].orEmpty()
+                put(
+                    JSONObject()
+                        .put("id", it.id).put("type", it.type).put("server", it.server)
+                        .put("port", it.port).put("user", it.user)
+                        .put("pass", pass),
+                )
+            }
+        }.toString()
+    }
 
     private fun persistProxies() {
+        val prev = prefs.getString("proxy_list", null)
         prefs.edit()
-            .putString("proxy_list", proxiesToJson(_proxies.value))
+            .putString("proxy_list", proxiesToJson(_proxies.value, prev))
             .putString("proxy_active", _activeProxyId.value)
             .apply()
     }
@@ -1178,9 +1193,10 @@ class SettingsRepository(private val context: Context) {
 
     fun saveCustomApiCredentials(apiId: Int, apiHash: String) {
         val hash = apiHash.trim()
+        val encodedHash = if (hash.isEmpty()) "" else SecureValue.encode(hash) ?: prefs.getString("custom_tg_api_hash", "").orEmpty()
         prefs.edit()
             .putInt("custom_tg_api_id", apiId)
-            .putString("custom_tg_api_hash", SecureValue.encode(hash) ?: hash)
+            .putString("custom_tg_api_hash", encodedHash)
             .apply()
     }
 }

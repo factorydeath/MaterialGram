@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -572,6 +573,12 @@ class PluginApi(
             _uiItems.value = emptyList()
             _hides.value = emptyList()
         }
+    }
+
+    /** Останавливает мост при закрытии контейнера аккаунта: отменяет все фоновые таймеры и HTTP-запросы. */
+    fun shutdown() {
+        stopAll()
+        scope.cancel()
     }
 
     private fun startTimer(pid: String, id: String, intervalMs: Long, repeat: Boolean) {

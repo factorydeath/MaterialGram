@@ -56,6 +56,7 @@ class NativePluginManager(private val context: Context) {
     private val lock = Any()
     private val loaded = HashSet<String>()
     private val errors = HashMap<String, String>()
+    private val manifests = ConcurrentHashMap<String, PluginManifest>()
     private val permissionCache = ConcurrentHashMap<String, List<String>>()
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "materialgram-plugins") }
     private val main = Handler(Looper.getMainLooper())
@@ -83,10 +84,11 @@ class NativePluginManager(private val context: Context) {
     fun permissionsOf(pluginId: String): List<String> = permissionCache[pluginId].orEmpty()
 
     fun manifestOf(pluginId: String): PluginManifest? =
-        _plugins.value.firstOrNull { it.manifest.id == pluginId }?.manifest
+        manifests[pluginId] ?: _plugins.value.firstOrNull { it.manifest.id == pluginId }?.manifest
 
     fun isEnabled(pluginId: String): Boolean =
-        _plugins.value.any { it.manifest.id == pluginId && it.enabled }
+        (pluginId in loaded && pluginId !in disabledIds() && pluginId !in errors) ||
+            _plugins.value.any { it.manifest.id == pluginId && it.enabled }
 
     /** Список вида ",id1,id2," — плагины, которые включены и имеют разрешение. */
     fun idsWith(permission: String): String = _plugins.value
@@ -98,6 +100,7 @@ class NativePluginManager(private val context: Context) {
         if (hostAvailable) loaded.toList().forEach { nativeUnload(it) }
         loaded.clear()
         errors.clear()
+        manifests.clear()
         installBundledExample()
         root.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
             PluginManifestReader.read(dir)?.let { loadOne(dir, it) }
@@ -108,6 +111,7 @@ class NativePluginManager(private val context: Context) {
     fun setEnabled(pluginId: String, enabled: Boolean) = synchronized(lock) {
         if (!enabled) api?.onPluginStopped(pluginId)
         setDisabled(pluginId, !enabled)
+        errors.remove(pluginId)
         val dir = File(root, pluginId)
         if (pluginId !in loaded) {
             if (enabled) PluginManifestReader.read(dir)?.let { loadOne(dir, it) }
@@ -123,6 +127,7 @@ class NativePluginManager(private val context: Context) {
         if (hostAvailable && pluginId in loaded) nativeUnload(pluginId)
         loaded -= pluginId
         errors.remove(pluginId)
+        manifests.remove(pluginId)
         permissionCache.remove(pluginId)
         setDisabled(pluginId, false)
         File(root, pluginId).deleteRecursively()
@@ -296,6 +301,7 @@ class NativePluginManager(private val context: Context) {
 
     private fun loadOne(dir: File, manifest: PluginManifest) {
         errors.remove(manifest.id)
+        manifests[manifest.id] = manifest
         permissionCache[manifest.id] = manifest.permissions
         api?.onPluginStopped(manifest.id)
         if (!hostAvailable) {
@@ -356,7 +362,11 @@ class NativePluginManager(private val context: Context) {
     private fun refresh() {
         val off = disabledIds()
         _plugins.value = root.listFiles()?.filter { it.isDirectory }?.mapNotNull { dir ->
-            PluginManifestReader.read(dir)?.let { m -> InstalledPlugin(m, dir, m.id in loaded && m.id !in off, errors[m.id]) }
+            PluginManifestReader.read(dir)?.let { m ->
+                manifests[m.id] = m
+                val enabled = m.id in loaded && m.id !in off && m.id !in errors
+                InstalledPlugin(m, dir, enabled, errors[m.id])
+            }
         }?.sortedBy { it.manifest.name.lowercase() }.orEmpty()
         active = _plugins.value.any { it.enabled }
     }

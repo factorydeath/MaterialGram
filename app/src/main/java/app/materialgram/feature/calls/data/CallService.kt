@@ -20,6 +20,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.VibrationEffect
+import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -132,25 +133,46 @@ class CallService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(open)
-            .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
         if (call == null) return builder.setContentTitle(tr("Звонок")).build()
 
-        val person = Person.Builder().setName(call.title.ifEmpty { tr("Звонок") }).setImportant(true).build()
-        if (incoming) {
-            // Без доступа к микрофону принять из шторки нельзя: открываем приложение, там запросим разрешение.
-            val answer = if (hasMic()) servicePi(ACTION_ACCEPT) else open
-            builder
-                .setStyle(Notification.CallStyle.forIncomingCall(person, servicePi(ACTION_DECLINE), answer))
-            // Android 14+ может запретить full-screen intent приложениям не из категории звонков.
-            // Тогда остаётся heads-up уведомление — не роняем службу из-за SecurityException.
-            if (canUseFullScreenIntent()) builder.setFullScreenIntent(open, true)
-        } else {
-            builder.setStyle(Notification.CallStyle.forOngoingCall(person, servicePi(ACTION_HANGUP)))
-            val started = call.startedAtMillis
-            if (call.phase == CallPhase.ACTIVE && started != null) {
-                builder.setWhen(started).setShowWhen(true).setUsesChronometer(true)
+        val title = call.title.ifEmpty { tr("Звонок") }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val person = Person.Builder().setName(title).setImportant(true).build()
+            if (incoming) {
+                // Без доступа к микрофону принять из шторки нельзя: открываем приложение, там запросим разрешение.
+                val answer = if (hasMic()) servicePi(ACTION_ACCEPT) else open
+                builder.setStyle(Notification.CallStyle.forIncomingCall(person, servicePi(ACTION_DECLINE), answer))
+                // Android 14+ может запретить full-screen intent приложениям не из категории звонков.
+                // Тогда остаётся heads-up уведомление — не роняем службу из-за SecurityException.
+                if (canUseFullScreenIntent()) builder.setFullScreenIntent(open, true)
             } else {
-                builder.setContentText(call.message ?: tr("Соединение…"))
+                builder.setStyle(Notification.CallStyle.forOngoingCall(person, servicePi(ACTION_HANGUP)))
+                val started = call.startedAtMillis
+                if (call.phase == CallPhase.ACTIVE && started != null) {
+                    builder.setWhen(started).setShowWhen(true).setUsesChronometer(true)
+                } else {
+                    builder.setContentText(call.message ?: tr("Соединение…"))
+                }
+            }
+        } else {
+            builder.setContentTitle(title)
+            if (incoming) {
+                val answer = if (hasMic()) servicePi(ACTION_ACCEPT) else open
+                builder.setContentText(if (call.isVideo) tr("Входящий видеозвонок") else tr("Входящий звонок"))
+                    .addAction(Notification.Action.Builder(null, tr("Отклонить"), servicePi(ACTION_DECLINE)).build())
+                    .addAction(Notification.Action.Builder(null, tr("Принять"), answer).build())
+                if (canUseFullScreenIntent()) builder.setFullScreenIntent(open, true)
+            } else {
+                val started = call.startedAtMillis
+                if (call.phase == CallPhase.ACTIVE && started != null) {
+                    builder.setWhen(started).setShowWhen(true).setUsesChronometer(true)
+                } else {
+                    builder.setContentText(call.message ?: tr("Соединение…"))
+                }
+                builder.addAction(Notification.Action.Builder(null, tr("Завершить"), servicePi(ACTION_HANGUP)).build())
             }
         }
         return builder.build()
@@ -186,8 +208,7 @@ class CallService : Service() {
             }
         }
         if (audio.ringerMode != AudioManager.RINGER_MODE_SILENT) {
-            getSystemService(VibratorManager::class.java)?.defaultVibrator
-                ?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 800, 1000), 0))
+            vibrator()?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 800, 1000), 0))
         }
     }
 
@@ -196,8 +217,16 @@ class CallService : Service() {
         ringing = false
         ringtone?.stop()
         ringtone = null
-        getSystemService(VibratorManager::class.java)?.defaultVibrator?.cancel()
+        vibrator()?.cancel()
     }
+
+    @Suppress("DEPRECATION")
+    private fun vibrator(): Vibrator? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getSystemService(VibratorManager::class.java)?.defaultVibrator
+        } else {
+            getSystemService(Vibrator::class.java)
+        }
 
     /** Экран гаснет, когда телефон у уха (только обычный разговор через разговорный динамик). */
     private fun setProximity(enabled: Boolean) {

@@ -73,19 +73,6 @@ object PluginHttp {
     private fun open(a: JSONObject, maxTimeoutMs: Int): HttpURLConnection {
         val url = URL(a.getString("url"))
         require(url.protocol == "https" || url.protocol == "http") { tr("Только http/https") }
-        val conn = url.openConnection() as HttpURLConnection
-        val timeout = a.optInt("timeout_ms", 20_000).coerceIn(1_000, maxTimeoutMs)
-        conn.requestMethod = a.optString("method", "GET").uppercase()
-        conn.connectTimeout = timeout
-        conn.readTimeout = timeout
-        conn.instanceFollowRedirects = a.optBoolean("follow_redirects", true)
-        a.optJSONObject("headers")?.let { headers ->
-            val names = headers.keys()
-            while (names.hasNext()) {
-                val key = names.next()
-                conn.setRequestProperty(key, headers.getString(key))
-            }
-        }
         val body: ByteArray? = when {
             a.has("body_base64") -> Base64.decode(a.getString("body_base64"), Base64.DEFAULT)
             a.has("body") -> a.getString("body").toByteArray(Charsets.UTF_8)
@@ -93,10 +80,30 @@ object PluginHttp {
         }
         if (body != null) {
             require(body.size <= HARD_MAX_BODY) { tr("Тело запроса слишком большое") }
-            conn.doOutput = true
-            conn.outputStream.use { it.write(body) }
         }
-        return conn
+        val conn = url.openConnection() as HttpURLConnection
+        try {
+            val timeout = a.optInt("timeout_ms", 20_000).coerceIn(1_000, maxTimeoutMs)
+            conn.requestMethod = a.optString("method", "GET").uppercase()
+            conn.connectTimeout = timeout
+            conn.readTimeout = timeout
+            conn.instanceFollowRedirects = a.optBoolean("follow_redirects", true)
+            a.optJSONObject("headers")?.let { headers ->
+                val names = headers.keys()
+                while (names.hasNext()) {
+                    val key = names.next()
+                    conn.setRequestProperty(key, headers.getString(key))
+                }
+            }
+            if (body != null) {
+                conn.doOutput = true
+                conn.outputStream.use { it.write(body) }
+            }
+            return conn
+        } catch (t: Throwable) {
+            conn.disconnect()
+            throw t
+        }
     }
 
     private fun headersOf(conn: HttpURLConnection): Map<String, String> {

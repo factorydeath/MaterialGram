@@ -135,20 +135,28 @@ private fun LockScreen(appLock: AppLock, promptEnabled: Boolean) {
     // «Назад» на экране блокировки сворачивает приложение, а не двигает навигацию под ним.
     BackHandler { (context as? Activity)?.moveTaskToBack(true) }
 
+    var verifying by remember { mutableStateOf(false) }
+
     fun submit(secret: String) {
+        if (verifying) return
+        verifying = true
         scope.launch {
-            when (appLock.verify(secret)) {
-                VerifyResult.Success -> Unit
-                VerifyResult.Wrong -> {
-                    message = "Неверный код"
-                    isError = true
-                    pin = ""
+            try {
+                when (appLock.verify(secret)) {
+                    VerifyResult.Success -> Unit
+                    VerifyResult.Wrong -> {
+                        message = "Неверный код"
+                        isError = true
+                        pin = ""
+                    }
+                    is VerifyResult.LockedOut -> {
+                        message = null
+                        isError = true
+                        pin = ""
+                    }
                 }
-                is VerifyResult.LockedOut -> {
-                    message = null
-                    isError = true
-                    pin = ""
-                }
+            } finally {
+                verifying = false
             }
         }
     }
