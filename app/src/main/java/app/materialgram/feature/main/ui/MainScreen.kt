@@ -1073,7 +1073,7 @@ private fun GlassTopBar(
             ) {
                 AnimatedContent(
                     targetState = searching,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxWidth(),
                     transitionSpec = {
                         (
                                 fadeIn(searchFadeIn) +
@@ -1086,7 +1086,7 @@ private fun GlassTopBar(
                     },
                     label = "searchField",
                 ) { isSearching ->
-                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = TopBarContentHeight), verticalAlignment = Alignment.CenterVertically) {
                         if (isSearching) {
                             val focusRequester = remember { FocusRequester() }
                             LaunchedEffect(Unit) { focusRequester.requestFocus() }
