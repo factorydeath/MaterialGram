@@ -22,12 +22,12 @@ object AiKnowledge {
             "О проекте", "materialgram", "юграм", "что такое+клиент", "о проекте", "о приложении", "расскажи+проект", "расскажи+приложени", "для чего", "зачем нужен",
             text = "MaterialGram — неофициальный Android-клиент Telegram с собственным интерфейсом и дополнительными функциями. " +
                 "Написан на Kotlin и Jetpack Compose, работает через TDLib (tdl-coroutines), для звонков и плагинов есть C++/JNI. " +
-                "Версия 0.8.4, минимум Android 12 (API 31).",
+                "Версия ${app.materialgram.BuildConfig.VERSION_NAME}, минимум Android 10 (API 29).",
         ),
         e(
             "Технологии", "технолог", "на чем написан", "на чём написан", "kotlin", "compose", "tdlib", "язык программирования", "стек",
             text = "Kotlin + Jetpack Compose + Material 3. Telegram — через TDLib (библиотека tdl-coroutines), камера — CameraX, " +
-                "звонки — родной tgcalls, плагины — нативный C++ через JNI. Target SDK 36, минимум Android 12.",
+                "звонки — родной tgcalls, плагины — нативный C++ через JNI. Target SDK 36, минимум Android 10 (API 29).",
         ),
         e(
             "Архитектура", "архитектур", "устроен", "структур+проект", "repository", "репозитор", "appcontainer", "viewmodel",
@@ -37,7 +37,7 @@ object AiKnowledge {
         ),
         e(
             "Версия", "верси", "обновлен", "обнови", "update", "апдейт",
-            text = "Сейчас версия 0.8.4 (versionCode 18). Обновления приложение проверяет в GitHub Releases factorydeath/MaterialGram: если versionCode выше, " +
+            text = "Сейчас версия ${app.materialgram.BuildConfig.VERSION_NAME} (versionCode ${app.materialgram.BuildConfig.VERSION_CODE}). Обновления приложение проверяет в GitHub Releases: если versionCode выше, " +
                 "APK скачивается в кэш и запускается системный установщик. Раздел: «Обновление».",
         ),
         e(
@@ -190,7 +190,7 @@ object AiKnowledge {
         ),
         e(
             "Ассистент", "ассистент", "нейросет", "модель+ии", "gemma", "qwen", "ты умеешь", "что ты умеешь", "что умеешь", "кто ты",
-            text = "Я официальный ИИ MaterialGram. Работаю на устройстве, без интернета. Отвечаю о приложении и его настройках; " +
+            text = "Я официальный ИИ-ассистент MaterialGram на базе облачной модели. Отвечаю о приложении и его настройках; " +
                 "изменяю настройки (тема, стекло, уведомления, режим призрака и десятки переключателей) — после вашего подтверждения кнопкой. " +
                 "Могу открыть нужный раздел настроек.",
         ),

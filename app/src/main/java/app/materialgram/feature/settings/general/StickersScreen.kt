@@ -3,6 +3,7 @@ package app.materialgram.feature.settings.general
 import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +16,10 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Unarchive
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,6 +45,8 @@ import app.materialgram.feature.settings.component.SettingRow
 import app.materialgram.feature.settings.component.SettingsFootnote
 import app.materialgram.feature.settings.component.SettingsPageColumn
 import dev.g000sha256.tdl.TdlClient
+import dev.g000sha256.tdl.TdlResult
+import dev.g000sha256.tdl.dto.OptionValueString
 import dev.g000sha256.tdl.dto.ReactionTypeEmoji
 import dev.g000sha256.tdl.dto.StickerSetInfo
 import dev.g000sha256.tdl.dto.StickerTypeRegular
@@ -66,6 +72,12 @@ fun StickersScreen(client: TdlClient, contentPadding: PaddingValues) {
     val current = StickerTab.entries[tab]
 
     fun fail(e: Throwable) = Toast.makeText(context, e.message ?: tr("Ошибка"), Toast.LENGTH_SHORT).show()
+
+    LaunchedEffect(Unit) {
+        val opt = (client.getOption(name = "default_reaction") as? TdlResult.Success)?.result
+        val currentEmoji = (opt as? OptionValueString)?.value?.takeIf { it.isNotBlank() }
+        if (currentEmoji != null && reaction == null) reaction = currentEmoji
+    }
 
     LaunchedEffect(tab, reload) {
         rows = null
@@ -164,11 +176,31 @@ fun StickersScreen(client: TdlClient, contentPadding: PaddingValues) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                                     when (current) {
                                         StickerTab.Mine -> {
-                                            IconButton(onClick = { move(index, -1) }, enabled = index > 0, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.ArrowUpward, tr("Выше"), modifier = Modifier.size(18.dp)) }
-                                            IconButton(onClick = { move(index, 1) }, enabled = index < list.lastIndex, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.ArrowDownward, tr("Ниже"), modifier = Modifier.size(18.dp)) }
-                                            IconButton(onClick = { change(s.id, installed = true, archived = true) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Archive, tr("В архив"), modifier = Modifier.size(18.dp)) }
-                                            IconButton(onClick = { change(s.id, installed = false, archived = false) }, modifier = Modifier.size(40.dp)) {
-                                                Icon(Icons.Filled.Delete, tr("Удалить"), tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                            IconButton(onClick = { move(index, -1) }, enabled = index > 0, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.ArrowUpward, tr("Выше"), modifier = Modifier.size(18.dp)) }
+                                            IconButton(onClick = { move(index, 1) }, enabled = index < list.lastIndex, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.ArrowDownward, tr("Ниже"), modifier = Modifier.size(18.dp)) }
+                                            var more by remember(s.id) { mutableStateOf(false) }
+                                            Box {
+                                                IconButton(onClick = { more = true }, modifier = Modifier.size(36.dp)) {
+                                                    Icon(Icons.Filled.MoreVert, tr("Ещё"), modifier = Modifier.size(18.dp))
+                                                }
+                                                DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                                                    DropdownMenuItem(
+                                                        text = { Text("В архив") },
+                                                        leadingIcon = { Icon(Icons.Filled.Archive, null) },
+                                                        onClick = {
+                                                            more = false
+                                                            change(s.id, installed = true, archived = true)
+                                                        },
+                                                    )
+                                                    DropdownMenuItem(
+                                                        text = { Text("Удалить", color = MaterialTheme.colorScheme.error) },
+                                                        leadingIcon = { Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                                                        onClick = {
+                                                            more = false
+                                                            change(s.id, installed = false, archived = false)
+                                                        },
+                                                    )
+                                                }
                                             }
                                         }
                                         StickerTab.Archived -> {

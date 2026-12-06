@@ -36,6 +36,7 @@ data class DetailsState(
     val sessions: List<SessionItem>? = null,
     val privacy: Map<PrivacyKey, PrivacyLevel> = emptyMap(),
     val privacyDetail: Map<PrivacyKey, PrivacyDetail> = emptyMap(),
+    val privacyErrors: Set<PrivacyKey> = emptySet(),
     val security: SecurityInfo = SecurityInfo(),
     /** null — ещё не загружено. */
     val blocked: List<BlockedItem>? = null,
@@ -245,13 +246,19 @@ class SettingsDetailsViewModel(
     fun loadPrivacy(keys: List<PrivacyKey> = PrivacyKey.entries) {
         keys.forEach { key ->
             viewModelScope.launch {
-                runCatching { account.loadPrivacy(key) }.onSuccess { detail ->
+                try {
+                    val detail = account.loadPrivacy(key)
                     _state.update {
                         it.copy(
                             privacy = it.privacy + (key to detail.level),
                             privacyDetail = it.privacyDetail + (key to detail),
+                            privacyErrors = it.privacyErrors - key,
                         )
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    _state.update { it.copy(privacyErrors = it.privacyErrors + key) }
                 }
             }
         }

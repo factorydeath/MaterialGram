@@ -19,10 +19,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Group
@@ -31,7 +33,9 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Laptop
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.SearchOff
@@ -82,6 +86,10 @@ private val searchEntries = listOf(
     SearchEntry(SettingsPage.SharedFilters.title, null, Icons.Filled.VisibilityOff, SettingsPage.SharedFilters, "фильтр общие"),
     SearchEntry(SettingsPage.ShadowBan.title, null, Icons.Filled.VisibilityOff, SettingsPage.ShadowBan, "бан теневой"),
     SearchEntry("Плагины", "Оформление, безопасность и т.д.", Icons.Filled.Extension, SettingsPage.Plugins, "плагин модуль расширение ygplugin"),
+    SearchEntry(SettingsPage.PluginManager.title, "Установленные нативные плагины", Icons.Filled.Extension, SettingsPage.PluginManager, "менеджер плагинов .so c++"),
+    SearchEntry("Музыка", "Треки, плейлисты и плеер", Icons.Filled.MusicNote, SettingsPage.Music, "музыка аудио плеер треки плейлист"),
+    SearchEntry("ИИ-ассистент", "Помощь по настройкам и приложению", Icons.Filled.AutoAwesome, SettingsPage.Assistant, "ии ассистент нейросеть ai помощник"),
+    SearchEntry(SettingsPage.Stickers.title, "Наборы стикеров и быстрая реакция", Icons.Filled.EmojiEmotions, SettingsPage.Stickers, "стикеры быстрая реакция"),
     SearchEntry("Энергосбережение", "Экономия заряда", Icons.Filled.BatterySaver, SettingsPage.PowerSaving, "батарея заряд"),
     SearchEntry("Аккаунт", "Номер телефона, имя пользователя", Icons.Filled.Person, SettingsPage.Account, "телефон имя username профиль аватар"),
     SearchEntry("Безопасность", "Пин-код, отпечаток, кто видит ваши данные", Icons.Filled.Lock, SettingsPage.Privacy, "приватность видимость номер пароль пин код биометрия отпечаток двухфакторная безопасность конфиденциальность"),
@@ -94,7 +102,9 @@ private val searchEntries = listOf(
     SearchEntry("Создать канал", "Публичный или приватный", Icons.Filled.Campaign, SettingsPage.CreateChannel, "создать канал новый паблик подписчики"),
     SearchEntry("Архивы", "Архивные чаты", Icons.Filled.Archive, SettingsPage.Archive, "архив архивные чаты"),
     SearchEntry("Уведомления", "Звуки, сигналы, бейджи", Icons.Filled.Notifications, SettingsPage.Notifications, "звук сигнал бейдж вибрация"),
+    SearchEntry(SettingsPage.NotificationExceptions.title, "Чаты со своими настройками уведомлений", Icons.Filled.NotificationsOff, SettingsPage.NotificationExceptions, "исключения уведомления"),
     SearchEntry("Данные и память", "Кэш, автозагрузка медиа", Icons.Filled.PieChart, SettingsPage.DataStorage, "кэш память автозагрузка медиа трафик"),
+    SearchEntry(SettingsPage.NetworkUsage.title, "Статистика трафика", Icons.Filled.PieChart, SettingsPage.NetworkUsage, "трафик сеть байты"),
     SearchEntry("Язык", null, Icons.Filled.Language, SettingsPage.Language, "язык локализация"),
     SearchEntry(SettingsPage.Premium.title, null, Icons.Filled.Star, SettingsPage.Premium, "премиум premium"),
     SearchEntry(SettingsPage.Stars.title, null, Icons.Filled.Star, SettingsPage.Stars, "звёзды stars"),

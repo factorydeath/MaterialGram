@@ -364,7 +364,15 @@ fun AccountScreen(
         )
         AccountDialog.Channels -> {
             val chats = state.personalChats
-            if (chats != null) {
+            if (chats == null) {
+                ConfirmDialog(
+                    title = "Личный канал",
+                    text = state.error ?: "Загрузка списка каналов…",
+                    confirmLabel = "Закрыть",
+                    onConfirm = { dialog = null },
+                    onDismiss = { dialog = null },
+                )
+            } else {
                 if (chats.isEmpty()) {
                     ConfirmDialog(
                         title = "Личный канал",

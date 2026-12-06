@@ -85,11 +85,14 @@ class AiCloudEngine(
                     if (payload == "[DONE]") break
                     if (payload.isEmpty()) continue
                     val chunk = runCatching { JSONObject(payload) }.getOrNull() ?: continue
-                    val delta = chunk.optJSONArray("choices")
+                    val deltaObj = chunk.optJSONArray("choices")
                         ?.optJSONObject(0)
                         ?.optJSONObject("delta")
-                        ?.optString("content")
-                        .orEmpty()
+                    val delta = if (deltaObj != null && !deltaObj.isNull("content")) {
+                        deltaObj.optString("content", "")
+                    } else {
+                        ""
+                    }
                     if (delta.isNotEmpty()) {
                         acc.append(delta)
                         emit(acc.toString())

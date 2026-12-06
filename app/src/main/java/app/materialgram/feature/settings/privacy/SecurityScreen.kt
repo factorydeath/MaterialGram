@@ -9,8 +9,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Gesture
@@ -224,11 +228,14 @@ fun SecurityScreen(appLock: AppLock, contentPadding: PaddingValues) {
             onDismissRequest = { mode = null },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
         ) {
-            androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            androidx.compose.material3.Surface(
+                Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background,
+            ) {
                 SecurityFlow(
                     appLock = appLock,
                     mode = currentMode,
-                    contentPadding = PaddingValues(top = 24.dp),
+                    contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp),
                     onDone = { mode = null },
                     onNext = { mode = it },
                 )
@@ -255,10 +262,12 @@ private fun SecurityFlow(
     var first by remember(mode) { mutableStateOf<String?>(null) }
     var message by remember(mode) { mutableStateOf<String?>(null) }
     var isError by remember(mode) { mutableStateOf(false) }
+    var verifying by remember(mode) { mutableStateOf(false) }
 
     fun sizeOf(secret: String) = if (type == LockType.Pattern) secret.split(",").size else secret.length
 
     fun handle(secret: String) {
+        if (verifying) return
         when (mode) {
             is Mode.Setup -> when {
                 sizeOf(secret) < 4 -> {
@@ -283,24 +292,31 @@ private fun SecurityFlow(
                     isError = true
                 }
             }
-            is Mode.Verify -> scope.launch {
-                when (val result = appLock.verify(secret)) {
-                    VerifyResult.Success -> when (val then = mode.then) {
-                        Then.Disable -> {
-                            appLock.disable()
-                            onDone()
+            is Mode.Verify -> {
+                verifying = true
+                scope.launch {
+                    try {
+                        when (val result = appLock.verify(secret)) {
+                            VerifyResult.Success -> when (val then = mode.then) {
+                                Then.Disable -> {
+                                    appLock.disable()
+                                    onDone()
+                                }
+                                is Then.Change -> onNext(Mode.Setup(then.type))
+                            }
+                            VerifyResult.Wrong -> {
+                                message = "Неверный код"
+                                isError = true
+                                input = ""
+                            }
+                            is VerifyResult.LockedOut -> {
+                                message = tr("Слишком много попыток. Повторите через {0} с", result.remainingMs / 1000 + 1)
+                                isError = true
+                                input = ""
+                            }
                         }
-                        is Then.Change -> onNext(Mode.Setup(then.type))
-                    }
-                    VerifyResult.Wrong -> {
-                        message = "Неверный код"
-                        isError = true
-                        input = ""
-                    }
-                    is VerifyResult.LockedOut -> {
-                        message = tr("Слишком много попыток. Повторите через {0} с", result.remainingMs / 1000 + 1)
-                        isError = true
-                        input = ""
+                    } finally {
+                        verifying = false
                     }
                 }
             }
@@ -317,7 +333,13 @@ private fun SecurityFlow(
     }
 
     Column(
-        Modifier.fillMaxSize().padding(contentPadding).padding(horizontal = 24.dp),
+        Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(contentPadding)
+            .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
