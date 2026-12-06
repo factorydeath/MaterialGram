@@ -121,7 +121,7 @@ fun SettingsPageContent(
         SettingsPage.Blocked -> BlockedScreen(details, contentPadding)
         SettingsPage.Websites -> WebsitesScreen(details, contentPadding)
         SettingsPage.Passkeys -> PasskeysScreen(details, contentPadding)
-        SettingsPage.Notifications -> NotificationsScreen(container.settings, contentPadding, onNavigate)
+        SettingsPage.Notifications -> NotificationsScreen(container.settings, container.telegram.client, contentPadding, onNavigate)
         SettingsPage.NotificationExceptions -> NotificationExceptionsScreen(container.chatRepository, container.telegram.client, contentPadding, onOpenChat)
         SettingsPage.DataStorage -> DataStorageScreen(
             details,

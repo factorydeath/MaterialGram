@@ -57,7 +57,6 @@ import androidx.compose.material3.toShape
 import androidx.compose.material3.Surface
 import app.materialgram.core.i18n.Text
 import androidx.compose.runtime.Composable
-import app.materialgram.core.settings.DraftStore
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -537,9 +536,7 @@ private fun ChatRow(
     // У каждого чата своя случайная форма аватарки; выбранный чат становится скруглённым квадратом с галочкой.
     val avatarShape = if (selected) RoundedCornerShape(14.dp) else CircleShape
     // Черновик основного чата показываем вместо последнего сообщения, как в Telegram.
-    val draftContext = LocalContext.current
-    val draftRev by DraftStore.changes.collectAsState()
-    val draft = remember(chat.id, draftRev) { DraftStore.get(draftContext, chat.id, 0, 0L).trim().replace('\n', ' ') }
+    val draft = chat.draftText
     Row(
         modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
