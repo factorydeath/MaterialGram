@@ -7,6 +7,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -15,12 +16,14 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -117,7 +120,8 @@ fun MaterialGramNavBar(
     ) {
         Box(
             Modifier
-                .height(MaterialGramNavBarDefaults.Height)
+                .weight(1f, fill = false)
+                .heightIn(min = MaterialGramNavBarDefaults.Height)
                 .navGlass(backdrop, glass, CircleShape, tint)
                 .clip(CircleShape),
         ) {
@@ -153,13 +157,17 @@ private fun NavTabs(
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     Row(
-        Modifier.padding(horizontal = MaterialGramNavBarDefaults.PadH, vertical = MaterialGramNavBarDefaults.PadV),
+        Modifier
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = MaterialGramNavBarDefaults.PadH, vertical = MaterialGramNavBarDefaults.PadV),
         horizontalArrangement = Arrangement.spacedBy(MaterialGramNavBarDefaults.Gap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEach { item ->
             val style = styleFor(item)
-            val px = remember(item.label, style) { measurer.measure(item.label, style, maxLines = 1).size.width }
+            val px = remember(item.label, style, density.fontScale, density.density) {
+                measurer.measure(item.label, style, maxLines = 1).size.width
+            }
             val extra = with(density) { px.toDp() } + MaterialGramNavBarDefaults.LabelPad
             NavTab(item, item.id == selectedId, extra, style) { onSelect(item.id) }
         }
@@ -181,7 +189,7 @@ private fun NavTab(item: NavBarItem, selected: Boolean, extra: Dp, style: TextSt
     Box(
         Modifier
             .width(slot + extra * frac.coerceIn(0f, 1.12f))
-            .height(slot)
+            .heightIn(min = slot)
             .clip(CircleShape)
             .background(container)
             .clickable(role = Role.Tab, onClick = onClick)

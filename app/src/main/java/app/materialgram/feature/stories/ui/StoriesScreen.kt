@@ -1,9 +1,14 @@
 package app.materialgram.feature.stories.ui
 
 import app.materialgram.core.i18n.tr
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.widget.Toast
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -49,11 +54,16 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import app.materialgram.core.i18n.Text
+import app.materialgram.core.ui.component.Button
+import app.materialgram.core.ui.component.OutlinedButton
 import app.materialgram.core.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -78,6 +88,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.materialgram.feature.stories.data.StoriesRepository
+import app.materialgram.feature.stories.data.StoryAudience
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -304,7 +320,14 @@ fun StoriesScreen(viewModel: StoryViewerViewModel, onBack: () -> Unit) {
                 .fillMaxSize()
                 .pointerInput(s.key) {
                     detectTapGestures(
-                        onPress = { held = true; tryAwaitRelease(); held = false },
+                        onPress = {
+                            held = true
+                            try {
+                                tryAwaitRelease()
+                            } finally {
+                                held = false
+                            }
+                        },
                         onTap = { pos ->
                             if (replyFocused) { focus.clearFocus(); return@detectTapGestures }
                             if (pos.x < size.width * 0.33f) {
@@ -491,7 +514,7 @@ fun StoriesScreen(viewModel: StoryViewerViewModel, onBack: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    if (!viewModel.deleteCurrent()) close()
+                    viewModel.deleteCurrent(onEmpty = close)
                 }) { Text("Удалить") }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
@@ -541,4 +564,138 @@ fun StoriesScreen(viewModel: StoryViewerViewModel, onBack: () -> Unit) {
             }
         }
     }
+}
+
+/** Диалог публикации новой истории (фото или видео из галереи). */
+@Composable
+fun StoryComposerDialog(
+    repo: StoriesRepository,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val vm: StoryComposerViewModel = viewModel(
+        key = "story-composer",
+        factory = StoryComposerViewModel.factory(repo),
+    )
+    val busy by vm.busy.collectAsState()
+    val error by vm.error.collectAsState()
+    var media by remember { mutableStateOf<PreparedMedia?>(null) }
+    var mediaName by remember { mutableStateOf("") }
+    var caption by remember { mutableStateOf("") }
+    var audience by remember { mutableStateOf(StoryAudience.Everyone) }
+    var periodHours by remember { mutableIntStateOf(24) }
+    var protect by remember { mutableStateOf(false) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val prepared = withContext(Dispatchers.IO) {
+                runCatching {
+                    val mime = context.contentResolver.getType(uri).orEmpty()
+                    val isVideo = mime.startsWith("video/")
+                    val ext = if (isVideo) "mp4" else "jpg"
+                    val out = File(context.cacheDir, "story_${System.currentTimeMillis()}.$ext")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        out.outputStream().use { input.copyTo(it) }
+                    } ?: error(tr("Не удалось прочитать файл"))
+                    val duration = if (isVideo) {
+                        val mmr = MediaMetadataRetriever()
+                        try {
+                            mmr.setDataSource(out.absolutePath)
+                            (mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toDoubleOrNull() ?: 0.0) / 1000.0
+                        } finally {
+                            mmr.release()
+                        }
+                    } else 0.0
+                    PreparedMedia(out.absolutePath, isVideo, duration.coerceAtLeast(if (isVideo) 1.0 else 0.0))
+                }.getOrNull()
+            }
+            if (prepared != null) {
+                media?.let { File(it.path).delete() }
+                media = prepared
+                mediaName = if (prepared.isVideo) tr("Видео ({0} с)", prepared.durationSec.toInt()) else tr("Фото выбрано")
+                vm.clearError()
+            } else {
+                Toast.makeText(context, tr("Не удалось загрузить медиа"), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("Новая история") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (media == null) tr("Выбрать фото или видео") else mediaName)
+                }
+                OutlinedTextField(
+                    value = caption,
+                    onValueChange = { if (it.length <= 200) caption = it },
+                    enabled = !busy,
+                    label = { Text("Подпись") },
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        StoryAudience.Everyone to "Все",
+                        StoryAudience.Contacts to "Контакты",
+                        StoryAudience.CloseFriends to "Близкие",
+                    ).forEach { (aud, label) ->
+                        FilterChip(
+                            selected = audience == aud,
+                            onClick = { if (!busy) audience = aud },
+                            label = { Text(label, maxLines = 1) },
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(12, 24, 48).forEach { hrs ->
+                        FilterChip(
+                            selected = periodHours == hrs,
+                            onClick = { if (!busy) periodHours = hrs },
+                            label = { Text(tr("{0} ч", hrs)) },
+                        )
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().clickable(enabled = !busy) { protect = !protect },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Запретить сохранение", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = protect, onCheckedChange = { if (!busy) protect = it })
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !busy && media != null,
+                onClick = {
+                    val m = media ?: return@Button
+                    vm.publish(m, caption, audience, periodHours, protect) {
+                        File(m.path).delete()
+                        Toast.makeText(context, tr("История опубликована"), Toast.LENGTH_SHORT).show()
+                        onDismiss()
+                    }
+                },
+            ) {
+                Text(if (busy) "Публикация…" else "Опубликовать")
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !busy, onClick = {
+                media?.let { File(it.path).delete() }
+                onDismiss()
+            }) { Text("Отмена") }
+        },
+    )
 }

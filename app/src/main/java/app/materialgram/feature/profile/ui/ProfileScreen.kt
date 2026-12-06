@@ -471,7 +471,7 @@ fun ProfileScreen(
                 }
                 if (app.materialgram.plugin.PluginUi.PROFILE_TABS !in pluginHidden) {
                     when {
-                        state.sharedLoading && tab != ProfileTab.DELETED && tab != ProfileTab.GIFTS && tab != ProfileTab.MUSIC -> item(key = "loading") {
+                        state.sharedLoading && tab != ProfileTab.DELETED && tab != ProfileTab.GIFTS -> item(key = "loading") {
                             Box(Modifier.animateItem().fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                                 LoadingIndicator(Modifier.size(28.dp))
                             }
@@ -519,7 +519,9 @@ fun ProfileScreen(
                                     Box(Modifier.animateItem()) {
                                         MusicRow(
                                             media = track,
+                                            queue = music,
                                             viewModel = viewModel,
+                                            isSelfProfile = details.isSelf,
                                             canAddToProfile = !inProfile,
                                             canRemoveFromProfile = details.isSelf && inProfile,
                                             onAdd = {
@@ -731,6 +733,8 @@ fun ProfileScreen(
         GiftDetailsFullDialog(
             profileGift = gift,
             canManage = state.details?.isSelf == true || state.details?.canEdit == true,
+            isSelf = state.details?.isSelf == true,
+            ownerChatId = state.details?.chatId ?: 0L,
             pinnedIds = pinnedIds,
             giftRepository = viewModel.giftRepository,
             chatRepository = viewModel.chatRepository,
@@ -1672,20 +1676,30 @@ private fun ProfileMusicStrip(media: MediaItem, viewModel: ProfileViewModel, onO
 @Composable
 private fun MusicRow(
     media: MediaItem,
+    queue: List<MediaItem>,
     viewModel: ProfileViewModel,
+    isSelfProfile: Boolean = true,
     canAddToProfile: Boolean = false,
     canRemoveFromProfile: Boolean = false,
     onAdd: () -> Unit = {},
     onRemove: () -> Unit = {},
 ) {
     val full by remember(media.fileId) { viewModel.fileState(media.fileId) }.collectAsState(FileState())
+    val context = LocalContext.current
     SettingGroup {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    app.materialgram.feature.chat.ui.AudioFileRow(media, full, Modifier.fillMaxWidth()) {
-                        viewModel.download(media.fileId, 16)
-                    }
+                    app.materialgram.feature.chat.ui.AudioFileRow(
+                        media = media,
+                        full = full,
+                        modifier = Modifier.fillMaxWidth(),
+                        onPlay = {
+                            app.materialgram.feature.settings.player.MusicPlayer.attach(context, viewModel.chatRepository)
+                            app.materialgram.feature.settings.player.MusicPlayer.playAudioQueue(queue, media.fileId)
+                        },
+                        onDownload = { viewModel.download(media.fileId, 16) },
+                    )
                 }
                 if (canRemoveFromProfile) {
                     IconButton(onClick = onRemove) {
@@ -1693,7 +1707,11 @@ private fun MusicRow(
                     }
                 } else if (canAddToProfile) {
                     IconButton(onClick = onAdd) {
-                        Icon(Icons.Filled.Add, contentDescription = tr("Добавить в профиль"), tint = MaterialTheme.colorScheme.primary)
+                        Icon(
+                            Icons.Filled.Add,
+                            contentDescription = if (isSelfProfile) tr("Добавить в профиль") else tr("Добавить в свою музыку профиля"),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
                     }
                 }
             }

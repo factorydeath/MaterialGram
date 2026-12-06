@@ -1,5 +1,6 @@
 package app.materialgram.core.ui.glass
 
+import android.os.Build
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -59,8 +60,8 @@ fun rememberBackdropState(): BackdropState {
 
 /** Помечает содержимое, которое должно просвечивать (размытым) под панелями. Сами панели в него класть нельзя. */
 fun Modifier.backdropSource(state: BackdropState): Modifier = composed {
-    if (rememberDeviceTier() == DeviceTier.Low) {
-        Modifier // на слабом железе копию экрана не записываем: размытия всё равно не будет
+    if (rememberDeviceTier() == DeviceTier.Low || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        Modifier // на слабом железе и Android < 12 копию экрана не записываем: размытия всё равно не будет
     } else {
         Modifier
             .onGloballyPositioned { state.sourceOffset = it.positionInRoot() }
@@ -94,8 +95,8 @@ fun Modifier.glass(
         else -> surface
     }
     val density = LocalDensity.current
-    // На слабом железе размытие не рисуем вовсе: только подкраска (чуть плотнее, чтобы текст читался).
-    val lowTier = rememberDeviceTier() == DeviceTier.Low
+    // На слабом железе и Android < 12 RenderEffect-размытие недоступно: только подкраска.
+    val lowTier = rememberDeviceTier() == DeviceTier.Low || Build.VERSION.SDK_INT < Build.VERSION_CODES.S
     var myOffset by remember { mutableStateOf(Offset.Zero) }
     // Тип размытия берётся из общих настроек: панели с жёстко заданными настройками
     // (плеер, просмотр фото, звонок, вход) тоже используют выбранный пользователем алгоритм.

@@ -196,26 +196,39 @@ internal fun GiftTile(
                 download = download,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 22.dp)
-                    .size(76.dp)
+                    .padding(top = 20.dp)
+                    .size(64.dp)
                     .graphicsLayer { alpha = if (soldOut) 0.5f else 1f },
                 animate = deviceTier == DeviceTier.High && !soldOut,
             )
         }
 
-        if (topStartIcon != null || !topStartText.isNullOrBlank()) {
-            GiftCardBadge(
-                icon = topStartIcon,
-                text = topStartText,
-                modifier = Modifier.align(Alignment.TopStart).padding(7.dp),
-            )
-        }
-        if (!topEndText.isNullOrBlank()) {
-            GiftCardBadge(
-                text = topEndText,
-                accent = topEndText == "NFT",
-                modifier = Modifier.align(Alignment.TopEnd).padding(7.dp),
-            )
+        if (topStartIcon != null || !topStartText.isNullOrBlank() || !topEndText.isNullOrBlank()) {
+            Row(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(7.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (topStartIcon != null || !topStartText.isNullOrBlank()) {
+                    GiftCardBadge(
+                        icon = topStartIcon,
+                        text = topStartText,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                } else {
+                    Spacer(Modifier.width(1.dp))
+                }
+                if (!topEndText.isNullOrBlank()) {
+                    Spacer(Modifier.width(4.dp))
+                    GiftCardBadge(
+                        text = topEndText,
+                        accent = topEndText == "NFT",
+                    )
+                }
+            }
         }
 
         // Нижний скрим: подписи читаются на любом цвете фона.
@@ -554,6 +567,7 @@ private fun GiftCardBadge(
                     fontSize = 9.sp,
                     color = Color.White,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

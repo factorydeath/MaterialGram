@@ -743,7 +743,8 @@ class GiftRepository(
             client.getMe().getOrThrow().id
         } else {
             val owner = chatRepository.giftOwnerForChat(recipientChatId)
-            (owner as? MessageSenderUser)?.userId ?: client.getMe().getOrThrow().id
+            (owner as? MessageSenderUser)?.userId
+                ?: error(tr("Ставки на аукционе поддерживаются только для личных профилей"))
         }
         client.placeGiftAuctionBid(
             giftId = giftId,

@@ -321,6 +321,7 @@ fun MainScreen(
         tab = newTab
     }
     var accountSheetOpen by remember { mutableStateOf(false) }
+    var storyComposerOpen by rememberSaveable { mutableStateOf(false) }
     // Открыть страницу настроек: справа (планшет) или подэкраном внутри вкладки (телефон).
     fun openSettingsPage(page: SettingsPage) {
         if (onOpenSettingsDetail != null && page != SettingsPage.Home) onOpenSettingsDetail(page)
@@ -330,11 +331,15 @@ fun MainScreen(
 
     // Тап по медиауведомлению открывает раздел «Музыка» (на планшете — в правой панели).
     val pendingOpenMusic by container.pendingOpenMusic.collectAsState()
-    LaunchedEffect(pendingOpenMusic) {
+    LaunchedEffect(pendingOpenMusic, onOpenSettingsDetail != null) {
         if (pendingOpenMusic) {
             container.pendingOpenMusic.value = false
             openSettingsPage(SettingsPage.Music)
         }
+    }
+    val onMusicScreen = tab == MainTab.Settings && settingsPage == SettingsPage.Music && onOpenSettingsDetail == null
+    LaunchedEffect(onMusicScreen) {
+        if (!onMusicScreen && onOpenSettingsDetail == null) app.materialgram.feature.settings.player.MusicUi.reset()
     }
 
     val chatListViewModel: ChatListViewModel = viewModel(
@@ -374,21 +379,27 @@ fun MainScreen(
     // «Музыка» — исключение: навбар остаётся видимым, а над ним появляется мини-плеер.
     val bareSettingsSubpage = tab == MainTab.Settings && settingsPage !in setOf(
         SettingsPage.Home, SettingsPage.Music, SettingsPage.Plugins, SettingsPage.PluginsNew,
-        SettingsPage.PluginManager, SettingsPage.Update, SettingsPage.Assistant,
+        SettingsPage.PluginManager, SettingsPage.Update,
     )
-    val musicPage = tab == MainTab.Settings && settingsPage == SettingsPage.Music
+    val isAssistantPage = tab == MainTab.Settings && settingsPage == SettingsPage.Assistant
+    val isUpdatePage = tab == MainTab.Settings && settingsPage == SettingsPage.Update
     // Магазин плагинов: поиск и категории живут в верхней панели, контент опускается ниже них.
     val storePage = tab == MainTab.Settings && settingsPage in PluginStorePages
     val storeBarTarget = if (storePage) {
         PluginStoreSearchHeight + (if (PluginStoreSearch.categories.size > 1) PluginStoreChipsHeight else 0.dp)
     } else 0.dp
     val storeBar by animateDpAsState(storeBarTarget, label = "storeBar")
-    // Мини-плеер общий для приложения: музыка может быть запущена из профиля или чата.
-    // Всегда резервируем его место, когда есть активный трек, чтобы он не перекрывал контент.
-    val musicMiniInset = rememberMusicMiniInset(true)
+    // На экране ИИ-ассистента внизу своё поле ввода без навбара — мини-плеер там не показываем,
+    // чтобы не наезжал на переписку.
+    val showMiniPlayer = !isAssistantPage
+    val musicMiniInset = rememberMusicMiniInset(showMiniPlayer)
     val contentPadding = PaddingValues(
         top = topInset + TopBarContentHeight + 8.dp + storeBar,
-        bottom = bottomInset + (if (bareSettingsSubpage) 16.dp else BottomBarHeight + 24.dp) + musicMiniInset,
+        bottom = bottomInset + (when {
+            bareSettingsSubpage -> 16.dp
+            isUpdatePage -> 128.dp
+            else -> BottomBarHeight + 24.dp
+        }) + musicMiniInset,
     )
 
     // Папки — часть верхней панели (только на вкладке «Чаты»), поэтому списку чатов нужен отступ больше.
@@ -404,10 +415,12 @@ fun MainScreen(
     val plateStore = remember { app.materialgram.core.ui.chatplate.ChatPlateStore.get(plateContext) }
     val plateStamps by plateStore.stamps.collectAsState()
     val plateChatId = if (selectionActive && selection.size == 1) selection.first() else null
+    var pendingPlateChatId by rememberSaveable { mutableStateOf<Long?>(null) }
     val platePicker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
-        val id = plateChatId
+        val id = pendingPlateChatId ?: plateChatId
+        pendingPlateChatId = null
         if (uri != null && id != null) {
             plateScope.launch {
                 val ok = plateStore.setImage(id, uri)
@@ -416,11 +429,12 @@ fun MainScreen(
         }
         chatListViewModel.clearSelection()
     }
-    // Число чатов с непрочитанными (без учёта чатов без звука) для бейджей на вкладках папок.
-    val folderUnread = remember(allChats, folders) {
-        val unread = allChats.filter { it.unreadCount > 0 && !it.muted }
+    val hiddenIds by app.materialgram.feature.extras.HiddenChatsStore.get(plateContext).ids.collectAsState()
+    // Число чатов с непрочитанными (без учёта чатов без звука, архива и скрытых) для бейджей на вкладках папок.
+    val folderUnread = remember(allChats, folders, hiddenIds) {
+        val unread = allChats.filter { it.id !in hiddenIds && it.unreadCount > 0 && !it.muted }
         buildMap<Int?, Int> {
-            put(null, unread.size)
+            put(null, unread.count { it.archiveOrder == 0L })
             folders.forEach { f -> put(f.id, unread.count { (it.folderOrders[f.id] ?: 0L) != 0L }) }
         }
     }
@@ -630,7 +644,7 @@ fun MainScreen(
                                 GlobalSearchScreen(
                                     viewModel = searchViewModel,
                                     query = query,
-                                    contentPadding = chatsPadding,
+                                    contentPadding = PaddingValues(top = chatsPadding.calculateTopPadding(), bottom = bottomInset + 16.dp),
                                     fileState = container.chatRepository::fileState,
                                     onOpenChat = onOpenChat,
                                     onOpenMessage = onOpenMessage,
@@ -676,7 +690,7 @@ fun MainScreen(
                             ) {
                                 SettingsSearchResults(
                                     query = query,
-                                    contentPadding = contentPadding,
+                                    contentPadding = PaddingValues(top = contentPadding.calculateTopPadding(), bottom = bottomInset + 16.dp),
                                     onOpen = {
                                         openSettingsPage(it)
                                         searching = false
@@ -753,6 +767,7 @@ fun MainScreen(
                 plateAvailable = plateChatId != null,
                 plateHasImage = plateChatId != null && plateStamps.containsKey(plateChatId),
                 onPickPlate = {
+                    pendingPlateChatId = plateChatId
                     platePicker.launch(
                         androidx.activity.result.PickVisualMediaRequest(
                             androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
@@ -763,13 +778,16 @@ fun MainScreen(
                     plateChatId?.let { plateStore.removeImage(it) }
                     chatListViewModel.clearSelection()
                 },
-                canReadAll = tab == MainTab.Chats && allChats.any { it.unreadCount > 0 },
-                onReadAll = chatListViewModel::markAllRead,
+                canReadAll = tab == MainTab.Chats && allChats.any {
+                    it.id !in hiddenIds && it.unreadCount > 0 &&
+                        if (folderId == null) it.archiveOrder == 0L else (it.folderOrders[folderId] ?: 0L) != 0L
+                },
+                onReadAll = { chatListViewModel.markAllRead(hiddenIds) },
                 selectedFolder = folderId,
                 onSelectFolder = chatListViewModel::selectFolder,
                 stories = if (showStories) storyRefs else emptyList(),
                 onOpenStory = onOpenStories,
-                onAddStory = { onOpenStories(0L, 0) },
+                onAddStory = { storyComposerOpen = true },
                 searchOnTop = chatPrefs.searchOnTop,
                 onSearch = { searching = true },
                 storeBarHeight = storeBar,
@@ -936,14 +954,25 @@ fun MainScreen(
         // Плеер: мини-версия над нижней панелью раздела «Музыка» и полноэкранная версия поверх всего.
         MusicPlayerHost(
             state = musicPlayer,
-            sectionVisible = true,
+            sectionVisible = showMiniPlayer && onOpenSettingsDetail == null,
             backdrop = backdrop,
             glass = glass,
             bottomOffset = bottomInset,
             // На подстраницах настроек без навбара плеер опускается к нижнему краю,
-            // а не висит над пустым местом.
-            bottomBarReserve = if (bareSettingsSubpage) 0.dp else BottomBarHeight + BottomBarMargin,
+            // на странице обновления учитывает высокую UpdateGlassBar.
+            bottomBarReserve = when {
+                bareSettingsSubpage -> 0.dp
+                isUpdatePage -> 124.dp
+                else -> BottomBarHeight + BottomBarMargin
+            },
         )
+
+        if (storyComposerOpen) {
+            app.materialgram.feature.stories.ui.StoryComposerDialog(
+                repo = container.stories,
+                onDismiss = { storyComposerOpen = false },
+            )
+        }
 
         // Менеджер аккаунтов: полупрозрачная панель с размытием, выезжает снизу.
         GlassPickerPanel(
@@ -1026,7 +1055,8 @@ private fun GlassTopBar(
                 IntOffset(0, -(hide.roundToPx() * (1f - progress())).roundToInt())
             }
             .fillMaxWidth()
-            .height(topInset + TopBarContentHeight + storiesH + foldersH + storeBarHeight)
+            .heightIn(min = topInset + TopBarContentHeight + storiesH + foldersH + storeBarHeight)
+            .clip(app.materialgram.core.ui.glass.TopBarShape)
             .glassTopBar(backdrop, glass)
             // Хэллоуинские частички: только в верхней панели, под её содержимым.
             .halloweenFall(speedScale = 3f),
@@ -1034,7 +1064,7 @@ private fun GlassTopBar(
         Column(Modifier.fillMaxWidth().padding(top = topInset)) {
             Row(
                 Modifier
-                    .height(TopBarContentHeight)
+                    .heightIn(min = TopBarContentHeight)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
                     // Текст плавно исчезает, пока панель уезжает.
@@ -1270,9 +1300,9 @@ private fun FolderTabs(
         scroll.animateScrollTo((center - viewportPx / 2).coerceAtLeast(0))
     }
     Row(
-        modifier
+        Modifier
+            .heightIn(min = FolderBarHeight)
             .fillMaxWidth()
-            .height(FolderBarHeight)
             .onSizeChanged { viewportPx = it.width }
             .horizontalScroll(scroll)
             .padding(start = 20.dp, end = 12.dp),
@@ -1380,7 +1410,7 @@ private class PluginBarTab(val page: SettingsPage, val title: String, val icon: 
 
 /** Нижняя панель страниц плагинов: та же «таблетка» и та же пружинная анимация вкладок, что у основного навбара. */
 @Composable
-private fun PluginsGlassBar(
+internal fun PluginsGlassBar(
     selected: SettingsPage,
     onSelect: (SettingsPage) -> Unit,
     backdrop: BackdropState,
@@ -1432,7 +1462,7 @@ private fun PluginsGlassBar(
                 tabs.forEach { tab ->
                     val title = tr(tab.title)
                     val labelStyle = baseLabelStyle.copy(fontFamily = app.materialgram.core.ui.theme.roundedFamilyFor(title)).withRole(FontRole.Navbar)
-                    val px = remember(title, labelStyle, density.fontScale) { measurer.measure(title, labelStyle, maxLines = 1).size.width }
+                    val px = remember(title, labelStyle, density.fontScale, density.density) { measurer.measure(title, labelStyle, maxLines = 1).size.width }
                     val extra = with(density) { px.toDp() } + 8.dp
                     PluginBarTabItem(tab, selected = tab.page == selected, extra = extra, style = labelStyle, onClick = { onSelect(tab.page) })
                 }

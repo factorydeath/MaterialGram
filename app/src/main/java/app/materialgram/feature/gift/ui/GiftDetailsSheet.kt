@@ -113,6 +113,8 @@ fun GiftDetailsFullDialog(
     profileGift: ProfileGiftUi? = null,
     standaloneUpgraded: UpgradedGiftDetails? = null,
     canManage: Boolean = false,
+    isSelf: Boolean = false,
+    ownerChatId: Long = 0L,
     pinnedIds: List<String> = emptyList(),
     giftRepository: GiftRepository,
     chatRepository: ChatRepository,
@@ -132,6 +134,8 @@ fun GiftDetailsFullDialog(
             profileGift = profileGift,
             standaloneUpgraded = standaloneUpgraded,
             canManage = canManage,
+            isSelf = isSelf,
+            ownerChatId = ownerChatId,
             pinnedIds = pinnedIds,
             giftRepository = giftRepository,
             chatRepository = chatRepository,
@@ -153,6 +157,8 @@ internal fun GiftDetailsContent(
     profileGift: ProfileGiftUi? = null,
     standaloneUpgraded: UpgradedGiftDetails? = null,
     canManage: Boolean = false,
+    isSelf: Boolean = false,
+    ownerChatId: Long = 0L,
     pinnedIds: List<String> = emptyList(),
     onMutated: () -> Unit = {},
     onClose: () -> Unit = {},
@@ -371,22 +377,24 @@ internal fun GiftDetailsContent(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             if (up != null) {
-                                FilledTonalButton(
-                                    onClick = { runAction(tr("Установлен как эмодзи-статус")) { giftRepository.wearAsEmojiStatus(up) } },
-                                    enabled = !busy,
-                                ) {
-                                    Icon(Icons.Filled.Face, null, Modifier.size(18.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(tr("В статус"))
-                                }
-                                if (up.colorsId != 0L) {
+                                if (isSelf) {
                                     FilledTonalButton(
-                                        onClick = { runAction(tr("Цвета профиля обновлены")) { giftRepository.wearProfileColors(up.colorsId) } },
+                                        onClick = { runAction(tr("Установлен как эмодзи-статус")) { giftRepository.wearAsEmojiStatus(up) } },
                                         enabled = !busy,
                                     ) {
-                                        Icon(Icons.Filled.Palette, null, Modifier.size(18.dp))
+                                        Icon(Icons.Filled.Face, null, Modifier.size(18.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text(tr("Цвета"))
+                                        Text(tr("В статус"))
+                                    }
+                                    if (up.colorsId != 0L) {
+                                        FilledTonalButton(
+                                            onClick = { runAction(tr("Цвета профиля обновлены")) { giftRepository.wearProfileColors(up.colorsId) } },
+                                            enabled = !busy,
+                                        ) {
+                                            Icon(Icons.Filled.Palette, null, Modifier.size(18.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(tr("Цвета"))
+                                        }
                                     }
                                 }
                                 if (profileGift.canBeTransferred) {
@@ -454,8 +462,8 @@ internal fun GiftDetailsContent(
                                         (listOf(profileGift.receivedGiftId) + pinnedIds).take(6)
                                     }
                                     runAction(if (isPinned) tr("Откреплено") else tr("Закреплено в профиле")) {
-                                        val meChat = chatRepository.loadProfile().id
-                                        giftRepository.setPinned(meChat, nextPinned)
+                                        val targetChat = ownerChatId.takeIf { it != 0L } ?: chatRepository.loadProfile().id
+                                        giftRepository.setPinned(targetChat, nextPinned)
                                     }
                                 },
                                 enabled = !busy,
