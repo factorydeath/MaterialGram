@@ -39,6 +39,9 @@ class AccountManager(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences("materialgram_accounts", Context.MODE_PRIVATE)
 
+    // Объявлено до init и _accounts: оба вызывают loadAccounts(), который пишет в этот набор.
+    private val failedPhoneDecodes = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     init {
         // Телефоны когда-то хранились открыто: перешифровываем при первом запуске новой версии.
         migratePlaintextPhones()
@@ -265,8 +268,6 @@ class AccountManager(context: Context) {
         failedPhoneDecodes.addAll(decodedPhoneFailures)
         return list
     }
-
-    private val failedPhoneDecodes = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     private fun saveAccounts(list: List<AccountEntry>) {
         // Если Keystore временно недоступен, нельзя записывать телефон открытым текстом
