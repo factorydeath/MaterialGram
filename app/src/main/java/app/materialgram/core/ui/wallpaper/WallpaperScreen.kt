@@ -37,6 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import app.materialgram.core.ui.component.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.Surface
 import app.materialgram.core.i18n.Text
@@ -44,6 +45,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -77,7 +80,7 @@ fun WallpaperScreen(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Назад")) }
-            Text("Обои чата", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Text("Обои", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             WallpaperContent()
@@ -91,19 +94,29 @@ fun WallpaperScreen(onBack: () -> Unit) {
 fun WallpaperContent() {
     val context = LocalContext.current
     val store = remember { WallpaperStore.get(context) }
-    val config by store.config.collectAsState()
+    var target by rememberSaveable { mutableStateOf(WallpaperScope.Chat) }
+    val config by store.config(target).collectAsState()
+    val adapt by store.adaptAccent.collectAsState()
     val scope = rememberCoroutineScope()
-    var tab by remember { mutableIntStateOf(if (config.kind == WallpaperKind.Pattern) 1 else if (config.kind == WallpaperKind.Photo) 2 else if (config.presetId == CustomPresetId) 3 else 0) }
+    var tab by rememberSaveable(target) {
+        mutableIntStateOf(if (config.kind == WallpaperKind.Pattern) 1 else if (config.kind == WallpaperKind.Photo) 2 else if (config.presetId == CustomPresetId) 3 else 0)
+    }
+    val edit: ((WallpaperConfig) -> WallpaperConfig) -> Unit = { store.update(target, it) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
-            runCatching { store.setPhoto(uri) }
+            runCatching { store.setPhoto(uri, target) }
                 .onFailure { Toast.makeText(context, tr("Не удалось загрузить фото"), Toast.LENGTH_SHORT).show() }
         }
     }
 
     Column(Modifier.fillMaxWidth()) {
-        Preview(config)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = target == WallpaperScope.Chat, onClick = { target = WallpaperScope.Chat }, label = { Text("Обои чата") })
+            FilterChip(selected = target == WallpaperScope.App, onClick = { target = WallpaperScope.App }, label = { Text("Обои приложения") })
+        }
+        Spacer(Modifier.height(12.dp))
+        Preview(config, target)
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Цвета", "Узоры", "Фото", "Свой").forEachIndexed { i, title ->
@@ -112,17 +125,42 @@ fun WallpaperContent() {
         }
         Spacer(Modifier.height(14.dp))
         when (tab) {
-            0 -> PresetsTab(config, store)
-            1 -> PatternsTab(config, store)
-            3 -> CustomTab(config, store)
-            else -> PhotoTab(config, store, onPick = {
+            0 -> PresetsTab(config, edit)
+            1 -> PatternsTab(config, edit)
+            3 -> CustomTab(config, edit)
+            else -> PhotoTab(config, edit, onRemove = { store.removePhoto(target) }, onPick = {
                 picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             })
         }
-        Spacer(Modifier.height(16.dp))
         if (config.kind != WallpaperKind.None) {
+            Spacer(Modifier.height(12.dp))
+            Text("Цвет и свет", style = MaterialTheme.typography.titleSmall)
+            LabeledSlider("Насыщенность", config.saturation, 0f..2f) { v -> edit { it.copy(saturation = v) } }
+            LabeledSlider("Яркость", config.brightness, 0.3f..1.7f) { v -> edit { it.copy(brightness = v) } }
             OutlinedButton(
-                onClick = { store.update { it.copy(kind = WallpaperKind.None) } },
+                onClick = { edit { it.copy(saturation = 1f, brightness = 1f) } },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Сбросить цвет и свет") }
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(
+            Modifier.fillMaxWidth().clickable { store.setAdaptAccent(!adapt) }.padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Цвета интерфейса под обои", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Акцент приложения берётся из преобладающего оттенка обоев",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = adapt, onCheckedChange = { store.setAdaptAccent(it) })
+        }
+        if (config.kind != WallpaperKind.None) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { edit { it.copy(kind = WallpaperKind.None) } },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Убрать обои") }
         }
@@ -130,10 +168,10 @@ fun WallpaperContent() {
 }
 
 @Composable
-private fun Preview(config: WallpaperConfig) {
+private fun Preview(config: WallpaperConfig, target: WallpaperScope) {
     val shape = RoundedCornerShape(20.dp)
     Box(Modifier.fillMaxWidth().height(200.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)) {
-        WallpaperBackground(config, Modifier.fillMaxSize(), patternScale = 0.8f)
+        WallpaperBackground(config, Modifier.fillMaxSize(), patternScale = 0.8f, scope = target)
         Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.Bottom) {
             Bubble("Привет! Как тебе такие обои?", mine = false)
             Spacer(Modifier.height(6.dp))
@@ -158,7 +196,7 @@ private fun Bubble(text: String, mine: Boolean) {
 }
 
 @Composable
-private fun PresetsTab(config: WallpaperConfig, store: WallpaperStore) {
+private fun PresetsTab(config: WallpaperConfig, edit: ((WallpaperConfig) -> WallpaperConfig) -> Unit) {
     val tiles = WallpaperPresets
     tiles.chunked(4).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -168,7 +206,7 @@ private fun PresetsTab(config: WallpaperConfig, store: WallpaperStore) {
                     selected = selected,
                     title = p.title,
                     modifier = Modifier.weight(1f),
-                    onClick = { store.update { it.copy(kind = WallpaperKind.Preset, presetId = p.id) } },
+                    onClick = { edit { it.copy(kind = WallpaperKind.Preset, presetId = p.id) } },
                 ) {
                     WallpaperBackground(
                         WallpaperConfig(kind = WallpaperKind.Preset, presetId = p.id),
@@ -182,7 +220,7 @@ private fun PresetsTab(config: WallpaperConfig, store: WallpaperStore) {
 }
 
 @Composable
-private fun PatternsTab(config: WallpaperConfig, store: WallpaperStore) {
+private fun PatternsTab(config: WallpaperConfig, edit: ((WallpaperConfig) -> WallpaperConfig) -> Unit) {
     Text("Подложка", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Spacer(Modifier.height(8.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -197,7 +235,7 @@ private fun PatternsTab(config: WallpaperConfig, store: WallpaperStore) {
                         BorderStroke(if (selected) 3.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                         CircleShape,
                     )
-                    .clickable { store.update { it.copy(kind = WallpaperKind.Pattern, presetId = p.id) } },
+                    .clickable { edit { it.copy(kind = WallpaperKind.Pattern, presetId = p.id) } },
             )
         }
     }
@@ -210,7 +248,7 @@ private fun PatternsTab(config: WallpaperConfig, store: WallpaperStore) {
                     selected = selected,
                     title = pattern.title,
                     modifier = Modifier.weight(1f),
-                    onClick = { store.update { it.copy(kind = WallpaperKind.Pattern, pattern = pattern) } },
+                    onClick = { edit { it.copy(kind = WallpaperKind.Pattern, pattern = pattern) } },
                 ) {
                     WallpaperBackground(
                         WallpaperConfig(
@@ -230,11 +268,16 @@ private fun PatternsTab(config: WallpaperConfig, store: WallpaperStore) {
             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
-    LabeledSlider("Яркость узора", config.patternIntensity, 0.04f..0.4f) { v -> store.update { it.copy(patternIntensity = v) } }
+    LabeledSlider("Яркость узора", config.patternIntensity, 0.04f..0.4f) { v -> edit { it.copy(patternIntensity = v) } }
 }
 
 @Composable
-private fun PhotoTab(config: WallpaperConfig, store: WallpaperStore, onPick: () -> Unit) {
+private fun PhotoTab(
+    config: WallpaperConfig,
+    edit: ((WallpaperConfig) -> WallpaperConfig) -> Unit,
+    onPick: () -> Unit,
+    onRemove: () -> Unit,
+) {
     val hasPhoto = config.photoStamp != 0L
     Button(onClick = onPick, modifier = Modifier.fillMaxWidth()) {
         Text(if (hasPhoto) "Выбрать другое фото" else "Выбрать фото из галереи")
@@ -243,14 +286,29 @@ private fun PhotoTab(config: WallpaperConfig, store: WallpaperStore, onPick: () 
         Spacer(Modifier.height(8.dp))
         if (config.kind != WallpaperKind.Photo) {
             OutlinedButton(
-                onClick = { store.update { it.copy(kind = WallpaperKind.Photo) } },
+                onClick = { edit { it.copy(kind = WallpaperKind.Photo) } },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Включить сохранённое фото") }
             Spacer(Modifier.height(8.dp))
         }
-        LabeledSlider("Затемнение", config.photoDim, 0f..0.8f) { v -> store.update { it.copy(photoDim = v) } }
-        LabeledSlider("Размытие", config.photoBlur, 0f..24f) { v -> store.update { it.copy(photoBlur = v) } }
-        OutlinedButton(onClick = { store.removePhoto() }, modifier = Modifier.fillMaxWidth()) { Text("Удалить фото") }
+        LabeledSlider("Затемнение", config.photoDim, 0f..0.8f) { v -> edit { it.copy(photoDim = v) } }
+        LabeledSlider("Размытие", config.photoBlur, 0f..24f) { v -> edit { it.copy(photoBlur = v) } }
+        LabeledSlider("Масштаб", config.photoScale, 1f..3f) { v -> edit { it.copy(photoScale = v) } }
+        // Сдвиг ограничен запасом, который даёт масштаб: за край фото не уезжает.
+        val reserve = ((config.photoScale - 1f) / 2f).coerceAtLeast(0f)
+        if (reserve > 0.001f) {
+            LabeledSlider("Сдвиг по горизонтали", config.photoOffsetX.coerceIn(-reserve, reserve), -reserve..reserve) { v ->
+                edit { it.copy(photoOffsetX = v) }
+            }
+            LabeledSlider("Сдвиг по вертикали", config.photoOffsetY.coerceIn(-reserve, reserve), -reserve..reserve) { v ->
+                edit { it.copy(photoOffsetY = v) }
+            }
+        }
+        OutlinedButton(
+            onClick = { edit { it.copy(photoScale = 1f, photoOffsetX = 0f, photoOffsetY = 0f) } },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Сбросить кадр") }
+        OutlinedButton(onClick = onRemove, modifier = Modifier.fillMaxWidth()) { Text("Удалить фото") }
     } else {
         Spacer(Modifier.height(8.dp))
         Text(
@@ -309,13 +367,13 @@ private fun Tile(
 /** Готовая строка для экрана настроек: тап открывает выбор обоев. Вставить одной строкой `WallpaperSettingsRow()`. */
 @Composable
 fun WallpaperSettingsRow(modifier: Modifier = Modifier) {
-    var open by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }
     Column(
         modifier.fillMaxWidth().clickable { open = true }.padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
-        Text("Обои чата", style = MaterialTheme.typography.bodyLarge)
+        Text("Обои", style = MaterialTheme.typography.bodyLarge)
         Text(
-            "Цвета, узоры и своё фото",
+            "Цвета, узоры и своё фото для приложения и чата",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -328,12 +386,12 @@ private fun WallpaperConfig.resolveCustomPreset(): WallpaperPreset =
 
 /** Редактор своего фона: до 5 цветовых точек (HSV-ползунки), тип градиента и угол. */
 @Composable
-private fun CustomTab(config: WallpaperConfig, store: WallpaperStore) {
+private fun CustomTab(config: WallpaperConfig, edit: ((WallpaperConfig) -> WallpaperConfig) -> Unit) {
     var selected by remember { mutableIntStateOf(0) }
     val colors = config.customColors
     val index = selected.coerceIn(0, colors.lastIndex)
     // Любая правка включает «свой» фон; узор, если он выбран, остаётся.
-    fun apply(transform: (WallpaperConfig) -> WallpaperConfig) = store.update {
+    fun apply(transform: (WallpaperConfig) -> WallpaperConfig) = edit {
         transform(it).copy(
             kind = if (it.kind == WallpaperKind.Pattern) WallpaperKind.Pattern else WallpaperKind.Preset,
             presetId = CustomPresetId,

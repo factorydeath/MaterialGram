@@ -11,6 +11,7 @@ import app.materialgram.core.security.DatabaseKeyStore
 import app.materialgram.core.settings.DataPrefs
 import dev.g000sha256.tdl.TdlClient
 import dev.g000sha256.tdl.TdlResult
+import app.materialgram.core.bypass.BypassEndpoint
 import dev.g000sha256.tdl.dto.AddedProxy
 import dev.g000sha256.tdl.dto.AuthorizationState
 import dev.g000sha256.tdl.dto.AuthorizationStateClosed
@@ -234,12 +235,12 @@ class TelegramClient(
         }
     }
 
-    /** Применяет прокси из настроек. Пустой сервер или порт — прокси выключается. */
     /**
      * Применяет прокси из настроек. Сначала добавляет новый прокси и только после успеха
      * удаляет старые: при неверных данных пользователь остаётся с рабочим соединением.
+     * Ручной прокси из [prefs] важнее встроенного [bypass]; без обоих прокси выключается.
      */
-    suspend fun applyProxy(prefs: DataPrefs) {
+    suspend fun applyProxy(prefs: DataPrefs, bypass: BypassEndpoint? = null) {
         // До setTdlibParameters TDLib не принимает запросы.
         authState.filterNotNull().first { it !is AuthorizationStateWaitTdlibParameters }
         proxyMutex.withLock {
@@ -254,7 +255,7 @@ class TelegramClient(
                 }
                 val server = prefs.proxyServer.trim()
                 val port = prefs.proxyPort.toIntOrNull()
-                if (server.isEmpty() || port == null) {
+                if ((server.isEmpty() || port == null) && bypass == null) {
                     when (val result = client.disableProxy()) {
                         is TdlResult.Success -> {
                             removeProxies(known)
@@ -265,19 +266,25 @@ class TelegramClient(
                     }
                     return@withLock
                 }
-                val type = when (prefs.proxyType) {
-                    "mtproto" -> ProxyTypeMtproto(secret = prefs.proxyPass)
-                    "http" -> ProxyTypeHttp(username = prefs.proxyUser, password = prefs.proxyPass, httpOnly = false)
-                    else -> ProxyTypeSocks5(username = prefs.proxyUser, password = prefs.proxyPass)
+                val target = if (server.isNotEmpty() && port != null) {
+                    val type = when (prefs.proxyType) {
+                        "mtproto" -> ProxyTypeMtproto(secret = prefs.proxyPass)
+                        "http" -> ProxyTypeHttp(username = prefs.proxyUser, password = prefs.proxyPass, httpOnly = false)
+                        else -> ProxyTypeSocks5(username = prefs.proxyUser, password = prefs.proxyPass)
+                    }
+                    TdProxy(server = server, port = port, type = type)
+                } else {
+                    val local = checkNotNull(bypass)
+                    TdProxy(server = local.host, port = local.port, type = ProxyTypeMtproto(secret = local.secret))
                 }
                 val added = when (val result = client.addProxy(
-                    proxy = TdProxy(server = server, port = port, type = type),
+                    proxy = target,
                     enable = true,
                     comment = "",
                 )) {
                     is TdlResult.Success -> result.result
                     is TdlResult.Failure -> {
-                        failProxy(tr("Не удалось включить прокси {0}:{1}: {2}", server, port, result.message))
+                        failProxy(tr("Не удалось включить прокси {0}:{1}: {2}", target.server, target.port, result.message))
                         return@withLock
                     }
                 }

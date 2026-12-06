@@ -97,14 +97,14 @@ fun BannerScreen(settings: SettingsRepository, contentPadding: PaddingValues) {
                     "Значок MaterialGram",
                     badge,
                     { v -> settings.setBadge(v) },
-                    subtitle = "Ставит метку в «О себе»: другие пользователи MaterialGram увидят значок у вашего имени",
+                    subtitle = "Добавляет невидимую метку к фамилии: другие пользователи MaterialGram увидят значок у вашего имени",
                     icon = Icons.Filled.VerifiedUser,
                 )
             }
         }
         SectionLabel("Значок рядом с именем")
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            repeat(4) { style ->
+            repeat(app.materialgram.feature.badge.ui.BadgeStyleNames.size) { style ->
                 androidx.compose.foundation.layout.Column(
                     horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                     modifier = Modifier
@@ -153,8 +153,8 @@ fun BannerScreen(settings: SettingsRepository, contentPadding: PaddingValues) {
             ) { Text("Вернуться к шаблонам") }
         }
         Text(
-            tr("Картинка хранится только на этом устройстве и заменяет шаблон в вашем профиле. ") +
-                    tr("Другим пользователям MaterialGram по-прежнему виден выбранный ниже шаблон: в «О себе» помещаются только 12 бит."),
+            tr("Картинка хранится только на этом устройстве, видна только вам и заменяет шаблон в вашем профиле. ") +
+                    tr("Другим пользователям MaterialGram по-прежнему виден выбранный ниже шаблон."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
@@ -228,9 +228,9 @@ fun BannerScreen(settings: SettingsRepository, contentPadding: PaddingValues) {
 
         Text(
             buildString {
-                append(tr("Баннер записывается невидимыми символами в «О себе» (занимает 10 из 70 символов) "))
-                append(tr("и виден только в MaterialGram: для остальных приложений профиль выглядит как обычно. "))
-                append(tr("Если скрыть «О себе» в настройках приватности, баннер тоже станет невидим."))
+                append(tr("Шаблон записывается невидимыми символами в фамилию "))
+                append(tr("и виден только в MaterialGram: для остальных приложений имя выглядит как обычно. "))
+                append(tr("Если скрыть фамилию в настройках приватности, шаблон тоже станет невидим."))
                 if (!badge) append(tr("\n\nСейчас значок MaterialGram выключен, поэтому баннер не публикуется. Включите значок в разделе «Режим призрака и шпион»."))
             },
             style = MaterialTheme.typography.bodySmall,

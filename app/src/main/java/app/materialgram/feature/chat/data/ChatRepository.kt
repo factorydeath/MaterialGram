@@ -373,57 +373,58 @@ class ChatRepository(
     /** Выбранный вид значка пользователей MaterialGram (userId -> 1..3; классический не хранится). */
     val badgeStyles: StateFlow<Map<Long, Int>> = _badgeStyles.asStateFlow()
 
-    /** Обновляет метку и баннер пользователя по его актуальному bio. */
-    private fun noteBio(userId: Long, bio: String) {
-        val marked = MaterialGramBadge.hasMarker(bio)
-        val isGold = MaterialGramBadge.isGoldUser(userId, bio)
-        val isCreator = MaterialGramBadge.isCreatorUser(userId, bio)
+    /** Обновляет метку и баннер пользователя. Метка читается из ФАМИЛИИ (lastName), а не из bio и не из ника. */
+    private fun noteBio(userId: Long, lastName: String) {
+        val marked = MaterialGramBadge.hasMarker(lastName)
+        val isGold = MaterialGramBadge.isGoldUser(userId, lastName)
+        val isCreator = MaterialGramBadge.isCreatorUser(userId, lastName)
         _materialgramUsers.update { if (marked) it + userId else it - userId }
         _goldUsers.update { if (isGold) it + userId else it - userId }
         _creatorUsers.update { if (isCreator) it + userId else it - userId }
-        val banner = if (marked) MaterialGramBadge.bannerOf(bio) else null
+        val banner = if (marked) MaterialGramBadge.bannerOf(lastName) else null
         _banners.update { if (banner != null) it + (userId to banner) else it - userId }
-        val style = if (marked) MaterialGramBadge.styleOf(bio) else 0
+        val style = if (marked) MaterialGramBadge.styleOf(lastName) else 0
         _badgeStyles.update { if (style != 0) it + (userId to style) else it - userId }
     }
 
     private val badgeChecked = ConcurrentHashMap.newKeySet<Long>()
     private val badgeLimiter = Semaphore(3)
 
-    /** Лениво проверяет bio пользователя на метку; результат кэшируется. */
+    /** Лениво проверяет ФАМИЛИЮ пользователя на метку; результат кэшируется. */
     fun checkBadge(userId: Long) {
         if (userId <= 0L || _materialgramUsers.value.contains(userId) || !badgeChecked.add(userId)) return
         scope.launch {
             badgeLimiter.withPermit {
-                val full = when (val result = client.getUserFullInfo(userId = userId)) {
+                val user = when (val result = client.getUser(userId = userId)) {
                     is TdlResult.Success -> result.result
                     is TdlResult.Failure -> null
                 }
-                if (full == null) {
+                if (user == null) {
                     badgeChecked.remove(userId) // не получилось — попробуем позже
                     return@withPermit
                 }
-                noteBio(userId, full.bio?.text.orEmpty())
+                noteBio(userId, user.lastName.orEmpty())
             }
         }
     }
 
     /**
-     * Приводит хвост bio текущего пользователя к нужному виду: метка MaterialGram и, если задан, баннер
-     * (или ничего, если [enabled] выключен). Возвращает true, если после записи bio совпало с желаемым.
+     * Приводит ФАМИЛИЮ текущего пользователя к нужному виду: метка MaterialGram и, если задан, баннер
+     * (или ничего, если [enabled] выключен). Метка хранится в lastName, НЕ в bio и НЕ в нике.
+     * Bio не трогаем. Возвращает true, если после записи Фамилия совпала с желаемым.
      */
     suspend fun syncOwnBadge(enabled: Boolean, banner: MaterialGramBanner? = null, badgeStyle: Int = 0): Boolean {
         val me = client.getMe().getOrThrow()
         _ownUserId.value = me.id
-        val bio = client.getUserFullInfo(userId = me.id).getOrThrow().bio?.text.orEmpty()
         val payload = MaterialGramBadge.payload(banner, badgeStyle)
         val desired = if (enabled) MaterialGramBadge.MARKER + payload + MaterialGramBadge.versionPayload() else ""
-        if (MaterialGramBadge.tail(bio) != desired) {
-            val newBio = MaterialGramBadge.strip(bio) + desired
-            if (newBio.length > MaterialGramBadge.BIO_LIMIT) return false
-            client.setBio(bio = newBio).getOrThrow()
+        val curLast = me.lastName.orEmpty()
+        if (MaterialGramBadge.tail(curLast) != desired) {
+            val newLast = MaterialGramBadge.strip(curLast) + desired
+            if (newLast.length > NAME_LIMIT) return false
+            client.setName(firstName = me.firstName.orEmpty(), lastName = newLast).getOrThrow()
         }
-        val after = client.getUserFullInfo(userId = me.id).getOrThrow().bio?.text.orEmpty()
+        val after = client.getUser(userId = me.id).getOrThrow().lastName.orEmpty()
         noteBio(me.id, after)
         return MaterialGramBadge.tail(after) == desired
     }
@@ -2620,7 +2621,7 @@ class ChatRepository(
             isMutualContact = user.isMutualContact,
             isPremium = user.isPremium,
             isBot = user.type is UserTypeBot,
-            isMaterialGram = MaterialGramBadge.hasMarker(bio),
+            isMaterialGram = MaterialGramBadge.hasMarker(user.lastName.orEmpty()),
             clientVersion = MaterialGramBadge.versionOf(bio),
             commonGroupsCount = maxOf(full?.groupInCommonCount ?: 0, groups.size),
             commonGroups = groups,
@@ -2630,7 +2631,13 @@ class ChatRepository(
 
     /** Данные для экрана профиля чата [chatId] (пользователь, группа или канал). */
     suspend fun loadProfileDetails(chatId: Long): ProfileDetails {
-        val chat = client.getChat(chatId = chatId).getOrThrow()
+        // Профиль из настроек открывается по id пользователя: личного чата с ним TDLib может ещё не знать.
+        val known = client.getChat(chatId = chatId)
+        val chat = if (known is TdlResult.Failure && chatId > 0) {
+            client.createPrivateChat(userId = chatId, force = false).getOrThrow()
+        } else {
+            known.getOrThrow()
+        }
         val big = chat.photo?.big
         big?.let { prepareAvatar(it) }
         val base = when (val type = chat.type) {
@@ -4809,6 +4816,8 @@ class ChatRepository(
 
         /** TDLib считает мьют на 366 дней и больше бессрочным. */
         const val MUTE_FOREVER = 400 * 24 * 3600
+        /** Лимит длины имени/фамилии в Telegram. */
+        const val NAME_LIMIT = 64
     }
 
     /** Разбирает медиа-контент и заодно запоминает состояния его файлов. */

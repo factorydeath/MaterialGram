@@ -142,12 +142,7 @@ private fun AppIconTile(icon: AppIcon, selected: Boolean, onClick: () -> Unit, m
 private fun IconPreview(icon: AppIcon, shape: Shape) {
     val context = LocalContext.current
     val bitmap = remember(icon) {
-        val res = when (icon) {
-            AppIcon.Classic -> R.mipmap.ic_launcher
-            AppIcon.Neon -> R.mipmap.ic_launcher_neon
-            AppIcon.Blue -> R.mipmap.ic_launcher_blue
-            AppIcon.Green -> R.mipmap.ic_launcher_green
-        }
+        val res = R.mipmap.ic_launcher
         ContextCompat.getDrawable(context, res)?.toBitmap(192, 192)?.asImageBitmap()
     }
     if (bitmap != null) {

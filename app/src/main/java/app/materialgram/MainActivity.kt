@@ -41,6 +41,7 @@ import app.materialgram.feature.splash.ui.LaunchSplash
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.core.content.ContextCompat
@@ -111,7 +112,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             val container by (application as MaterialGramApp).containerState.collectAsState()
             val accountStores = viewModel<AccountViewModelStores>()
-            val theme by container.settings.theme.collectAsState()
+            val baseTheme by container.settings.theme.collectAsState()
+            val wallpaperStore = remember { app.materialgram.core.ui.wallpaper.WallpaperStore.get(applicationContext) }
+            val adaptAccent by wallpaperStore.adaptAccent.collectAsState()
+            val appWallpaper by wallpaperStore.appConfig.collectAsState()
+            val chatWallpaper by wallpaperStore.config.collectAsState()
+            // Акцент из обоев: пересчитывается при смене обоев, их цвета/света и переключателя.
+            val wallpaperAccent by produceState<Int?>(null, adaptAccent, appWallpaper, chatWallpaper) {
+                value = if (adaptAccent) wallpaperStore.accentColor() else null
+            }
+            val theme = remember(baseTheme, wallpaperAccent) {
+                wallpaperAccent?.let { baseTheme.copy(dynamic = false, customAccent = it) } ?: baseTheme
+            }
             val glass by container.settings.glass.collectAsState()
             val plates by container.plates.plates.collectAsState()
             val lock by container.appLock.settings.collectAsState()

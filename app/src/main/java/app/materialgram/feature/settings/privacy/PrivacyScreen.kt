@@ -310,15 +310,10 @@ fun PrivacyScreen(
     }
 
     editing?.let { key ->
-        ChoiceDialog(
-            title = key.title,
-            options = PrivacyLevel.entries,
-            selected = state.privacy[key],
-            label = { it.label },
-            onSelect = { level ->
-                viewModel.setPrivacy(key, level)
-                editing = null
-            },
+        PrivacyDetailDialog(
+            key = key,
+            level = state.privacy[key] ?: state.privacyDetail[key]?.level,
+            viewModel = viewModel,
             onDismiss = { editing = null },
         )
     }
@@ -385,4 +380,83 @@ private fun monthsLabel(days: Int): String {
     val m = (days / 30.4).roundToInt().coerceAtLeast(1)
     val word = Localization.pluralForm(m, tr("месяц"), tr("месяца"), tr("месяцев"))
     return "$m $word"
+}
+/**
+ * Страница приватности для одного пункта как в Telegram: базовое правило + исключения
+ * («всегда разрешать» / «всегда запрещать» выбранным пользователям и участникам чатов).
+ */
+@Composable
+private fun PrivacyDetailDialog(
+    key: PrivacyKey,
+    level: PrivacyLevel?,
+    viewModel: SettingsDetailsViewModel,
+    onDismiss: () -> Unit,
+) {
+    var exceptionsOpen by remember { mutableStateOf(false) }
+    var exceptions by remember(key) { mutableStateOf(app.materialgram.feature.account.data.PrivacyExceptions()) }
+    var contacts by remember(key) { mutableStateOf<List<app.materialgram.feature.chat.data.ContactItem>>(emptyList()) }
+    val chats by viewModel.chatList.collectAsState()
+
+    LaunchedEffect(key) {
+        viewModel.loadPrivacyExceptions(key) { exceptions = it }
+        viewModel.loadContacts { contacts = it }
+    }
+
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { androidx.compose.material3.Text(key.title) },
+        text = {
+            androidx.compose.foundation.layout.Column {
+                SectionLabel("Кто видит")
+                app.materialgram.feature.settings.component.SettingGroup {
+                    PrivacyLevel.entries.forEach { lv ->
+                        item {
+                            app.materialgram.feature.settings.component.SettingRow(
+                                lv.label,
+                                onClick = { viewModel.setPrivacy(key, lv) },
+                                value = if ((level ?: PrivacyLevel.Everybody) == lv) "✓" else null,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.size(8.dp))
+                app.materialgram.feature.settings.component.SettingGroup {
+                    item {
+                        app.materialgram.feature.settings.component.SettingRow(
+                            "Исключения",
+                            onClick = { exceptionsOpen = true },
+                            value = exceptionsSummary(exceptions),
+                        )
+                    }
+                }
+                SettingsFootnote("Кому всегда разрешить или всегда запретить независимо от общего правила.")
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { androidx.compose.material3.Text(tr("Готово")) } },
+    )
+
+    if (exceptionsOpen) {
+        PrivacyExceptionsDialog(
+            key = key,
+            initial = exceptions,
+            contacts = contacts,
+            chats = chats,
+            onSave = { ex ->
+                exceptions = ex
+                viewModel.setPrivacyExceptions(key, ex)
+                exceptionsOpen = false
+            },
+            onDismiss = { exceptionsOpen = false },
+        )
+    }
+}
+
+private fun exceptionsSummary(e: app.materialgram.feature.account.data.PrivacyExceptions): String {
+    val a = e.allowUsers.size + e.allowChats.size
+    val r = e.restrictUsers.size + e.restrictChats.size
+    val parts = buildList {
+        if (a > 0) add("+$a")
+        if (r > 0) add("-$r")
+    }
+    return parts.joinToString(" ").ifEmpty { "" }
 }

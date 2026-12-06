@@ -64,6 +64,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -549,9 +550,9 @@ fun MainScreen(
             Modifier
                 .fillMaxSize()
                 .nestedScroll(scrollConnection)
-                .backdropSource(backdrop)
-                .background(MaterialTheme.colorScheme.background),
+                .backdropSource(backdrop),
         ) {
+            app.materialgram.core.ui.wallpaper.AppWallpaperLayer(Modifier.fillMaxSize())
             AnimatedContent(
                 targetState = screen,
                 modifier = Modifier.fillMaxSize(),
@@ -1237,6 +1238,18 @@ private fun GlassTopBar(
                                         if (roundedTitle) it.copy(fontFamily = app.materialgram.core.ui.theme.roundedFamilyFor(tr(shownTitle))) else it
                                     },
                                 )
+                            }
+                            if (onBack == null) {
+                                // Обои прямо из главного меню чатов.
+                                var wallpaperOpen by remember { mutableStateOf(false) }
+                                Box {
+                                    ExpressiveIconButton(onClick = { wallpaperOpen = true }) {
+                                        Icon(Icons.Filled.Image, contentDescription = tr("Обои"))
+                                    }
+                                    if (wallpaperOpen) {
+                                        app.materialgram.core.ui.wallpaper.WallpaperDialog(onDismiss = { wallpaperOpen = false })
+                                    }
+                                }
                             }
                             if (canReadAll && onBack == null) {
                                 ExpressiveIconButton(onClick = onReadAll) {

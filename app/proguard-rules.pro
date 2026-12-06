@@ -34,3 +34,11 @@
 # Для читаемых стектрейсов в release
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+# Встроенный обход блокировок: JNA связывает методы интерфейса с экспортами libtgwsproxy.so по именам
+-keep class com.sun.jna.** { *; }
+-keep class * implements com.sun.jna.** { *; }
+-dontwarn java.awt.**
+-dontwarn java.beans.**
+-dontwarn javax.swing.**
+-dontwarn com.sun.jna.**
+-keep class app.materialgram.core.bypass.TgWsProxyLib { *; }

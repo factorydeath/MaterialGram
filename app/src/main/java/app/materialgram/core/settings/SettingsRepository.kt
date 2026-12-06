@@ -95,6 +95,15 @@ data class NotificationPrefs(
     val repeatMinutes: Int = 60,
 )
 
+/** Встроенный обход блокировок (локальный tg-ws-proxy): включён по умолчанию. */
+data class BypassPrefs(
+    val enabled: Boolean = true,
+    /** Не работать, пока включён VPN: трафик и так идёт мимо блокировок. */
+    val pauseOnVpn: Boolean = true,
+    /** Запасной путь через Cloudflare, когда прямой WebSocket до Telegram недоступен. */
+    val cloudflare: Boolean = true,
+)
+
 enum class SwipeAction(val label: String) {
     Delete("Удалить"),
     /** Устаревший вариант: в выборе не показывается, работает как [Delete]. Порядок значений не менять — по нему хранится выбор. */
@@ -595,6 +604,36 @@ class SettingsRepository(private val context: Context) {
     }
 
     fun resetNotifications() = updateNotifications { NotificationPrefs() }
+
+    private val _bypass = MutableStateFlow(
+        BypassPrefs(
+            enabled = prefs.getBoolean("bypass_enabled", true),
+            pauseOnVpn = prefs.getBoolean("bypass_pause_vpn", true),
+            cloudflare = prefs.getBoolean("bypass_cloudflare", true),
+        ),
+    )
+    val bypass: StateFlow<BypassPrefs> = _bypass.asStateFlow()
+
+    fun updateBypass(transform: (BypassPrefs) -> BypassPrefs) {
+        val b = transform(_bypass.value)
+        _bypass.value = b
+        prefs.edit()
+            .putBoolean("bypass_enabled", b.enabled)
+            .putBoolean("bypass_pause_vpn", b.pauseOnVpn)
+            .putBoolean("bypass_cloudflare", b.cloudflare)
+            .apply()
+    }
+
+    /** Секрет локального прокси (32 hex-символа): создаётся при первом запуске и хранится в Keystore. */
+    @Synchronized
+    fun bypassSecret(): String {
+        val stored = SecureValue.decode(prefs.getString("bypass_secret", null))
+        if (stored != null && stored.length == 32 && stored.all { it in '0'..'9' || it in 'a'..'f' }) return stored
+        val bytes = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+        val fresh = bytes.joinToString("") { "%02x".format(it) }
+        prefs.edit().putString("bypass_secret", SecureValue.encode(fresh) ?: fresh).apply()
+        return fresh
+    }
 
     // Защита от «вылета при входе в чат»: перед открытием чата с размытием под сообщениями ставим метку
     // и снимаем её, когда чат благополучно отрисован. Если при запуске метка осталась — прошлый вход

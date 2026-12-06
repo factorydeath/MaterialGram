@@ -61,12 +61,7 @@ fun AuthLogo(modifier: Modifier = Modifier, logoSize: Dp = 92.dp) {
     // Та же иконка, что выбрана на рабочем столе (adaptive XML из mipmap-anydpi-v26).
     val context = LocalContext.current
     val iconBitmap = remember {
-        val res = when (AppIconManager.current(context)) {
-            AppIcon.Classic -> R.mipmap.ic_launcher
-            AppIcon.Neon -> R.mipmap.ic_launcher_neon
-            AppIcon.Blue -> R.mipmap.ic_launcher_blue
-            AppIcon.Green -> R.mipmap.ic_launcher_green
-        }
+        val res = R.mipmap.ic_launcher
         val d = ContextCompat.getDrawable(context, res)
         if (d is AdaptiveIconDrawable) {
             // Слои рисуем сами, без системной маски: иначе по углам остаются прозрачные «выкусы» (видна тень под плиткой).
