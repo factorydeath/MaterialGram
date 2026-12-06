@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
@@ -39,13 +40,14 @@ fun HashtagSearchScreen(
         factory = GlobalSearchViewModel.factory(container.chatRepository),
     )
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val barHeight = topInset + 56.dp
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         GlobalSearchScreen(
             viewModel = vm,
             query = tag,
-            contentPadding = PaddingValues(top = barHeight + 8.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(top = barHeight + 8.dp, bottom = bottomInset + 24.dp),
             fileState = container.chatRepository::fileState,
             onOpenChat = { onOpenMessage(it, 0L) },
             onOpenMessage = onOpenMessage,

@@ -290,6 +290,11 @@ fun VideoNoteView(media: MediaItem, viewModel: ChatViewModel, full: FileState, t
             mini?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             previewBitmap?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             val path = full.path
+            DisposableEffect(playing) {
+                val stopCallback = { playing = false }
+                if (playing) AudioPlayback.setActiveRoundStop(stopCallback)
+                onDispose { AudioPlayback.clearActiveRoundStop(stopCallback) }
+            }
             if (playing && path != null) {
                 RoundVideoPlayer(path = path, onProgress = { playProgress = it }, onEnded = { playing = false })
             }
@@ -359,10 +364,15 @@ fun VideoNoteView(media: MediaItem, viewModel: ChatViewModel, full: FileState, t
 private fun RoundVideoPlayer(path: String, onProgress: (Float) -> Unit, onEnded: () -> Unit) {
     val player = remember(path) { MediaPlayer() }
     var released by remember(player) { mutableStateOf(false) }
+    var activeSurface by remember(player) { mutableStateOf<Surface?>(null) }
+    var dataSourceSet by remember(player) { mutableStateOf(false) }
     DisposableEffect(player) {
         onDispose {
             released = true
+            runCatching { player.setSurface(null) }
             runCatching { player.release() }
+            activeSurface?.release()
+            activeSurface = null
         }
     }
     // Опрашиваем позицию воспроизведения для кольца вокруг кружка.
@@ -383,23 +393,37 @@ private fun RoundVideoPlayer(path: String, onProgress: (Float) -> Unit, onEnded:
             TextureView(context).apply {
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+                        if (released) return
                         try {
-                            player.setSurface(Surface(texture))
-                            player.setDataSource(path)
-                            player.setOnPreparedListener { it.start() }
-                            player.setOnCompletionListener { onEnded() }
-                            player.setOnErrorListener { _, _, _ ->
-                                onEnded()
-                                true
+                            val surface = Surface(texture)
+                            activeSurface?.release()
+                            activeSurface = surface
+                            player.setSurface(surface)
+                            if (!dataSourceSet) {
+                                dataSourceSet = true
+                                player.setDataSource(path)
+                                player.setOnPreparedListener {
+                                    if (!released) it.start()
+                                }
+                                player.setOnCompletionListener { onEnded() }
+                                player.setOnErrorListener { _, _, _ ->
+                                    onEnded()
+                                    true
+                                }
+                                player.prepareAsync()
                             }
-                            player.prepareAsync()
                         } catch (e: Exception) {
                             onEnded()
                         }
                     }
 
                     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
-                    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean = true
+                    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+                        runCatching { player.setSurface(null) }
+                        activeSurface?.release()
+                        activeSurface = null
+                        return true
+                    }
                     override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
                 }
             }

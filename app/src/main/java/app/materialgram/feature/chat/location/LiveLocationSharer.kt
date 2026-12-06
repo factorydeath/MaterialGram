@@ -71,6 +71,7 @@ object LiveLocationSharer {
 
     /** Запоминает свою активную трансляцию; обновления запускаются, если уже известны контекст и репозиторий. */
     fun track(chatId: Long, messageId: Long, livePeriod: Int, liveUntil: Long) {
+        if (messageId == 0L) return
         tracked[chatId to messageId] = Tracked(livePeriod, liveUntil)
         val c = appContext
         val r = repo

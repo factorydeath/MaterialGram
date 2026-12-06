@@ -82,13 +82,13 @@ class ChatViewModel(
 
     fun clearDraft() = repository.clearDraft(draftKey)
 
-    init {
-        repository.openChat(chatId)
-        repository.setActiveTopic(chatId, topicId)
-        repository.setActiveThread(chatId, threadId)
-        repository.setActiveSavedTopic(chatId, savedTopicId)
-        repository.setActiveSavedTag(chatId, savedTag)
-    }
+    private val scopeToken = repository.pushChatScope(
+        chatId = chatId,
+        topicId = topicId,
+        threadId = threadId,
+        savedTopicId = savedTopicId,
+        savedTag = savedTag,
+    )
 
     /**
      * Переключает тему «Избранного» в уже открытом чате: один VM на чат, а не по VM на каждую тему.
@@ -98,26 +98,23 @@ class ChatViewModel(
         if (savedTopicId == topicId && savedTag == tag) return
         savedTopicId = topicId
         savedTag = tag
-        repository.setActiveSavedTopic(chatId, topicId)
-        repository.setActiveSavedTag(chatId, tag)
+        repository.updateSavedScope(chatId, scopeToken, topicId, tag)
         olderJob?.cancel()
         jumpJob?.cancel()
         _replyKeyboard.value = null
         // Полный сброс ленты: иначе сообщения прошлой темы останутся в списке.
-        _state.value = ChatUiState(quickReaction = _state.value.quickReaction)
+        _state.value = ChatUiState(quickReaction = _state.value.quickReaction, blockedUserIds = _state.value.blockedUserIds)
         loadJob?.cancel()
         loadJob = viewModelScope.launch { loadInitial() }
     }
 
     override fun onCleared() {
-        // Не сбрасываем активные фильтры: с этим чатом может быть открыт ещё один экран
-        // (например, список тем «Избранного»), и его состояние обнулялось бы. Следующий
-        // ChatViewModel всё равно выставит свои значения в init.
-        repository.closeChat(chatId)
+        repository.popChatScope(chatId, scopeToken)
         super.onCleared()
     }
 
     val typingWatch = settings.typingWatch
+    val filterPrefs = settings.filterPrefs
     private val _replyKeyboard = MutableStateFlow<Pair<ReplyKeyboardItem, Long>?>(null)
     /** Активная reply-клавиатура бота в чате (живые обновления + начальная история). */
     val replyKeyboard: StateFlow<Pair<ReplyKeyboardItem, Long>?> = _replyKeyboard.asStateFlow()
@@ -566,7 +563,7 @@ class ChatViewModel(
             }
             val low = if (older.isEmpty()) 0L else older.minOf { it.id }
             _state.update { cur ->
-                val merged = (cur.messages + older.asReversed() + deletedFrom(low)).distinctBy { it.id }.sortedByDescending { it.id }
+                val merged = mergeAndOrderChatMessages(cur.messages + older.asReversed() + deletedFrom(low))
                 cur.copy(messages = merged)
             }
             older.isNotEmpty()
@@ -842,9 +839,7 @@ class ChatViewModel(
                     _state.update { s ->
                         // Живые обновления (редакции, реакции, прочтения) должны перебивать
                         // только что подгруженную историю, а не наоборот.
-                        val merged = (s.messages + history.asReversed() + deletedFrom(low))
-                            .distinctBy { it.itemKey }
-                            .sortedByDescending { if (it.id == 0L) Long.MAX_VALUE else it.id }
+                        val merged = mergeAndOrderChatMessages(s.messages + history.asReversed() + deletedFrom(low))
                         s.copy(
                             title = chatInfo.title,
                             messages = merged,
@@ -982,11 +977,16 @@ class ChatViewModel(
     }
 
     /** Возвращает true только после успешной правки: при ошибке текст остаётся в композере. */
-    suspend fun editAwait(messageId: Long, text: String): Boolean {
+    suspend fun editAwait(
+        messageId: Long,
+        text: String,
+        customEmojis: List<app.materialgram.core.ui.component.CustomEmojiSpan> = emptyList(),
+    ): Boolean {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return false
+        val shiftedEmojis = shiftCustomEmojis(text, trimmed, customEmojis)
         return try {
-            repository.editText(chatId, messageId, trimmed)
+            repository.editText(chatId, messageId, trimmed, customEmojis = shiftedEmojis)
             true
         } catch (e: CancellationException) {
             throw e
@@ -996,8 +996,12 @@ class ChatViewModel(
         }
     }
 
-    fun edit(messageId: Long, text: String) {
-        viewModelScope.launch { editAwait(messageId, text) }
+    fun edit(
+        messageId: Long,
+        text: String,
+        customEmojis: List<app.materialgram.core.ui.component.CustomEmojiSpan> = emptyList(),
+    ) {
+        viewModelScope.launch { editAwait(messageId, text, customEmojis) }
     }
 
     /** Удаление с анимацией: сперва пузырь плавно растворяется, затем сообщение уходит и список сдвигается. */
@@ -1233,11 +1237,7 @@ class ChatViewModel(
     ): Boolean {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return false
-        val leadTrim = text.indexOfFirst { !it.isWhitespace() }.coerceAtLeast(0)
-        val shiftedEmojis = if (leadTrim == 0) customEmojis else customEmojis.mapNotNull { e ->
-            val newOffset = e.offset - leadTrim
-            if (newOffset >= 0 && newOffset + e.length <= trimmed.length) e.copy(offset = newOffset) else null
-        }
+        val shiftedEmojis = shiftCustomEmojis(text, trimmed, customEmojis)
         markFollowLatest()
         return try {
             repository.sendText(
@@ -1535,3 +1535,25 @@ class ChatViewModel(
         }
     }
 }
+
+/** Сдвигает offsets кастомных эмодзи после обрезки пробелов по краям и отсекает выпавшие за границы. */
+internal fun shiftCustomEmojis(
+    rawText: String,
+    trimmedText: String,
+    customEmojis: List<app.materialgram.core.ui.component.CustomEmojiSpan>,
+): List<app.materialgram.core.ui.component.CustomEmojiSpan> {
+    if (customEmojis.isEmpty()) return emptyList()
+    val leadTrim = rawText.indexOfFirst { !it.isWhitespace() }.coerceAtLeast(0)
+    return customEmojis.mapNotNull { e ->
+        val newOffset = e.offset - leadTrim
+        if (newOffset >= 0 && newOffset + e.length <= trimmedText.length) {
+            if (leadTrim == 0) e else e.copy(offset = newOffset)
+        } else null
+    }
+}
+
+/** Объединяет живые, исторические и локально сохранённые сообщения: дедупликация по серверному id или ключу pending-сообщения. */
+internal fun mergeAndOrderChatMessages(messages: List<MessageItem>): List<MessageItem> =
+    messages
+        .distinctBy { if (it.id != 0L) it.id else it.itemKey }
+        .sortedByDescending { if (it.id == 0L) Long.MAX_VALUE else it.id }

@@ -31,7 +31,14 @@ fun CommentsButton(info: CommentsInfo, style: BubbleStyle, onClick: () -> Unit, 
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = style.link, fontWeight = FontWeight.Medium)
+        Text(
+            label,
+            color = style.link,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp),
+        )
         Text(if (info.hasUnread) "●" else "›", color = if (info.hasUnread) style.link else style.secondary)
     }
 }

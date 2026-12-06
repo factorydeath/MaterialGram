@@ -376,11 +376,18 @@ fun ChatScreen(
     val replies by viewModel.replies.collectAsState()
     val pendingJump by viewModel.pendingJump.collectAsState()
     val typingWatch by viewModel.typingWatch.collectAsState()
+    val filterPrefs by viewModel.filterPrefs.collectAsState()
+    val visibleMessages = remember(state.messages, filterPrefs, state.blockedUserIds) {
+        if (!filterPrefs.enabled) state.messages
+        else state.messages.filterNot {
+            app.materialgram.feature.chat.data.MessageFilters.isHidden(it, filterPrefs, state.blockedUserIds)
+        }
+    }
 
     val listState = rememberLazyListState()
     val entryCache = remember { HashMap<Long, ChatEntry>() }
-    val entries = remember(state.messages) {
-        state.messages.groupAlbums(entryCache).also { list ->
+    val entries = remember(visibleMessages) {
+        visibleMessages.groupAlbums(entryCache).also { list ->
             entryCache.clear()
             list.forEach { entryCache[it.key] = it }
         }
@@ -583,6 +590,9 @@ fun ChatScreen(
 
     // ── Голосовые: зажатие микрофона, свайп вверх — закреп, влево — отмена ──
     val voiceRecorder = remember { VoiceRecorder(context) }
+    DisposableEffect(voiceRecorder) {
+        onDispose { voiceRecorder.cancel() }
+    }
     var voiceHold by remember { mutableStateOf(HOLD_NONE) } // HOLD_ACTIVE при удержании, HOLD_LOCKED после свайпа вверх
     var voiceSeconds by remember { mutableIntStateOf(0) }
     // Голосовое, запущенное кнопкой в панели вложений: не привязано к пальцу, Pill сразу с кнопками.
@@ -629,6 +639,7 @@ fun ChatScreen(
             voiceTapMode = true
             startVoiceRef.invoke()
         } else {
+            voiceTapMode = false
             Toast.makeText(context, tr("Нужен доступ к микрофону"), Toast.LENGTH_SHORT).show()
         }
     }
@@ -645,6 +656,8 @@ fun ChatScreen(
                 voiceSeconds = 0
                 voiceHold = HOLD_ACTIVE
                 haptics(Haptics.Kind.Tick)
+            } else {
+                voiceTapMode = false
             }
         }
     }
@@ -816,13 +829,20 @@ fun ChatScreen(
                 }
             } else {
                 val gifs = mutableListOf<String>()
+                val videos = mutableListOf<String>()
                 val photos = mutableListOf<String>()
                 uris.forEach { uri ->
                     val path = copyToCache(context, uri)?.path ?: return@forEach
-                    if (context.contentResolver.getType(uri) == "image/gif") gifs += path else photos += path
+                    val mime = context.contentResolver.getType(uri).orEmpty()
+                    when {
+                        mime == "image/gif" -> gifs += path
+                        mime.startsWith("video/") -> videos += path
+                        else -> photos += path
+                    }
                 }
                 if (photos.isNotEmpty()) viewModel.sendPhotos(photos)
                 if (gifs.isNotEmpty()) viewModel.sendAnimations(gifs)
+                videos.forEach { viewModel.sendVideo(it) }
             }
         }
     }
@@ -874,6 +894,7 @@ fun ChatScreen(
         animationSpec = androidx.compose.animation.core.tween(220),
         label = "menuBlur",
     )
+    Box(Modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize().blur(menuBlur).background(MaterialTheme.colorScheme.surface).imePadding()) {
         // Источник размытия: фон, обои и список. Панели внутрь класть нельзя — они лежат сверху отдельными слоями.
         // Фон должен быть внутри источника (после backdropSource): иначе размытая копия прозрачная и под панелями виден чёткий список.
@@ -992,6 +1013,7 @@ fun ChatScreen(
                             onInsertDraft = { text ->
                                 pendingEmojis = adjustEmojiSpans(pendingEmojis, draftValue.text, text)
                                 setDraftText(text)
+                                viewModel.onInlineQueryTextChanged(text)
                                 pickerOpen = false
                                 attachOpen = false
                                 replyKbOpen = false
@@ -1064,7 +1086,7 @@ fun ChatScreen(
                     fileState = { viewModel.fileState(it) },
                     showBack = showBack,
                     onBack = onBack,
-                    onTitleClick = if (threadMode) ({}) else onOpenChatProfile,
+                    onTitleClick = if (threadMode) null else onOpenChatProfile,
                     canCall = isDirect,
                     onCall = { video ->
                         if (prefs.confirmCalls) confirmCallVideo = video
@@ -1347,7 +1369,7 @@ fun ChatScreen(
                             // текст, эмодзи и режим ответа/правки остаются.
                             scope.launch {
                                 val ok = when (target) {
-                                    is ComposerMode.Edit -> viewModel.editAwait(target.message.id, text)
+                                    is ComposerMode.Edit -> viewModel.editAwait(target.message.id, raw, customEmojis = emojis)
                                     is ComposerMode.Reply -> viewModel.sendAwait(
                                         raw,
                                         replyToId = target.message.id,
@@ -1369,7 +1391,7 @@ fun ChatScreen(
                             haptics(Haptics.Kind.Confirm)
                             scope.launch {
                                 val ok = when (target) {
-                                    is ComposerMode.Edit -> viewModel.editAwait(target.message.id, text)
+                                    is ComposerMode.Edit -> viewModel.editAwait(target.message.id, raw, customEmojis = emojis)
                                     is ComposerMode.Reply -> viewModel.sendAwait(
                                         raw,
                                         replyToId = target.message.id,
@@ -1443,12 +1465,13 @@ fun ChatScreen(
                                 shrinkTowards = Alignment.Top,
                             ) + fadeOut(tween(160)),
                         ) {
+                            val pickerImeOpen = WindowInsets.ime.getBottom(density) > 0
                             Column {
                                 PickerTabs(selected = pickerTab, onSelect = { pickerTab = it })
-                                // Фиксированная высота: панель не «прыгает» при смене вкладок; содержимое выезжает в сторону переключения.
+                                // Фиксированная высота: панель не «прыгает» при смене вкладок; при открытой клавиатуре поиска сжимается, чтобы не залезть под шапку.
                                 AnimatedContent(
                                     targetState = pickerTab,
-                                    modifier = Modifier.fillMaxWidth().height(368.dp).clipToBounds(),
+                                    modifier = Modifier.fillMaxWidth().height(if (pickerImeOpen) 220.dp else 368.dp).clipToBounds(),
                                     transitionSpec = {
                                         val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
                                         (slideInHorizontally(spring(dampingRatio = 0.85f, stiffness = 500f)) { dir * it / 3 } + fadeIn(tween(200, delayMillis = 60)))
@@ -1484,7 +1507,9 @@ fun ChatScreen(
                                         )
                                     }
                                 }
-                                Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
+                                if (!pickerImeOpen) {
+                                    Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
+                                }
                             }
                         }
 
@@ -1544,9 +1569,9 @@ fun ChatScreen(
                 viewModel.dismissNotice()
             }
         }
+    }
 
-        // Запись кружка — не Dialog, а слой в этом же окне: жест, начатый на кнопке,
-        // продолжает жить при появлении записи (удержание, закреп, отмена, отпускание).
+        // Запись кружка — вне контейнера с imePadding(), чтобы клавиатура не сдвигала оверлей записи.
         if (roundOpen) {
             VideoNoteRecorderOverlay(
                 onSend = { path, seconds, length ->
@@ -1628,10 +1653,10 @@ fun ChatScreen(
                     scope.launch {
                         val ok = when (target) {
                             is ComposerMode.Reply -> viewModel.sendScheduledAwait(
-                                text, schedule, replyToId = target.message.id,
+                                raw, schedule, replyToId = target.message.id,
                                 customEmojis = emojis, replyQuote = target.quote,
                             )
-                            else -> viewModel.sendScheduledAwait(text, schedule, customEmojis = emojis)
+                            else -> viewModel.sendScheduledAwait(raw, schedule, customEmojis = emojis)
                         }
                         finishSend(ok, raw)
                     }
@@ -1696,19 +1721,22 @@ fun ChatScreen(
     }
 
     menuFor?.let { entry ->
-        val m = entry.message
+        val m = state.messages.firstOrNull { it.id == entry.message.id } ?: entry.message
         val albumIds = entry.ids
         val albumMedia = entry.albumMedia.ifEmpty { listOfNotNull(m.media) }
         val pinned = state.pinned.any { it.id == m.id }
         val isTranslated = m.id in state.translations
+        val senderUid = m.senderUserId
+        val canModSender = !m.isOutgoing && !m.isService && senderUid != null && senderUid != 0L
+        val watchingSender = senderUid != null && "${viewModel.chatId}:$senderUid" in typingWatch.watched
         MessageMenu(
             message = m,
             isRead = (state.readAt[m.id] ?: 0) > 0,
             canEdit = m.isOutgoing && m.media == null && m.poll == null && m.location == null && !m.isService,
             canSave = albumMedia.any { !it.locked },
-            canShadowBan = false,
-            canWatchTyping = false,
-            watchingTyping = false,
+            canShadowBan = canModSender,
+            canWatchTyping = canModSender && state.isGroup,
+            watchingTyping = watchingSender,
             reactions = menuReactions.emojis.ifEmpty { QuickReactions },
             onDismiss = { menuFor = null },
             onReact = { viewModel.react(m.id, it) },
@@ -1767,8 +1795,8 @@ fun ChatScreen(
                 val albumMessages = state.messages.filter { it.id in albumIds }
                 if (albumMessages.size > 1) confirmDeleteBatch = albumMessages else confirmDeleteMsg = m
             },
-            onShadowBan = { menuFor = null },
-            onToggleTypingWatch = { menuFor = null },
+            onShadowBan = { m.senderUserId?.let(viewModel::shadowBan); menuFor = null },
+            onToggleTypingWatch = { m.senderUserId?.let(viewModel::toggleTypingWatch); menuFor = null },
             onCopy = if (m.text.isNotEmpty()) ({ copyToClipboard(context, m.text); menuFor = null }) else null,
             onTranslate = if (!state.isSecret && m.text.isNotBlank()) ({
                 if (isTranslated) viewModel.hideTranslation(m.id)
@@ -2120,7 +2148,7 @@ private fun ChatTopBar(
     fileState: (Int) -> kotlinx.coroutines.flow.Flow<app.materialgram.feature.chat.data.FileState>,
     showBack: Boolean,
     onBack: () -> Unit,
-    onTitleClick: () -> Unit,
+    onTitleClick: (() -> Unit)?,
     canCall: Boolean,
     onCall: (Boolean) -> Unit,
     overflowOpen: Boolean,
@@ -2147,7 +2175,7 @@ private fun ChatTopBar(
             Modifier
                 .weight(1f)
                 .clip(RoundedCornerShape(14.dp))
-                .clickable(onClick = onTitleClick)
+                .let { if (onTitleClick != null) it.clickable(onClick = onTitleClick) else it }
                 .padding(vertical = 3.dp, horizontal = if (showBack) 2.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -2218,10 +2246,12 @@ private fun ChatTopBar(
                         onClick = { onOverflow(false); onClearHistory() },
                     )
                 }
-                DropdownMenuItem(
-                    text = { Text("Профиль") },
-                    onClick = { onOverflow(false); onTitleClick() },
-                )
+                if (onTitleClick != null) {
+                    DropdownMenuItem(
+                        text = { Text("Профиль") },
+                        onClick = { onOverflow(false); onTitleClick() },
+                    )
+                }
             }
         }
     }
@@ -2366,6 +2396,8 @@ private fun MessageList(
     val lowTier = rememberDeviceTier() == DeviceTier.Low
     val listHaptics = rememberHaptics()
     val selectionActive = selectedIds.isNotEmpty()
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val paneWidthDp = maxWidth.value
     LazyColumn(
         state = listState,
         reverseLayout = true,
@@ -2445,6 +2477,7 @@ private fun MessageList(
                         otherBubbleColor = prefs.otherBubbleColor,
                         chatAvatarSize = prefs.chatAvatarSize,
                         bubbleMaxWidthPercent = prefs.bubbleMaxWidthPercent,
+                        paneWidthDp = paneWidthDp,
                         showTimeSeconds = prefs.showTimeSeconds,
                         replyPreview = m.reply?.let { replies["${it.chatId}:${it.messageId}"] },
                         translation = state.translations[m.id],
@@ -2480,6 +2513,7 @@ private fun MessageList(
             }
         }
     }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -2506,6 +2540,7 @@ private fun MessageRow(
     otherBubbleColor: Long,
     chatAvatarSize: Int = 40,
     bubbleMaxWidthPercent: Int = 82,
+    paneWidthDp: Float = 0f,
     showTimeSeconds: Boolean = false,
     replyPreview: app.materialgram.feature.chat.data.ReplyPreview?,
     translation: String? = null,
@@ -2679,9 +2714,9 @@ private fun MessageRow(
             Spacer(Modifier.size((chatAvatarSize + 8).dp))
         }
 
-        val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+        val containerWidthDp = if (paneWidthDp > 0f) paneWidthDp else androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
         val groupReserve = if (!mine && viewModel.state.value.isGroup) chatAvatarSize + 14 else 0
-        val maxBubbleWidth = ((screenWidthDp * bubbleMaxWidthPercent / 100f) - groupReserve).coerceIn(220f, 440f).dp
+        val maxBubbleWidth = ((containerWidthDp * bubbleMaxWidthPercent / 100f) - groupReserve).coerceIn(220f, 440f).dp
         Column(
             Modifier
                 .widthIn(max = maxBubbleWidth)
@@ -2792,19 +2827,6 @@ private fun MessageRow(
                         m.forward?.let { f ->
                             val forwardName = forwardSender?.name?.takeIf { it.isNotBlank() }
                                 ?: f.hiddenName.ifEmpty { f.signature.ifEmpty { tr("неизвестного") } }
-                            // Оригинальный автор пересылки
-                            val originalAuthor = Text(
-                                text = tr("Переслано от {0}", forwardName),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = scheme.tertiary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .let { mod ->
-                                        val fk = f.key
-                                        if (fk != null) mod.clickable(enabled = !selectionActive) { onOpenProfile(fk) } else mod
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                            )
                             // Пересылатель (автор текущего сообщения) — если это другой пользователь
                             val forwarderId = m.senderUserId ?: m.senderChatId
                             val showForwarder = f.key != null && forwarderId != null && forwarderId != f.key
@@ -2812,7 +2834,21 @@ private fun MessageRow(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                originalAuthor
+                                Text(
+                                    text = tr("Переслано от {0}", forwardName),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = scheme.tertiary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .let { mod ->
+                                            val fk = f.key
+                                            if (fk != null) mod.clickable(enabled = !selectionActive) { onOpenProfile(fk) } else mod
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
                                 if (showForwarder) {
                                     val forwarder = senders[forwarderId]
                                     val forwarderName = forwarder?.name?.takeIf { it.isNotBlank() } ?: tr("пользователя")
@@ -2820,6 +2856,8 @@ private fun MessageRow(
                                         text = tr("· переслал {0}", forwarderName),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = scheme.tertiary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(8.dp))
                                             .clickable(enabled = !selectionActive) { onOpenProfile(forwarderId) }
@@ -2953,11 +2991,13 @@ private fun MessageRow(
                                 spoilerRevealed = spoilerRevealed,
                                 onToggleSpoiler = { spoilerRevealed = !spoilerRevealed },
                                 textColor = content,
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    color = content,
-                                    fontSize = textSize.sp,
-                                    lineHeight = (textSize * 1.32f).sp,
-                                ),
+                                style = with(app.materialgram.core.ui.theme.FontRole.Messages) {
+                                    MaterialTheme.typography.bodyMedium.copy(
+                                        color = content,
+                                        fontSize = textSize.sp,
+                                        lineHeight = (textSize * 1.32f).sp,
+                                    ).let { app.materialgram.core.ui.theme.LocalRoleFontResolver.current(this, it) }
+                                },
                                 modifier = Modifier.padding(horizontal = 8.dp),
                             )
                         }

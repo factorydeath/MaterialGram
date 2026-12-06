@@ -23,7 +23,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import app.materialgram.core.i18n.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -35,28 +34,26 @@ import androidx.compose.ui.unit.dp
 import app.materialgram.core.ui.component.LoadingIndicator
 import app.materialgram.feature.chat.data.FileState
 import app.materialgram.feature.chat.data.MediaItem
-import kotlinx.coroutines.delay
+import app.materialgram.feature.settings.player.MusicPlayer
 
-/** Музыкальный файл (аудио, не голосовое): кнопка, название, исполнитель, прогресс и длительность. */
+/** Музыкальный файл (аудио, не голосовое): играет через единый [MusicPlayer] с очередью и шторкой. */
 @Composable
 fun AudioFileRow(
     media: MediaItem,
     full: FileState,
     modifier: Modifier = Modifier.widthIn(max = 260.dp).fillMaxWidth(),
+    onPlay: () -> Unit = { MusicPlayer.playProfileTrack(media) },
     onDownload: () -> Unit,
 ) {
-    val current by AudioPlayback.current.collectAsState()
-    val playing by AudioPlayback.playing.collectAsState()
-    val progress by AudioPlayback.progress.collectAsState()
-    val isCurrent = current == media.fileId
+    val current by MusicPlayer.current.collectAsState()
+    val playing by MusicPlayer.playing.collectAsState()
+    val playerLoading by MusicPlayer.loading.collectAsState()
+    val position by MusicPlayer.position.collectAsState()
+    val duration by MusicPlayer.duration.collectAsState()
+    val isCurrent = current?.id == "tg:${media.fileId}"
     val active = isCurrent && playing
-
-    LaunchedEffect(active) {
-        while (active) {
-            AudioPlayback.tick()
-            delay(100)
-        }
-    }
+    val busy = full.active || (isCurrent && playerLoading)
+    val progress = if (isCurrent && duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
 
     val tint = MaterialTheme.colorScheme.onPrimary
     Row(
@@ -71,14 +68,14 @@ fun AudioFileRow(
                 .clickable(role = Role.Button) {
                     val path = full.path
                     when {
-                        path != null -> AudioPlayback.toggle(media.fileId, path)
+                        path != null -> onPlay()
                         !full.active -> onDownload()
                     }
                 },
             contentAlignment = Alignment.Center,
         ) {
             when {
-                full.active -> LoadingIndicator(Modifier.size(28.dp), color = tint)
+                busy -> LoadingIndicator(Modifier.size(28.dp), color = tint)
                 full.path == null -> Icon(Icons.Filled.Download, tr("Скачать"), tint = tint)
                 active -> Icon(Icons.Filled.Pause, tr("Пауза"), tint = tint)
                 else -> Icon(Icons.Filled.PlayArrow, tr("Воспроизвести"), tint = tint)

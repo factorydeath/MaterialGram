@@ -333,8 +333,10 @@ fun AuthScreen(
                                     )
                                     // Код приходит не всегда в Telegram: даём запросить его повторно (SMS / звонок)
                                     // после таймаута, который назвал сервер.
-                                    var left by remember(s.timeoutSec, s.canResend) { mutableIntStateOf(s.timeoutSec) }
-                                    LaunchedEffect(s.timeoutSec, s.canResend) {
+                                    var left by remember(s.timeoutSec, s.canResend, s.via, s.nextVia, s.phoneHint) {
+                                        mutableIntStateOf(s.timeoutSec)
+                                    }
+                                    LaunchedEffect(s.timeoutSec, s.canResend, s.via, s.nextVia, s.phoneHint) {
                                         while (left > 0) {
                                             delay(1_000)
                                             left--
@@ -410,7 +412,7 @@ fun AuthScreen(
                     Text("Что умеет MaterialGram")
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (!(step == AuthStep.EnterPhone && !editPhone)) {
+                    if (!(step == AuthStep.EnterPhone && (!editPhone || fromQr))) {
                         TextButton(onClick = { showProxy = true }) {
                             Text(
                                 if (activeProxy == null) "Прокси" else tr("Прокси: {0}", activeProxy.title),

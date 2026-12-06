@@ -137,7 +137,11 @@ fun SavedMessagesHost(
                     settings = container.settings,
                 ),
             )
-            LaunchedEffect(topic, selectedTag) { vm.switchSaved(topic, selectedTag) }
+            // Переключаем параметры и сбрасываем ленту до первой отрисовки ChatScreen, чтобы не мелькала прошлая тема/черновик.
+            remember(topic, selectedTag) {
+                vm.switchSaved(topic, selectedTag)
+                true
+            }
             ChatScreen(
                 container = container,
                 viewModel = vm,
@@ -171,11 +175,17 @@ private fun SavedTopicsScreen(
         value = runCatching { repository.getChatTitle(chatId) }.getOrDefault("")
     }
 
-    LaunchedEffect(chatId) { runCatching { repository.requestSavedTopics() } }
+    LaunchedEffect(chatId) {
+        runCatching { repository.requestSavedTopics() }
+        // Гарантируем выход из спиннера загрузки даже если тем 0 и version не обновился.
+        topics = runCatching { repository.savedTopics() }.getOrDefault(emptyList())
+    }
     // Обновления тем приходят пачками — немного ждём, чтобы не перерисовывать список на каждое.
     LaunchedEffect(version) {
-        delay(150)
-        topics = runCatching { repository.savedTopics() }.getOrNull() ?: topics
+        if (version > 0) {
+            delay(150)
+            topics = runCatching { repository.savedTopics() }.getOrNull() ?: topics
+        }
     }
 
     val backdrop = rememberBackdropState()
