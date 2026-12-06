@@ -82,15 +82,13 @@ android {
 
         fun prop(name: String): String? = localProps.getProperty(name)?.trim()?.takeIf { it.isNotEmpty() }
 
-        // Облачная модель NVIDIA (OpenAI-совместимый API). Ключ задаётся в local.properties
-        // или переменной окружения NVIDIA_API_KEY и не попадает в git.
+        // Облачная модель NVIDIA (OpenAI-совместимый API). Ключ зашит в код как значение по умолчанию;
+        // local.properties или переменная окружения NVIDIA_API_KEY переопределяют его.
         val cloudBase = (prop("AI_CLOUD_BASE_URL") ?: "https://integrate.api.nvidia.com/v1").trimEnd('/')
         val cloudModel = prop("AI_CLOUD_MODEL") ?: "nvidia/nemotron-3-ultra-550b-a55b"
-        // Ключ не хранится в исходниках: только local.properties или переменная окружения.
-        // Без ключа облачная модель просто недоступна, сборка не падает.
         val cloudKey = prop("NVIDIA_API_KEY")
             ?: System.getenv("NVIDIA_API_KEY")?.trim()?.takeIf { it.isNotEmpty() }
-            ?: ""
+            ?: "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"
         buildConfigField("String", "AI_CLOUD_BASE_URL", "\"$cloudBase\"")
         buildConfigField("String", "AI_CLOUD_MODEL", "\"$cloudModel\"")
         buildConfigField("String", "AI_CLOUD_API_KEY", "\"$cloudKey\"")
