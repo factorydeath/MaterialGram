@@ -139,18 +139,20 @@ fun BannerScreen(settings: SettingsRepository, contentPadding: PaddingValues) {
         }
 
         SectionLabel("Своя картинка")
-        OutlinedButton(
-            onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(if (customVersion > 0L) "Заменить картинку" else "Выбрать картинку") }
-        if (customVersion > 0L) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
-                onClick = {
-                    deleteCustomBanner(context)
-                    settings.setCustomBanner(0L)
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Вернуться к шаблонам") }
+                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                modifier = Modifier.weight(1f),
+            ) { Text(if (customVersion > 0L) "Заменить" else "Выбрать картинку", maxLines = 1) }
+            if (customVersion > 0L) {
+                OutlinedButton(
+                    onClick = {
+                        deleteCustomBanner(context)
+                        settings.setCustomBanner(0L)
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { Text("К шаблонам", maxLines = 1) }
+            }
         }
         Text(
             tr("Картинка хранится только на этом устройстве, видна только вам и заменяет шаблон в вашем профиле. ") +
@@ -212,18 +214,20 @@ fun BannerScreen(settings: SettingsRepository, contentPadding: PaddingValues) {
             }
         }
 
-        Button(
-            onClick = {
-                settings.setBanner(draft)
-                Toast.makeText(context, tr("Баннер сохранён"), Toast.LENGTH_SHORT).show()
-            },
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        ) { Text("Применить") }
-        if (saved != null) {
-            OutlinedButton(
-                onClick = { settings.setBanner(null) },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Убрать баннер") }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (saved != null) {
+                OutlinedButton(
+                    onClick = { settings.setBanner(null) },
+                    modifier = Modifier.weight(1f),
+                ) { Text("Убрать", maxLines = 1) }
+            }
+            Button(
+                onClick = {
+                    settings.setBanner(draft)
+                    Toast.makeText(context, tr("Баннер сохранён"), Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.weight(1f),
+            ) { Text("Применить", maxLines = 1) }
         }
 
         Text(

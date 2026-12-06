@@ -121,7 +121,18 @@ data class SecurityInfo(
 )
 
 /** Заблокированный отправитель: ровно одно из [userId] / [chatId] не ноль. */
-data class BlockedItem(val userId: Long, val chatId: Long, val title: String)
+data class BlockedItem(
+    val userId: Long,
+    val chatId: Long,
+    val title: String,
+    /** @username или тип чата — вторая строка в списке. */
+    val subtitle: String? = null,
+    /** Маленькая аватарка (TDLib file id) или null, если фото нет. */
+    val avatarFileId: Int? = null,
+)
+
+/** Ключ доступа аккаунта; даты — Unix-время в секундах, [lastUsedSec] = 0 — не использовался. */
+data class PasskeyItem(val id: String, val name: String, val addedSec: Int, val lastUsedSec: Int)
 
 data class WebsiteItem(val id: Long, val domain: String, val subtitle: String)
 
@@ -432,18 +443,25 @@ class AccountRepository(
         client.getBlockedMessageSenders(blockList = BlockListMain(), offset = 0, limit = 100).getOrThrow()
             .senders.map { sender ->
                 when (sender) {
-                    is MessageSenderUser -> BlockedItem(
-                        userId = sender.userId,
-                        chatId = 0L,
-                        title = runCatching {
-                            client.getUser(userId = sender.userId).getOrThrow().let { "${it.firstName} ${it.lastName}".trim() }
-                        }.getOrDefault(tr("Пользователь")),
-                    )
-                    is MessageSenderChat -> BlockedItem(
-                        userId = 0L,
-                        chatId = sender.chatId,
-                        title = runCatching { client.getChat(chatId = sender.chatId).getOrThrow().title }.getOrDefault(tr("Чат")),
-                    )
+                    is MessageSenderUser -> {
+                        val user = runCatching { client.getUser(userId = sender.userId).getOrThrow() }.getOrNull()
+                        BlockedItem(
+                            userId = sender.userId,
+                            chatId = 0L,
+                            title = user?.let { "${it.firstName} ${it.lastName}".trim() }?.ifEmpty { null } ?: tr("Пользователь"),
+                            subtitle = user?.usernames?.activeUsernames?.firstOrNull()?.let { "@$it" },
+                            avatarFileId = user?.profilePhoto?.small?.id,
+                        )
+                    }
+                    is MessageSenderChat -> {
+                        val chat = runCatching { client.getChat(chatId = sender.chatId).getOrThrow() }.getOrNull()
+                        BlockedItem(
+                            userId = 0L,
+                            chatId = sender.chatId,
+                            title = chat?.title?.ifEmpty { null } ?: tr("Чат"),
+                            avatarFileId = chat?.photo?.small?.id,
+                        )
+                    }
                 }
             }.filter { it.userId != 0L || it.chatId != 0L }
 
@@ -451,6 +469,20 @@ class AccountRepository(
         val sender: MessageSender =
             if (item.userId != 0L) MessageSenderUser(userId = item.userId) else MessageSenderChat(chatId = item.chatId)
         client.setMessageSenderBlockList(senderId = sender, blockList = null).getOrThrow()
+    }
+
+    suspend fun loadPasskeys(): List<PasskeyItem> =
+        client.getLoginPasskeys().getOrThrow().passkeys.map { PasskeyItem(it.id, it.name, it.additionDate, it.lastUsageDate) }
+
+    /** JSON `PublicKeyCredentialCreationOptions` для создания нового ключа доступа. */
+    suspend fun passkeyParameters(): String = client.getPasskeyParameters().getOrThrow().text
+
+    suspend fun addPasskey(clientDataJson: String, attestationObject: ByteArray) {
+        client.addLoginPasskey(clientData = clientDataJson, attestationObject = attestationObject).getOrThrow()
+    }
+
+    suspend fun removePasskey(id: String) {
+        client.removeLoginPasskey(passkeyId = id).getOrThrow()
     }
 
     suspend fun loadWebsites(): List<WebsiteItem> =

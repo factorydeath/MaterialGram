@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.runtime.Composable
@@ -19,6 +18,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.text.style.TextOverflow
+import app.materialgram.core.i18n.Text
+import app.materialgram.core.i18n.tr
+import app.materialgram.core.ui.component.FileAvatar
+import app.materialgram.core.ui.component.FilledTonalButton
+import app.materialgram.feature.chat.data.FileState
+import kotlinx.coroutines.flow.Flow
 import app.materialgram.feature.account.data.BlockedItem
 import app.materialgram.feature.account.data.WebsiteItem
 import app.materialgram.feature.settings.SettingsDetailsViewModel
@@ -28,12 +42,11 @@ import app.materialgram.feature.settings.component.SettingRow
 import app.materialgram.feature.settings.component.SettingsFootnote
 import app.materialgram.feature.settings.component.SettingsPageColumn
 
-/** Чёрный список: нажатие на строку предлагает разблокировать. */
+/** Чёрный список: у каждой записи своя кнопка «Разблокировать» справа, без лишних диалогов. */
 @Composable
 fun BlockedScreen(viewModel: SettingsDetailsViewModel, contentPadding: PaddingValues) {
     val state by viewModel.state.collectAsState()
     LaunchedEffect(Unit) { viewModel.loadBlocked() }
-    var toUnblock by remember { mutableStateOf<BlockedItem?>(null) }
     val list = state.blocked
 
     SettingsPageColumn(contentPadding) {
@@ -42,26 +55,74 @@ fun BlockedScreen(viewModel: SettingsDetailsViewModel, contentPadding: PaddingVa
             list.isEmpty() -> SettingsFootnote("Чёрный список пуст.")
             else -> {
                 SettingGroup {
-                    list.forEach { item ->
-                        item { SettingRow(item.title.ifEmpty { "—" }, icon = Icons.Filled.Block, onClick = { toUnblock = item }) }
+                    list.forEach { entry ->
+                        item {
+                            BlockedRow(
+                                entry = entry,
+                                busy = entry in state.unblocking,
+                                avatarState = viewModel::avatarState,
+                                onUnblock = { viewModel.unblock(entry) },
+                            )
+                        }
                     }
                 }
-                SettingsFootnote("Нажмите на пользователя, чтобы разблокировать.")
+                SettingsFootnote("Заблокированные не могут писать вам, звонить и видеть ваш статус.")
             }
         }
     }
+}
 
-    toUnblock?.let { item ->
-        ConfirmDialog(
-            title = "Разблокировать?",
-            text = item.title,
-            confirmLabel = "Разблокировать",
-            onConfirm = {
-                viewModel.unblock(item)
-                toUnblock = null
-            },
-            onDismiss = { toUnblock = null },
+@Composable
+private fun BlockedRow(
+    entry: BlockedItem,
+    busy: Boolean,
+    avatarState: (Int) -> Flow<FileState>,
+    onUnblock: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 72.dp)
+            .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FileAvatar(
+            title = entry.title,
+            fileId = entry.avatarFileId,
+            fileState = avatarState,
+            size = 44.dp,
+            enablePressScale = false,
         )
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                entry.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            entry.subtitle?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        FilledTonalButton(
+            onClick = onUnblock,
+            enabled = !busy,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            if (busy) {
+                LoadingIndicator(Modifier.size(20.dp))
+            } else {
+                Text("Разблокировать", maxLines = 1, style = MaterialTheme.typography.labelLarge)
+            }
+        }
     }
 }
 
@@ -70,7 +131,6 @@ fun BlockedScreen(viewModel: SettingsDetailsViewModel, contentPadding: PaddingVa
 fun WebsitesScreen(viewModel: SettingsDetailsViewModel, contentPadding: PaddingValues) {
     val state by viewModel.state.collectAsState()
     LaunchedEffect(Unit) { viewModel.loadWebsites() }
-    var toDisconnect by remember { mutableStateOf<WebsiteItem?>(null) }
     var confirmAll by remember { mutableStateOf(false) }
     val list = state.websites
 
@@ -81,36 +141,17 @@ fun WebsitesScreen(viewModel: SettingsDetailsViewModel, contentPadding: PaddingV
             else -> {
                 SettingGroup {
                     list.forEach { site ->
-                        item {
-                            SettingRow(
-                                site.domain,
-                                subtitle = site.subtitle.ifEmpty { null },
-                                icon = Icons.Filled.Public,
-                                onClick = { toDisconnect = site },
-                            )
-                        }
+                        item { WebsiteRow(site, onDisconnect = { viewModel.disconnectWebsite(site.id) }) }
                     }
                 }
                 SettingGroup {
                     item { SettingRow("Отключить все сайты", icon = Icons.Filled.Delete, onClick = { confirmAll = true }) }
                 }
-                SettingsFootnote("Нажмите на сайт, чтобы отключить его.")
+                SettingsFootnote("Вход через Telegram на этих сайтах можно отключить кнопкой справа.")
             }
         }
     }
 
-    toDisconnect?.let { site ->
-        ConfirmDialog(
-            title = "Отключить сайт?",
-            text = site.domain,
-            confirmLabel = "Отключить",
-            onConfirm = {
-                viewModel.disconnectWebsite(site.id)
-                toDisconnect = null
-            },
-            onDismiss = { toDisconnect = null },
-        )
-    }
     if (confirmAll) {
         ConfirmDialog(
             title = "Отключить все сайты?",
@@ -122,6 +163,37 @@ fun WebsitesScreen(viewModel: SettingsDetailsViewModel, contentPadding: PaddingV
             },
             onDismiss = { confirmAll = false },
         )
+    }
+}
+
+@Composable
+private fun WebsiteRow(site: WebsiteItem, onDisconnect: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 72.dp)
+            .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Public, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(site.domain, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (site.subtitle.isNotEmpty()) {
+                Text(
+                    site.subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        FilledTonalButton(
+            onClick = onDisconnect,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        ) { Text("Отключить", maxLines = 1, style = MaterialTheme.typography.labelLarge) }
     }
 }
 

@@ -58,6 +58,7 @@ import app.materialgram.feature.settings.hub.SecurityPrivacyScreen
 import app.materialgram.feature.settings.hub.SystemHubScreen
 import app.materialgram.feature.settings.player.MusicScreen
 import app.materialgram.feature.settings.privacy.BlockedScreen
+import app.materialgram.feature.settings.privacy.PasskeysScreen
 import app.materialgram.feature.settings.privacy.DevicesScreen
 import app.materialgram.feature.settings.privacy.WebsitesScreen
 import app.materialgram.feature.settings.telegram.BusinessScreen
@@ -119,6 +120,7 @@ fun SettingsPageContent(
         SettingsPage.Privacy -> SecurityPrivacyScreen(details, container.appLock, container.settings, contentPadding, onNavigate)
         SettingsPage.Blocked -> BlockedScreen(details, contentPadding)
         SettingsPage.Websites -> WebsitesScreen(details, contentPadding)
+        SettingsPage.Passkeys -> PasskeysScreen(details, contentPadding)
         SettingsPage.Notifications -> NotificationsScreen(container.settings, contentPadding, onNavigate)
         SettingsPage.NotificationExceptions -> NotificationExceptionsScreen(container.chatRepository, container.telegram.client, contentPadding, onOpenChat)
         SettingsPage.DataStorage -> DataStorageScreen(

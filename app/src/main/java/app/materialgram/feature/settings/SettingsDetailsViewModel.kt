@@ -9,6 +9,9 @@ import app.materialgram.feature.account.data.AccountInfo
 import app.materialgram.feature.account.data.AccountRepository
 import app.materialgram.feature.account.data.BirthdateInfo
 import app.materialgram.feature.account.data.BlockedItem
+import app.materialgram.feature.account.data.PasskeyAttestation
+import app.materialgram.feature.account.data.PasskeyCancelled
+import app.materialgram.feature.account.data.PasskeyItem
 import app.materialgram.feature.account.data.PersonalChatOption
 import app.materialgram.feature.account.data.PrivacyDetail
 import app.materialgram.feature.account.data.PrivacyKey
@@ -24,7 +27,9 @@ import app.materialgram.feature.chat.data.ChatRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import app.materialgram.feature.chat.data.FileState
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -34,6 +39,8 @@ data class DetailsState(
     val account: AccountInfo? = null,
     /** null — ещё не загружено. */
     val sessions: List<SessionItem>? = null,
+    /** Записи чёрного списка, для которых идёт запрос на разблокировку. */
+    val unblocking: Set<BlockedItem> = emptySet(),
     val privacy: Map<PrivacyKey, PrivacyLevel> = emptyMap(),
     val privacyDetail: Map<PrivacyKey, PrivacyDetail> = emptyMap(),
     val privacyErrors: Set<PrivacyKey> = emptySet(),
@@ -41,6 +48,11 @@ data class DetailsState(
     /** null — ещё не загружено. */
     val blocked: List<BlockedItem>? = null,
     val websites: List<WebsiteItem>? = null,
+    /** null — ещё не загружено. */
+    val passkeys: List<PasskeyItem>? = null,
+    /** Идёт создание ключа доступа или удаление ключа с этим id. */
+    val passkeyBusy: Boolean = false,
+    val removingPasskey: String? = null,
     /** Код для смены почты отправлен, ждём ввод. */
     val emailCodeSent: Boolean = false,
     val storage: StorageInfo? = null,
@@ -360,10 +372,87 @@ class SettingsDetailsViewModel(
         _state.update { it.copy(blocked = list) }
     }
 
-    fun unblock(item: BlockedItem) = launchCatching {
-        account.unblock(item)
-        val list = account.loadBlocked()
-        _state.update { it.copy(blocked = list, security = it.security.copy(blocked = list.size)) }
+    fun unblock(item: BlockedItem) {
+        if (item in _state.value.unblocking) return
+        _state.update { it.copy(unblocking = it.unblocking + item) }
+        viewModelScope.launch {
+            try {
+                account.unblock(item)
+                // Убираем строку сразу, не дожидаясь перезагрузки всего списка.
+                _state.update { s ->
+                    val list = s.blocked?.filterNot { it.userId == item.userId && it.chatId == item.chatId }
+                    s.copy(blocked = list, security = s.security.copy(blocked = list?.size ?: s.security.blocked))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message) }
+            } finally {
+                _state.update { it.copy(unblocking = it.unblocking - item) }
+            }
+        }
+    }
+
+    fun avatarState(fileId: Int): Flow<FileState> {
+        chats.download(fileId, priority = 1)
+        return chats.fileState(fileId)
+    }
+
+    fun loadPasskeys() = launchCatching {
+        val list = account.loadPasskeys()
+        _state.update { it.copy(passkeys = list, security = it.security.copy(passkeys = list.size)) }
+    }
+
+    /**
+     * Создаёт ключ доступа: [create] получает JSON параметров от Telegram и возвращает результат системного
+     * Credential Manager (или бросает PasskeyFailure / PasskeyCancelled).
+     */
+    fun addPasskey(create: suspend (String) -> PasskeyAttestation) {
+        if (_state.value.passkeyBusy) return
+        _state.update { it.copy(passkeyBusy = true) }
+        viewModelScope.launch {
+            try {
+                val options = account.passkeyParameters()
+                val result = create(options)
+                account.addPasskey(result.clientDataJson, result.attestationObject)
+                val list = account.loadPasskeys()
+                _state.update {
+                    it.copy(
+                        passkeys = list,
+                        security = it.security.copy(passkeys = list.size),
+                        notice = app.materialgram.core.i18n.tr("Ключ доступа добавлен"),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: PasskeyCancelled) {
+                // Пользователь закрыл системный диалог: это не ошибка.
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message) }
+            } finally {
+                _state.update { it.copy(passkeyBusy = false) }
+            }
+        }
+    }
+
+    fun removePasskey(id: String) {
+        if (_state.value.removingPasskey != null) return
+        _state.update { it.copy(removingPasskey = id) }
+        viewModelScope.launch {
+            try {
+                account.removePasskey(id)
+                _state.update { s ->
+                    val list = s.passkeys?.filterNot { it.id == id }
+                    s.copy(passkeys = list, security = s.security.copy(passkeys = list?.size ?: s.security.passkeys))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message) }
+            } finally {
+                _state.update { it.copy(removingPasskey = null) }
+            }
+        }
     }
 
     fun loadWebsites() = launchCatching {

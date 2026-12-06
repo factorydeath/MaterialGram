@@ -137,10 +137,6 @@ fun WallpaperContent() {
             Text("Цвет и свет", style = MaterialTheme.typography.titleSmall)
             LabeledSlider("Насыщенность", config.saturation, 0f..2f) { v -> edit { it.copy(saturation = v) } }
             LabeledSlider("Яркость", config.brightness, 0.3f..1.7f) { v -> edit { it.copy(brightness = v) } }
-            OutlinedButton(
-                onClick = { edit { it.copy(saturation = 1f, brightness = 1f) } },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Сбросить цвет и свет") }
         }
         Spacer(Modifier.height(16.dp))
         Row(
@@ -159,10 +155,17 @@ fun WallpaperContent() {
         }
         if (config.kind != WallpaperKind.None) {
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = { edit { it.copy(kind = WallpaperKind.None) } },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Убрать обои") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { edit { it.copy(saturation = 1f, brightness = 1f) } },
+                    enabled = config.saturation != 1f || config.brightness != 1f,
+                    modifier = Modifier.weight(1f),
+                ) { Text("Сбросить цвет", maxLines = 1) }
+                OutlinedButton(
+                    onClick = { edit { it.copy(kind = WallpaperKind.None) } },
+                    modifier = Modifier.weight(1f),
+                ) { Text("Убрать обои", maxLines = 1) }
+            }
         }
     }
 }
@@ -279,18 +282,22 @@ private fun PhotoTab(
     onRemove: () -> Unit,
 ) {
     val hasPhoto = config.photoStamp != 0L
-    Button(onClick = onPick, modifier = Modifier.fillMaxWidth()) {
-        Text(if (hasPhoto) "Выбрать другое фото" else "Выбрать фото из галереи")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (hasPhoto && config.kind != WallpaperKind.Photo) {
+            // Фото уже сохранено, но выбран другой тип обоев: вернуть его одной кнопкой.
+            Button(
+                onClick = { edit { it.copy(kind = WallpaperKind.Photo) } },
+                modifier = Modifier.weight(1f),
+            ) { Text("Включить фото", maxLines = 1) }
+            OutlinedButton(onClick = onPick, modifier = Modifier.weight(1f)) { Text("Другое фото", maxLines = 1) }
+        } else {
+            Button(onClick = onPick, modifier = Modifier.weight(1f)) {
+                Text(if (hasPhoto) "Выбрать другое фото" else "Выбрать фото из галереи", maxLines = 1)
+            }
+        }
     }
     if (hasPhoto) {
         Spacer(Modifier.height(8.dp))
-        if (config.kind != WallpaperKind.Photo) {
-            OutlinedButton(
-                onClick = { edit { it.copy(kind = WallpaperKind.Photo) } },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Включить сохранённое фото") }
-            Spacer(Modifier.height(8.dp))
-        }
         LabeledSlider("Затемнение", config.photoDim, 0f..0.8f) { v -> edit { it.copy(photoDim = v) } }
         LabeledSlider("Размытие", config.photoBlur, 0f..24f) { v -> edit { it.copy(photoBlur = v) } }
         LabeledSlider("Масштаб", config.photoScale, 1f..3f) { v -> edit { it.copy(photoScale = v) } }
@@ -304,11 +311,13 @@ private fun PhotoTab(
                 edit { it.copy(photoOffsetY = v) }
             }
         }
-        OutlinedButton(
-            onClick = { edit { it.copy(photoScale = 1f, photoOffsetX = 0f, photoOffsetY = 0f) } },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("Сбросить кадр") }
-        OutlinedButton(onClick = onRemove, modifier = Modifier.fillMaxWidth()) { Text("Удалить фото") }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = { edit { it.copy(photoScale = 1f, photoOffsetX = 0f, photoOffsetY = 0f) } },
+                modifier = Modifier.weight(1f),
+            ) { Text("Сбросить кадр", maxLines = 1) }
+            OutlinedButton(onClick = onRemove, modifier = Modifier.weight(1f)) { Text("Удалить фото", maxLines = 1) }
+        }
     } else {
         Spacer(Modifier.height(8.dp))
         Text(
