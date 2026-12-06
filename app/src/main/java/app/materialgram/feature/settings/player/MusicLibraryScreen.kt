@@ -119,7 +119,7 @@ private fun LibraryRoot(contentPadding: PaddingValues) {
     val playlists by PlaylistStore.playlists.collectAsState()
     val listened by MusicHistory.listened.collectAsState()
     val viewed by MusicHistory.viewed.collectAsState()
-    val liked = remember(library, favorites) { library.count { it.id in favorites } }
+    val liked = remember(library, favorites) { library.count { it.key in favorites } }
     val albumCount = remember(library) { library.albums().size }
     val rows = listOf(
         LibraryRow(LibraryView.Liked, tr("Понравившиеся"), Icons.Filled.Favorite, liked),
@@ -311,7 +311,7 @@ private fun ViewedList(contentPadding: PaddingValues) {
             when (v.kind) {
                 ViewedKind.PLAYLIST ->
                     if (v.id == FAVORITES_ID) {
-                        val liked = library.filter { it.id in favorites }
+                        val liked = library.filter { it.key in favorites }
                         ViewedRow(v, tr("Понравившиеся"), liked.size, liked.firstOrNull(), null)
                     } else {
                         playlists.firstOrNull { it.id == v.id }?.let { p ->

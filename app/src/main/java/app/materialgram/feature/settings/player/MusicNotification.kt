@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,9 +46,8 @@ object MusicNotification {
     internal const val NOTIFY_ID = 7411
 
     private lateinit var ctx: Context
-    private var inited = false
     private var session: MediaSession? = null
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var jobScope: CoroutineScope? = null
 
     // Для обнаружения перемотки: ожидаемая позиция по последнему состоянию.
     private var baseMs = 0L
@@ -71,28 +71,32 @@ object MusicNotification {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     fun init(context: Context) {
-        if (inited) return
-        inited = true
+        if (session != null && jobScope != null) return
         ctx = context.applicationContext
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, tr("Музыка"), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
         )
 
-        val s = MediaSession(ctx, "MaterialGramMusic")
-        s.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
-        s.setCallback(object : MediaSession.Callback() {
-            override fun onPlay() { if (!MusicPlayer.playing.value) MusicPlayer.toggle() }
-            override fun onPause() { if (MusicPlayer.playing.value) MusicPlayer.toggle() }
-            override fun onSkipToNext() = MusicPlayer.next()
-            override fun onSkipToPrevious() = MusicPlayer.prev()
-            override fun onSeekTo(pos: Long) {
-                val d = MusicPlayer.duration.value
-                if (d > 0) MusicPlayer.seekTo(pos.toFloat() / d)
-            }
-            override fun onStop() = MusicPlayer.stop()
-        })
+        val s = session ?: MediaSession(ctx, "MaterialGramMusic").apply {
+            setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
+            setCallback(object : MediaSession.Callback() {
+                override fun onPlay() { if (!MusicPlayer.playing.value) MusicPlayer.toggle() }
+                override fun onPause() { if (MusicPlayer.playing.value) MusicPlayer.toggle() }
+                override fun onSkipToNext() = MusicPlayer.next()
+                override fun onSkipToPrevious() = MusicPlayer.prev()
+                override fun onSeekTo(pos: Long) {
+                    val d = MusicPlayer.duration.value
+                    if (d > 0) MusicPlayer.seekTo(pos.toFloat() / d)
+                }
+                override fun onStop() = MusicPlayer.stop()
+            })
+        }
         session = s
+
+        jobScope?.cancel()
+        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        jobScope = sc
 
         // Обложка трека Telegram: путь к файлу появляется, когда он скачан.
         val trackWithCover = MusicPlayer.current.flatMapLatest { t ->
@@ -100,20 +104,39 @@ object MusicNotification {
             if (flow == null) flowOf(t to null as String?) else flow.map { t to it.path }
         }.distinctUntilChanged()
 
-        scope.launch {
+        sc.launch {
             combine(trackWithCover, MusicPlayer.playing, MusicPlayer.loading, MusicPlayer.duration) { tc, playing, loading, dur ->
                 Snap(tc.first, tc.second, playing, loading, dur)
             }.distinctUntilChanged().collectLatest { render(it) }
         }
 
         // Перемотка внутри приложения: система сама двигает ползунок, ей нужно сообщить только скачок.
-        scope.launch {
+        sc.launch {
             MusicPlayer.position.collect { pos ->
                 if (MusicPlayer.current.value == null) return@collect
                 val expected = baseMs + if (basePlaying) ((SystemClock.elapsedRealtime() - baseAt) * baseSpeed).toLong() else 0L
                 if (abs(pos - expected) > 1500) pushState(MusicPlayer.playing.value, MusicPlayer.loading.value)
             }
         }
+    }
+
+    internal fun notifySeek() {
+        if (session == null || MusicPlayer.current.value == null) return
+        pushState(MusicPlayer.playing.value, MusicPlayer.loading.value)
+    }
+
+    internal fun release() {
+        jobScope?.cancel()
+        jobScope = null
+        runCatching {
+            session?.isActive = false
+            session?.release()
+        }
+        session = null
+        coverKey = null
+        coverBitmap = null
+        _cover.value = null
+        _notification.value = null
     }
 
     private suspend fun render(s: Snap) {

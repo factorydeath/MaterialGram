@@ -37,13 +37,24 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 
 /** Кэш встроенных обложек файлов с устройства (null в карте не хранится — промахи помним отдельно). */
-private object EmbeddedCovers {
+internal object EmbeddedCovers {
     // Обложки из тегов бывают крупными, поэтому ограничиваем кэш памятью, а не числом записей.
     private val cache = object : android.util.LruCache<String, ImageBitmap>(16 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap): Int =
             (value.width * value.height * 4 / 1024).coerceAtLeast(1)
     }
-    private val misses = HashSet<String>()
+    private const val MAX_MISSES = 500
+    private val misses = LinkedHashSet<String>()
+
+    fun evict(uri: String) {
+        cache.remove(uri)
+        synchronized(misses) { misses.remove(uri) }
+    }
+
+    fun clear() {
+        cache.evictAll()
+        synchronized(misses) { misses.clear() }
+    }
 
     fun load(context: Context, uri: String): ImageBitmap? {
         cache.get(uri)?.let { return it }
@@ -65,7 +76,14 @@ private object EmbeddedCovers {
                 r.release()
             }
         }.getOrNull()
-        if (bmp != null) cache.put(uri, bmp) else synchronized(misses) { misses.add(uri) }
+        if (bmp != null) {
+            cache.put(uri, bmp)
+        } else {
+            synchronized(misses) {
+                if (misses.size >= MAX_MISSES) misses.iterator().apply { if (hasNext()) { next(); remove() } }
+                misses.add(uri)
+            }
+        }
         return bmp
     }
 }

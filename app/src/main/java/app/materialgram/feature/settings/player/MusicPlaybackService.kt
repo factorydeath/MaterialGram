@@ -93,7 +93,10 @@ class MusicPlaybackService : Service() {
         scope.cancel()
         stopForegroundNow()
         // Если трек остался, состояние уведомления сохраняем: сервис может быть поднят заново.
-        if (MusicPlayer.current.value == null) MusicNotification.clear()
+        if (MusicPlayer.current.value == null) {
+            MusicNotification.clear()
+            MusicNotification.release()
+        }
         super.onDestroy()
     }
 

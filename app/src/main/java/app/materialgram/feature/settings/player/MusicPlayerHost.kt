@@ -102,7 +102,7 @@ private const val MiniArtistScale = 0.75f
 /** Слоты единого Layout плеера. Порядок объявления в content — порядок по Z. */
 private enum class Slot {
     Bg, Gesture, Cover, Title, Artist,
-    MiniProgress, MiniPlay, MiniNext, MiniError,
+    MiniPlay, MiniNext, MiniError,
     FullCollapse, FullMenu, FullLike, FullError, FullSeek,
     FullShuffle, FullPrev, FullPlay, FullNext, FullRepeat, FullSpeed, FullFormat,
 }
@@ -395,7 +395,7 @@ private fun MusicPlayerLayer(
                 Box(Modifier.layoutId(Slot.FullMenu)) { PlayerMenuButton(track, Modifier.fillMaxSize()) }
                 Box(Modifier.layoutId(Slot.FullLike)) { PlayerLikeButton(track, Modifier.fillMaxSize()) }
                 Box(Modifier.layoutId(Slot.FullError)) { PlayerErrorText(Modifier.fillMaxWidth()) }
-                Box(Modifier.layoutId(Slot.FullSeek)) { PlayerSeekBar(Modifier.fillMaxSize()) }
+                Box(Modifier.layoutId(Slot.FullSeek)) { PlayerSeekBar(track.id, Modifier.fillMaxSize()) }
                 Box(Modifier.layoutId(Slot.FullShuffle)) { PlayerShuffleButton(Modifier.fillMaxSize()) }
                 Box(Modifier.layoutId(Slot.FullPrev)) { PlayerPrevButton(Modifier.fillMaxSize()) }
                 Box(Modifier.layoutId(Slot.FullPlay)) { PlayerPlayButton(Modifier.fillMaxSize()) }
@@ -420,6 +420,7 @@ private fun MusicPlayerLayer(
                 insetEnd = (if (rtl) insetLeft else insetRight).toFloat(),
                 insetBottom = insets.getBottom(this).toFloat(),
                 density = density,
+                fontScale = fontScale,
                 collapsedMaxWidth = if (collapsedMaxWidth == Dp.Unspecified) Float.MAX_VALUE else collapsedMaxWidth.toPx(),
                 horizontalMargin = horizontalMargin.toPx(),
                 miniBottom = (bottomOffset + bottomBarReserve + MiniPlayerGap).toPx(),
@@ -436,7 +437,7 @@ private fun MusicPlayerLayer(
         // Единственное чтение прогресса: фаза measure. Рекомпозиции на кадрах перехода нет.
         val p = state.progress
         shape.progress = p
-        shape.miniRadiusPx = if (fromOrigin) minOf(origin!!.width, origin.height) / 2f else 0f
+        shape.miniRadiusPx = if (origin != null) minOf(origin.width, origin.height) / 2f else 0f
 
         gestureInfo.travel = g.mini.top.coerceAtLeast(1f)
         gestureInfo.seek = if (rtl) Rect(w - g.seek.right, g.seek.top, w - g.seek.left, g.seek.bottom) else g.seek
@@ -474,17 +475,19 @@ private fun MusicPlayerLayer(
         val textWidth = lerp(g.miniTextWidth, g.title.width, p)
         val title = slot(Slot.Title)?.measure(Constraints(maxWidth = (textWidth / sTitle).roundToInt().coerceAtLeast(0)))
         val artist = slot(Slot.Artist)?.measure(Constraints(maxWidth = (textWidth / sArtist).roundToInt().coerceAtLeast(0)))
-        val miniTitleTop = g.mini.top + (g.mini.height - (g.title.height * MiniTitleScale + g.artist.height * MiniArtistScale)) / 2f
-        val miniArtistTop = miniTitleTop + g.title.height * MiniTitleScale
+        val actualTitleH = maxOf(g.title.height, (title?.height ?: 0).toFloat())
+        val actualArtistH = maxOf(g.artist.height, (artist?.height ?: 0).toFloat())
+        val miniTitleTop = g.mini.top + (g.mini.height - (actualTitleH * MiniTitleScale + actualArtistH * MiniArtistScale)) / 2f
+        val miniArtistTop = miniTitleTop + actualTitleH * MiniTitleScale
+        val fullArtistTop = maxOf(g.artist.top, g.title.top + (title?.height ?: 0))
         val textX = lerp(g.mini.left + g.miniTextLeft, g.title.left, p).roundToInt()
         val titleY = lerp(miniTitleTop, g.title.top, p).roundToInt()
-        val artistY = lerp(miniArtistTop, g.artist.top, p).roundToInt()
+        val artistY = lerp(miniArtistTop, fullArtistTop, p).roundToInt()
 
         // Элементы мини-плеера гаснут за первую треть раскрытия и после этого не размещаются совсем.
         val miniAlpha = if (fromOrigin) 0f else 1f - (p / 0.35f).coerceIn(0f, 1f)
         fun miniFixed(s: Slot, r: Rect) =
             slot(s)?.measure(Constraints.fixed(r.width.roundToInt().coerceAtLeast(0), r.height.roundToInt().coerceAtLeast(0)))
-        val miniProgress = if (miniAlpha > 0f) miniFixed(Slot.MiniProgress, g.miniProgress) else null
         val miniPlay = if (miniAlpha > 0f) miniFixed(Slot.MiniPlay, g.miniPlay) else null
         val miniNext = if (miniAlpha > 0f) miniFixed(Slot.MiniNext, g.miniNext) else null
 
@@ -543,7 +546,6 @@ private fun MusicPlayerLayer(
             fun placeMini(pl: Placeable?, r: Rect) {
                 pl?.placeRelativeWithLayer((g.mini.left + r.left).roundToInt(), (g.mini.top + r.top).roundToInt()) { alpha = miniAlpha }
             }
-            placeMini(miniProgress, g.miniProgress)
             placeMini(miniPlay, g.miniPlay)
             placeMini(miniNext, g.miniNext)
             miniError?.placeRelativeWithLayer((g.mini.left + g.miniTextLeft).roundToInt(), miniArtistTop.roundToInt()) { alpha = miniAlpha }

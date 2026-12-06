@@ -96,12 +96,12 @@ private fun rememberPressMorph(
  * Пока палец на слайдере, показывается положение пальца, а перемотка применяется один раз при отпускании.
  */
 @Composable
-internal fun PlayerSeekBar(modifier: Modifier = Modifier) {
+internal fun PlayerSeekBar(trackKey: String, modifier: Modifier = Modifier) {
     val position by MusicPlayer.position.collectAsState()
     val duration by MusicPlayer.duration.collectAsState()
     val loading by MusicPlayer.loading.collectAsState()
     val hasTrack = rememberHasTrack()
-    var dragging by remember { mutableStateOf<Float?>(null) }
+    var dragging by remember(trackKey) { mutableStateOf<Float?>(null) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
     val fraction = (dragging ?: if (duration > 0) position.toFloat() / duration else 0f).coerceIn(0f, 1f)
@@ -135,11 +135,11 @@ internal fun PlayerLikeButton(track: MusicTrack, modifier: Modifier = Modifier) 
     val favorites by MusicPlayer.favorites.collectAsState()
     val reduce = rememberReduceMotion()
     val scheme = MaterialTheme.colorScheme
-    val fav = track.id in favorites
+    val fav = track.key in favorites
     val scale = remember { Animatable(1f) }
     // Что было в избранном на момент появления этого трека: пружина только на переход «нет → да» у того же трека.
-    var wasFav by remember(track.id) { mutableStateOf(fav) }
-    LaunchedEffect(track.id, fav) {
+    var wasFav by remember(track.key) { mutableStateOf(fav) }
+    LaunchedEffect(track.key, fav) {
         if (fav && !wasFav && !reduce) {
             scale.snapTo(0.6f)
             scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioHighBouncy, stiffness = Spring.StiffnessMedium))
@@ -150,7 +150,7 @@ internal fun PlayerLikeButton(track: MusicTrack, modifier: Modifier = Modifier) 
     }
     val source = remember { MutableInteractionSource() }
     val press = rememberPressMorph(source, 50, 50, pressedScale = 0.82f)
-    IconButton(onClick = { MusicPlayer.toggleFavorite(track.id) }, modifier = modifier.then(press.modifier), interactionSource = source) {
+    IconButton(onClick = { MusicPlayer.toggleFavorite(track) }, modifier = modifier.then(press.modifier), interactionSource = source) {
         Icon(
             if (fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
             contentDescription = tr("Нравится"),

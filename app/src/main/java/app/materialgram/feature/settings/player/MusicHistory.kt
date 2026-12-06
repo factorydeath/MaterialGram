@@ -18,13 +18,18 @@ data class ViewedItem(val kind: ViewedKind, val id: String, val name: String)
  * (плейлисты и альбомы, которые открывали). Свежие записи — в начале списка. Хранится на устройстве.
  */
 object MusicHistory {
-    private const val PREFS = "materialgram_music_history"
+    private const val LEGACY_PREFS = "materialgram_music_history"
+    private const val PREFS_PREFIX = "materialgram_music_history_"
     private const val KEY_LISTENED = "listened"
     private const val KEY_VIEWED = "viewed"
+    private const val KEY_MIGRATED = "migrated_legacy_v1"
     private const val MAX_LISTENED = 200
     private const val MAX_VIEWED = 60
 
     private var appContext: Context? = null
+    private var accountDir: String = "tdlib"
+
+    private fun prefsName(): String = "$PREFS_PREFIX$accountDir"
 
     private val _listened = MutableStateFlow<List<PlaylistEntry>>(emptyList())
     val listened: StateFlow<List<PlaylistEntry>> = _listened.asStateFlow()
@@ -32,11 +37,24 @@ object MusicHistory {
     private val _viewed = MutableStateFlow<List<ViewedItem>>(emptyList())
     val viewed: StateFlow<List<ViewedItem>> = _viewed.asStateFlow()
 
-    fun init(context: Context) {
-        if (appContext != null) return
+    fun init(context: Context, account: String = "tdlib") {
         val app = context.applicationContext
+        if (appContext != null && accountDir == account) return
         appContext = app
-        val p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        accountDir = account
+        val p = app.getSharedPreferences(prefsName(), Context.MODE_PRIVATE)
+        if (!p.contains(KEY_LISTENED) && !p.contains(KEY_VIEWED)) {
+            val legacy = app.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
+            if (!legacy.getBoolean(KEY_MIGRATED, false) &&
+                (legacy.contains(KEY_LISTENED) || legacy.contains(KEY_VIEWED))
+            ) {
+                p.edit()
+                    .putString(KEY_LISTENED, legacy.getString(KEY_LISTENED, "[]"))
+                    .putString(KEY_VIEWED, legacy.getString(KEY_VIEWED, "[]"))
+                    .apply()
+                legacy.edit().putBoolean(KEY_MIGRATED, true).apply()
+            }
+        }
         _listened.value = runCatching {
             val arr = JSONArray(p.getString(KEY_LISTENED, "[]"))
             (0 until arr.length()).map {
@@ -82,12 +100,12 @@ object MusicHistory {
     private fun saveListened() {
         val arr = JSONArray()
         _listened.value.forEach { arr.put(JSONObject().put("key", it.key).put("title", it.title).put("artist", it.artist)) }
-        appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(KEY_LISTENED, arr.toString())?.apply()
+        appContext?.getSharedPreferences(prefsName(), Context.MODE_PRIVATE)?.edit()?.putString(KEY_LISTENED, arr.toString())?.apply()
     }
 
     private fun saveViewed() {
         val arr = JSONArray()
         _viewed.value.forEach { arr.put(JSONObject().put("kind", it.kind.name).put("id", it.id).put("name", it.name)) }
-        appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(KEY_VIEWED, arr.toString())?.apply()
+        appContext?.getSharedPreferences(prefsName(), Context.MODE_PRIVATE)?.edit()?.putString(KEY_VIEWED, arr.toString())?.apply()
     }
 }
