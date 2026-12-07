@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
@@ -52,8 +53,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -88,6 +89,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.materialgram.core.settings.CameraApiChoice
@@ -139,11 +141,12 @@ const val HOLD_CANCELLED = 4 // свайп влево: отмена «взвед
 const val HOLD_RELEASE_CANCEL = 5 // палец отпущен после свайпа влево: отменить запись
 
 /**
- * Запись кружка поверх текущего экрана. Это не Dialog: окно записи живёт в том же
- * composition, поэтому начатый на кнопке жест продолжает приходить сюда — удержание,
- * свайп вверх для закрепа, свайп влево для отмены и отпускание работают как в Telegram.
- * Видео обрезается до квадрата (ViewPort 1:1), так что Telegram принимает его как видеосообщение.
- * Нужны разрешения CAMERA и RECORD_AUDIO — запрашиваются снаружи до показа.
+ * Запись кружка. Панель висит над панелью ввода, чат остаётся виден — так видно, куда уйдёт кружок.
+ * Это не Dialog: окно живёт в том же composition, поэтому начатый на кнопке жест продолжает
+ * приходить сюда — удержание, свайп вверх для закрепа, свайп влево для отмены и отпускание
+ * работают как в Telegram. Видео обрезается до квадрата (ViewPort 1:1), поэтому Telegram
+ * принимает его как видеосообщение. Разрешения CAMERA и RECORD_AUDIO запрашиваются снаружи.
+ * Без разрешения на микрофон запись всё равно начнётся — без звука.
  */
 @Composable
 fun VideoNoteRecorderOverlay(
@@ -155,6 +158,8 @@ fun VideoNoteRecorderOverlay(
     onCameraUsed: (front: Boolean) -> Unit = {},
     // Область дольше жизни окна: отправка не должна отменяться, если диалог закрыли во время склейки.
     sendScope: CoroutineScope? = null,
+    // Высота панели ввода: панель записи висит прямо над ней.
+    bottomPadding: Dp = 0.dp,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -173,6 +178,11 @@ fun VideoNoteRecorderOverlay(
     var videoCapture by remember { mutableStateOf<VideoCapture<Recorder>?>(null) }
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
     var sending by remember { mutableStateOf(false) }
+    /** Ошибка камеры показывается в самой панели, а не только тостом: иначе остаётся чёрный круг. */
+    var cameraError by remember { mutableStateOf<String?>(null) }
+    var rebindKey by remember { mutableStateOf(0) }
+    /** Микрофон недоступен (нет разрешения или занят) — пишем видео без звука. */
+    var muted by remember { mutableStateOf(false) }
     // Окно закрывается ровно один раз, даже если отмена и onDispose сработали одновременно.
     var closed by remember { mutableStateOf(false) }
     fun close() {
@@ -221,34 +231,58 @@ fun VideoNoteRecorderOverlay(
     val handle = remember { RecordingHandle() }
     val scope = sendScope ?: rememberCoroutineScope()
 
-    // (Пере)привязка камеры при смене объектива или API камеры.
-    LaunchedEffect(front, previewView, camera.cameraApi) {
+    // (Пере)привязка камеры при смене объектива, API камеры или после ошибки.
+    LaunchedEffect(front, previewView, camera.cameraApi, rebindKey) {
         val view = previewView ?: return@LaunchedEffect
+        cameraError = null
         val provider = ProcessCameraProvider.getInstance(context)
         provider.addListener({
             // Пока камера инициализировалась, окно могли закрыть: не включаем камеру «в никуда».
             if (closed) return@addListener
             runCatching {
                 val cameraProvider = provider.get()
-                val preview = buildVideoNotePreview(view, useCamera2 = camera.cameraApi == CameraApiChoice.Camera2)
-                val recorder = Recorder.Builder()
-                    .setQualitySelector(
-                        QualitySelector.from(Quality.SD, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)),
-                    )
-                    .build()
-                val capture = VideoCapture.withOutput(recorder)
-                val group = UseCaseGroup.Builder()
-                    .setViewPort(ViewPort.Builder(Rational(1, 1), view.display?.rotation ?: android.view.Surface.ROTATION_0).build())
-                    .addUseCase(preview)
-                    .addUseCase(capture)
-                    .build()
                 val selector = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+
+                /** Привязка с квадратным кропом (ViewPort 1:1); без него запись останется 16:9. */
+                fun bind(withViewPort: Boolean): Pair<Camera, VideoCapture<Recorder>> {
+                    val preview = buildVideoNotePreview(view, useCamera2 = camera.cameraApi == CameraApiChoice.Camera2)
+                    val capture = VideoCapture.withOutput(
+                        Recorder.Builder()
+                            .setQualitySelector(
+                                QualitySelector.from(Quality.SD, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)),
+                            )
+                            .build(),
+                    )
+                    val camera = if (withViewPort) {
+                        val group = UseCaseGroup.Builder()
+                            .setViewPort(
+                                ViewPort.Builder(
+                                    Rational(1, 1),
+                                    view.display?.rotation ?: android.view.Surface.ROTATION_0,
+                                ).build(),
+                            )
+                            .addUseCase(preview)
+                            .addUseCase(capture)
+                            .build()
+                        cameraProvider.bindToLifecycle(lifecycleOwner, selector, group)
+                    } else {
+                        cameraProvider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
+                    }
+                    return camera to capture
+                }
+
                 cameraProvider.unbindAll()
-                boundCamera = cameraProvider.bindToLifecycle(lifecycleOwner, selector, group)
+                // Не все устройства умеют ViewPort 1:1: тогда пишем обычное видео (Telegram сам обрежет в круг).
+                val bound = runCatching { bind(withViewPort = true) }.getOrElse {
+                    cameraProvider.unbindAll()
+                    bind(withViewPort = false)
+                }
+                boundCamera = bound.first
+                videoCapture = bound.second
                 zoom = 0f
-                videoCapture = capture
             }.onFailure {
-                android.widget.Toast.makeText(context, tr("Не удалось включить камеру"), android.widget.Toast.LENGTH_SHORT).show()
+                videoCapture = null
+                cameraError = tr("Не удалось включить камеру")
             }
         }, executor)
     }
@@ -287,44 +321,88 @@ fun VideoNoteRecorderOverlay(
         if (handle.delivered) return
         handle.delivered = true
         sending = true
-        val elapsed = ((System.currentTimeMillis() - startedAt) / 1000).toInt().coerceAtLeast(1)
-        fun fail() {
-            segments.forEach { it.delete() }
-            sending = false
-            close()
-        }
         val valid = segments.filter { it.exists() && it.length() > 0 }
-        if (valid.isEmpty() || elapsed < 1) return fail()
-        if (valid.size == 1) {
-            val file = valid[0]
-            scope.launch(Dispatchers.IO) {
-                    val side = squareSide(file)
-                    withContext(Dispatchers.Main) {
-                        onSend(file.absolutePath, elapsed.coerceAtMost(MAX_SECONDS), side)
-                    }
-            }
+        val elapsed = ((System.currentTimeMillis() - startedAt) / 1000).toInt()
+        if (valid.isEmpty()) {
+            sending = false
+            android.widget.Toast.makeText(context, tr("Запись не удалась"), android.widget.Toast.LENGTH_SHORT).show()
+            close()
             return
         }
+        fun emit(file: File) {
+            scope.launch(Dispatchers.IO) {
+                val side = squareSide(file)
+                // Длительность берём из самого файла: секундомер включает паузы на перепривязку камеры.
+                val seconds = mediaSeconds(file, fallback = elapsed).coerceIn(0, MAX_SECONDS)
+                if (seconds < 1) {
+                    // Случайное касание кнопки: файл короче секунды, такой кружок отправлять нельзя.
+                    file.delete()
+                    withContext(Dispatchers.Main) {
+                        android.widget.Toast.makeText(context, tr("Слишком короткая запись"), android.widget.Toast.LENGTH_SHORT).show()
+                        close()
+                    }
+                    return@launch
+                }
+                withContext(Dispatchers.Main) { onSend(file.absolutePath, seconds, side) }
+            }
+        }
+        if (valid.size == 1) return emit(valid[0])
         val out = File(context.cacheDir, "round_${System.currentTimeMillis()}_m.mp4")
         mergeSegments(context, valid, out) { ok ->
-            segments.forEach { it.delete() }
             if (ok && out.length() > 0) {
-                scope.launch(Dispatchers.IO) {
-                    val side = squareSide(out)
-                    withContext(Dispatchers.Main) {
-                        onSend(out.absolutePath, elapsed.coerceAtMost(MAX_SECONDS), side)
-                    }
-                }
+                segments.forEach { it.delete() }
+                emit(out)
             } else {
                 out.delete()
-                sending = false
-                android.widget.Toast.makeText(context, tr("Не удалось склеить запись"), android.widget.Toast.LENGTH_SHORT).show()
-                close()
+                // Склейка не удалась (разное разрешение кусков) — не теряем запись целиком:
+                // отправляем первый целый кусок.
+                val salvage = valid.firstOrNull { it.exists() && it.length() > 0 }
+                if (salvage != null) {
+                    valid.filter { it != salvage }.forEach { it.delete() }
+                    android.widget.Toast.makeText(context, tr("Не удалось склеить запись"), android.widget.Toast.LENGTH_SHORT).show()
+                    emit(salvage)
+                } else {
+                    sending = false
+                    android.widget.Toast.makeText(context, tr("Не удалось склеить запись"), android.widget.Toast.LENGTH_SHORT).show()
+                    close()
+                }
             }
         }
     }
 
     handle.pendingDeliver = { segs -> deliver(segs, handle.startedAt) }
+
+    fun onRecordEvent(event: VideoRecordEvent, file: File) {
+        if (event !is VideoRecordEvent.Finalize) return
+        handle.awaitingFinalize = false
+        if (!event.hasError() && file.length() > 0) handle.segments.add(file) else file.delete()
+        if (handle.switching && !handle.finishRequested) {
+            // Переворот камеры посреди записи: кусок закрыт, переключаем объектив и продолжим.
+            handle.recording = null
+            handle.resumeAfterBind = true
+            front = !front
+            onCameraUsed(front)
+        } else {
+            handle.switching = false
+            val segs = handle.segments.toList()
+            handle.segments.clear()
+            if (handle.sendOnFinalize && !handle.delivered) {
+                if (segs.isNotEmpty()) {
+                    deliver(segs, handle.startedAt)
+                } else {
+                    // Запись не состоялась ни одним куском — честно сообщаем и закрываем окно.
+                    handle.delivered = true
+                    android.widget.Toast.makeText(context, tr("Запись не удалась"), android.widget.Toast.LENGTH_SHORT).show()
+                    close()
+                }
+            } else {
+                segs.forEach { it.delete() }
+            }
+            if (closed) {
+                runCatching { ProcessCameraProvider.getInstance(context).get().unbindAll() }
+            }
+        }
+    }
 
     fun start() {
         if (closed || handle.finished) return
@@ -337,41 +415,20 @@ fun VideoNoteRecorderOverlay(
         val file = File(context.cacheDir, "round_${System.currentTimeMillis()}.mp4")
         if (handle.segments.isEmpty()) handle.startedAt = System.currentTimeMillis()
         // prepareRecording/withAudioEnabled бросают IllegalStateException (камера ещё перепривязывается,
-        // уже идёт запись) и SecurityException (нет RECORD_AUDIO) — раньше это роняло приложение.
+        // уже идёт запись) и SecurityException (нет RECORD_AUDIO / микрофон занят вызовом).
+        // Без микрофона не отказываемся от записи: пишем видео без звука.
         val recording = runCatching {
-            capture.output
-                .prepareRecording(context, FileOutputOptions.Builder(file).build())
-                .withAudioEnabled()
-                .start(executor) { event ->
-                    if (event is VideoRecordEvent.Finalize) {
-                        handle.awaitingFinalize = false
-                        if (!event.hasError() && file.length() > 0) handle.segments.add(file) else file.delete()
-                        if (handle.switching && !handle.finishRequested) {
-                            // Переворот камеры посреди записи: кусок закрыт, переключаем объектив и продолжим.
-                            handle.recording = null
-                            handle.resumeAfterBind = true
-                            front = !front
-                            onCameraUsed(front)
-                        } else {
-                            handle.switching = false
-                            val segs = handle.segments.toList()
-                            handle.segments.clear()
-                            if (handle.sendOnFinalize && !handle.delivered && segs.isNotEmpty()) {
-                                deliver(segs, handle.startedAt)
-                            } else {
-                                segs.forEach { it.delete() }
-                                // Запись не состоялась, но отправку просили — закрываем окно, иначе оно зависнет.
-                                if (handle.sendOnFinalize && !handle.delivered) {
-                                    handle.delivered = true
-                                    close()
-                                }
-                            }
-                            if (closed) {
-                                runCatching { ProcessCameraProvider.getInstance(context).get().unbindAll() }
-                            }
-                        }
-                    }
+            val pending = capture.output.prepareRecording(context, FileOutputOptions.Builder(file).build())
+            val withAudio = if (muted) {
+                pending
+            } else {
+                runCatching { pending.withAudioEnabled() }.getOrElse {
+                    muted = true
+                    android.widget.Toast.makeText(context, tr("Микрофон недоступен — пишем без звука"), android.widget.Toast.LENGTH_SHORT).show()
+                    pending
                 }
+            }
+            withAudio.start(executor) { event -> onRecordEvent(event, file) }
         }.getOrElse {
             file.delete()
             recordingState = false
@@ -411,7 +468,20 @@ fun VideoNoteRecorderOverlay(
                     handle.finish(send = true)
                     // Закрываем только UI записи. Финализация и отправка продолжаются в фоне.
                     close()
-                } else close()
+                } else {
+                    // Камера ещё не успела включиться: без предупреждения закрывать нельзя,
+                    // иначе выглядит так, будто запись «молча пропала».
+                    if (handle.pendingStart && !handle.finished) {
+                        handle.finished = true
+                        handle.pendingStart = false
+                        android.widget.Toast.makeText(
+                            context,
+                            tr("Камера ещё включалась: удерживайте кнопку чуть дольше"),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                    close()
+                }
             }
             HOLD_RELEASE_CANCEL -> {
                 handle.finish(send = false)
@@ -438,175 +508,219 @@ fun VideoNoteRecorderOverlay(
     )
     val wave = if (reduceMotion) 0.5f else (kotlin.math.sin(pulse * 2f * Math.PI.toFloat()) + 1f) / 2f
 
+    // Пока открыта запись, экран не должен гаснуть: иначе кружок обрывается на середине.
+    DisposableEffect(Unit) {
+        val window = (context as? android.app.Activity)?.window
+        runCatching { window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        onDispose {
+            runCatching { window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        }
+    }
+
+    val cameraReady = videoCapture != null
+    // Тап мимо панели закрывает окно, пока запись не идёт.
+    val dismissIfIdle = {
+        if (!recordingState && !sending && cameraError == null) {
+            handle.finish(send = false)
+            close()
+        }
+    }
+
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.86f * enter))
-            .systemBarsPadding()
+            .background(Color.Black.copy(alpha = 0.42f * enter))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = {},
+                onClick = { dismissIfIdle() },
             ),
     ) {
-        Column(
-            Modifier
-                .align(Alignment.Center)
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = bottomPadding + 8.dp)
+                .widthIn(max = 380.dp)
                 .graphicsLayer {
                     alpha = enter
-                    val sc = 0.92f + 0.08f * enter
+                    val sc = 0.94f + 0.06f * enter
                     scaleX = sc
                     scaleY = sc
+                    translationY = (1f - enter) * 28.dp.toPx()
                 }
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                ),
+            shape = RoundedCornerShape(28.dp),
+            color = Color(0xFF141418),
+            contentColor = Color.White,
         ) {
-            RecorderTimerPill(
-                seconds = seconds,
-                recording = recordingState,
-                dotAlpha = if (recordingState && !reduceMotion) 0.35f + 0.65f * pulse else 1f,
-            )
-            Spacer(Modifier.height(18.dp))
-            Box(
+            Column(
                 Modifier
-                    .size(RingBox)
-                    .graphicsLayer {
-                        scaleX = circleScale
-                        scaleY = circleScale
-                    },
-                contentAlignment = Alignment.Center,
+                    .padding(horizontal = 18.dp, vertical = 14.dp)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val center = Offset(size.width / 2f, size.height / 2f)
-                    val glowAlpha = if (recordingState || locked) 0.14f + 0.14f * wave else 0.07f
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(accentA.copy(alpha = glowAlpha), Color.Transparent),
-                            center = center,
-                            radius = size.minDimension / 2f,
-                        ),
-                        radius = size.minDimension / 2f,
-                        center = center,
-                    )
-                    val inner = (CircleSize / 2 + 8).dp.toPx()
-                    drawCircle(accentA.copy(alpha = if (recordingState) 0.55f else 0.25f), inner - 3.dp.toPx(), center, style = Stroke(1.5.dp.toPx()))
-                    val litTicks = if (recordingState) recordProgress * MAX_SECONDS else 0f
-                    for (i in 0 until MAX_SECONDS) {
-                        val lit = (litTicks - i).coerceIn(0f, 1f)
-                        val angle = Math.toRadians((-90.0 + i * 360.0 / MAX_SECONDS))
-                        val dx = kotlin.math.cos(angle).toFloat()
-                        val dy = kotlin.math.sin(angle).toFloat()
-                        val len = (7f + 6f * lit).dp.toPx()
-                        val tick = androidx.compose.ui.graphics.lerp(accentA, accentB, i / (MAX_SECONDS - 1f))
-                        drawLine(
-                            color = tick.copy(alpha = 0.16f + 0.84f * lit),
-                            start = Offset(center.x + dx * inner, center.y + dy * inner),
-                            end = Offset(center.x + dx * (inner + len), center.y + dy * (inner + len)),
-                            strokeWidth = 2.6.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                    }
-                    if (recordingState && !reduceMotion) {
-                        // Бегущая точка по кольцу.
-                        val a = Math.toRadians((spin - 90f).toDouble())
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.9f),
-                            radius = 3.dp.toPx(),
-                            center = Offset(center.x + kotlin.math.cos(a).toFloat() * (inner - 3.dp.toPx()), center.y + kotlin.math.sin(a).toFloat() * (inner - 3.dp.toPx())),
-                        )
-                    }
-                }
+                RecorderTimerPill(
+                    seconds = seconds,
+                    recording = recordingState,
+                    dotAlpha = if (recordingState && !reduceMotion) 0.35f + 0.65f * pulse else 1f,
+                )
+                Spacer(Modifier.height(12.dp))
                 Box(
                     Modifier
-                        .size(CircleSize.dp)
-                        .clip(CircleShape),
-                ) {
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { ctx ->
-                            PreviewView(ctx).apply {
-                                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                                scaleType = PreviewView.ScaleType.FILL_CENTER
-                                previewView = this
-                            }
+                        .size(RingBox)
+                        .graphicsLayer {
+                            scaleX = circleScale
+                            scaleY = circleScale
                         },
-                    )
-                }
-                if (locked) {
-                    Surface(
-                        shape = CircleShape,
-                        color = scheme.primary,
-                        contentColor = scheme.onPrimary,
-                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp).size(30.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.Lock, contentDescription = tr("Запись закреплена"), modifier = Modifier.size(16.dp))
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        val glowAlpha = if (recordingState || locked) 0.14f + 0.14f * wave else 0.07f
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(accentA.copy(alpha = glowAlpha), Color.Transparent),
+                                center = center,
+                                radius = size.minDimension / 2f,
+                            ),
+                            radius = size.minDimension / 2f,
+                            center = center,
+                        )
+                        val inner = PreviewSize.toPx() / 2f + 8.dp.toPx()
+                        drawCircle(
+                            accentA.copy(alpha = if (recordingState) 0.55f else 0.25f),
+                            inner - 3.dp.toPx(),
+                            center,
+                            style = Stroke(1.5.dp.toPx()),
+                        )
+                        val litTicks = if (recordingState) recordProgress * MAX_SECONDS else 0f
+                        for (i in 0 until MAX_SECONDS) {
+                            val lit = (litTicks - i).coerceIn(0f, 1f)
+                            val angle = Math.toRadians((-90.0 + i * 360.0 / MAX_SECONDS))
+                            val dx = kotlin.math.cos(angle).toFloat()
+                            val dy = kotlin.math.sin(angle).toFloat()
+                            val len = (7f + 6f * lit).dp.toPx()
+                            val tick = androidx.compose.ui.graphics.lerp(accentA, accentB, i / (MAX_SECONDS - 1f))
+                            drawLine(
+                                color = tick.copy(alpha = 0.16f + 0.84f * lit),
+                                start = Offset(center.x + dx * inner, center.y + dy * inner),
+                                end = Offset(center.x + dx * (inner + len), center.y + dy * (inner + len)),
+                                strokeWidth = 2.6.dp.toPx(),
+                                cap = StrokeCap.Round,
+                            )
+                        }
+                        if (recordingState && !reduceMotion) {
+                            // Бегущая точка по кольцу.
+                            val a = Math.toRadians((spin - 90f).toDouble())
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.9f),
+                                radius = 3.dp.toPx(),
+                                center = Offset(
+                                    center.x + kotlin.math.cos(a).toFloat() * (inner - 3.dp.toPx()),
+                                    center.y + kotlin.math.sin(a).toFloat() * (inner - 3.dp.toPx()),
+                                ),
+                            )
+                        }
+                    }
+                    Box(Modifier.size(PreviewSize).clip(CircleShape)) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { ctx ->
+                                PreviewView(ctx).apply {
+                                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                                    scaleType = PreviewView.ScaleType.FILL_CENTER
+                                    previewView = this
+                                }
+                            },
+                        )
+                        if (!cameraReady && !recordingState) {
+                            Box(
+                                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                app.materialgram.core.ui.component.LoadingIndicator(Modifier.size(32.dp))
+                            }
+                        }
+                    }
+                    if (locked) {
+                        Surface(
+                            shape = CircleShape,
+                            color = scheme.primary,
+                            contentColor = scheme.onPrimary,
+                            modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp).size(30.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Filled.Lock, contentDescription = tr("Запись закреплена"), modifier = Modifier.size(16.dp))
+                            }
                         }
                     }
                 }
-            }
-            if (advanced && camera.zoomSlider) {
-                Spacer(Modifier.height(8.dp))
-                val zoomState = rememberSliderState(value = zoom)
-                zoomState.value = zoom
-                Slider(
-                    state = zoomState,
-                    onValueChange = { zoom = it },
-                    onValueChangeFinished = { if (!camera.staticZoom) zoom = 0f },
-                    modifier = Modifier.width(220.dp),
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-            Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.Center) {
-                when {
-                    sending -> Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        app.materialgram.core.ui.component.LoadingIndicator(Modifier.size(28.dp))
-                        Text("Отправка кружка…", color = Color.White, style = MaterialTheme.typography.titleMedium)
-                    }
-                    cancelling -> Text(
-                        "Отпустите, чтобы отменить",
-                        color = scheme.error,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    hold == HOLD_RELEASED -> Text(
-                        "Завершаем запись…",
-                        color = Color.White.copy(alpha = 0.85f),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    hold == HOLD_ACTIVE -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        HintChip(Icons.Filled.KeyboardArrowUp, "закрепить")
-                        HintChip(Icons.AutoMirrored.Filled.ArrowBack, "отмена")
-                    }
-                    locked -> Text(
-                        "Запись закреплена",
-                        color = Color.White.copy(alpha = 0.85f),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    else -> Text(
-                        if (recordingState) "Идёт запись" else "Нажмите на красную кнопку, чтобы записать кружок",
-                        color = Color.White.copy(alpha = 0.8f),
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 24.dp),
+                if (advanced && camera.zoomSlider && (cameraReady || recordingState)) {
+                    val zoomState = rememberSliderState(value = zoom)
+                    zoomState.value = zoom
+                    Slider(
+                        state = zoomState,
+                        onValueChange = { zoom = it },
+                        onValueChangeFinished = { if (!camera.staticZoom) zoom = 0f },
+                        modifier = Modifier.width(200.dp).height(28.dp),
                     )
                 }
-            }
-            if (!sending && hold != HOLD_ACTIVE && !cancelling && hold != HOLD_RELEASED) {
-                Spacer(Modifier.height(16.dp))
-                Surface(
-                    shape = RoundedCornerShape(40.dp),
-                    color = Color.White.copy(alpha = 0.10f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-                ) {
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
+                    when {
+                        sending -> Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            app.materialgram.core.ui.component.LoadingIndicator(Modifier.size(24.dp))
+                            Text("Отправка кружка…", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                        }
+                        cameraError != null -> Text(
+                            cameraError.orEmpty(),
+                            color = scheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                        cancelling -> Text(
+                            "Отпустите, чтобы отменить",
+                            color = scheme.error,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        hold == HOLD_RELEASED -> Text(
+                            "Завершаем запись…",
+                            color = Color.White.copy(alpha = 0.85f),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        hold == HOLD_ACTIVE || locked -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            HintChip(Icons.Filled.KeyboardArrowUp, "закрепить")
+                            HintChip(Icons.AutoMirrored.Filled.ArrowBack, "отмена")
+                        }
+                        else -> Text(
+                            when {
+                                recordingState -> "Идёт запись"
+                                !cameraReady -> "Включаем камеру…"
+                                else -> "Нажмите на красную кнопку, чтобы записать кружок"
+                            },
+                            color = Color.White.copy(alpha = 0.8f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        )
+                    }
+                }
+                if (!sending && hold != HOLD_ACTIVE && !cancelling && hold != HOLD_RELEASED) {
+                    Spacer(Modifier.height(10.dp))
                     Row(
-                        Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        Modifier.padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RoundButton(Icons.Filled.Close, tr("Отмена"), Color.White.copy(alpha = 0.16f)) {
+                        RoundButton(Icons.Filled.Close, tr("Отмена"), Color.White.copy(alpha = 0.15f)) {
                             handle.finish(send = false)
                             close()
                         }
@@ -620,7 +734,7 @@ fun VideoNoteRecorderOverlay(
                             ) {
                                 RoundButton(
                                     Icons.AutoMirrored.Filled.Send, tr("Отправить"),
-                                    scheme.primary, size = 76,
+                                    scheme.primary, size = 70,
                                 ) {
                                     recordingState = false
                                     handle.finish(send = true)
@@ -629,12 +743,16 @@ fun VideoNoteRecorderOverlay(
                                     close()
                                 }
                             }
-                        } else {
+                        } else if (cameraError == null) {
                             RecordButton(description = tr("Запись")) { start() }
+                        } else {
+                            RoundButton(Icons.Filled.Refresh, tr("Повторить"), Color.White.copy(alpha = 0.15f)) {
+                                rebindKey++
+                            }
                         }
                         RoundButton(
                             Icons.Filled.FlipCameraAndroid, tr("Сменить камеру"),
-                            Color.White.copy(alpha = 0.16f),
+                            Color.White.copy(alpha = 0.15f),
                         ) {
                             if (recordingState) {
                                 if (!handle.switching && handle.recording != null) {
@@ -653,8 +771,8 @@ fun VideoNoteRecorderOverlay(
     }
 }
 
-private const val CircleSize = 280
-private val RingBox = 348.dp
+private val PreviewSize = 196.dp
+private val RingBox = PreviewSize + 56.dp
 
 /** Верхняя «пилюля»: точка записи, время и лимит. */
 @Composable
@@ -816,6 +934,20 @@ private fun mergeSegments(context: Context, files: List<File>, out: File, onDone
             .build()
             .start(composition, out.absolutePath)
     }.onFailure { onDone(false) }
+}
+
+/** Длительность файла в секундах — для метаданных сообщения. */
+private fun mediaSeconds(file: File, fallback: Int): Int {
+    val r = MediaMetadataRetriever()
+    return try {
+        r.setDataSource(file.absolutePath)
+        val ms = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        if (ms > 0) ((ms + 500) / 1000).toInt() else fallback
+    } catch (_: Exception) {
+        fallback
+    } finally {
+        runCatching { r.release() }
+    }
 }
 
 /** Реальная сторона квадрата готового ролика (после обрезки). */

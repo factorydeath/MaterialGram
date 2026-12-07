@@ -127,6 +127,7 @@ fun GiftMarketplaceSheet(
     var resalePage by remember { mutableStateOf<ResalePage?>(null) }
     var resaleLoading by remember { mutableStateOf(false) }
     var resaleError by remember { mutableStateOf<String?>(null) }
+    var resaleJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     var inspectLot by remember { mutableStateOf<UpgradedGiftDetails?>(null) }
     var detailsBusy by remember { mutableStateOf(false) }
@@ -151,12 +152,16 @@ fun GiftMarketplaceSheet(
     }
 
     fun reloadResale(col: GiftCatalogEntry, append: Boolean = false) {
-        scope.launch {
+        if (append && resaleJob?.isActive == true) return
+        // Новый запрос (смена фильтров/сортировки) отменяет старый: иначе поздний ответ старого
+        // запроса перезаписывал свежий список.
+        resaleJob?.cancel()
+        resaleJob = scope.launch {
             resaleLoading = true
             resaleError = null
             val offset = if (append) resalePage?.nextOffset.orEmpty() else ""
-            runCatching {
-                giftRepository.searchResale(
+            try {
+                val page = giftRepository.searchResale(
                     giftId = col.id,
                     sort = resaleSort,
                     forStarsOnly = starsOnly,
@@ -165,16 +170,20 @@ fun GiftMarketplaceSheet(
                     backdropId = backdropFilter?.idInt?.takeIf { it != 0 },
                     offset = offset,
                 )
-            }.onSuccess { page ->
-                resalePage = if (append && resalePage != null) {
-                    page.copy(items = (resalePage!!.items + page.items).distinctBy { it.key })
+                val previous = resalePage
+                // Ключи сетки обязаны быть уникальными — дубликаты в выдаче роняли LazyVerticalGrid.
+                resalePage = if (append && previous != null) {
+                    page.copy(items = (previous.items + page.items).distinctBy { it.key })
                 } else {
-                    page
+                    page.copy(items = page.items.distinctBy { it.key })
                 }
-            }.onFailure {
-                resaleError = it.message ?: tr("Не удалось загрузить лоты маркета")
+                resaleLoading = false
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                resaleError = e.message ?: tr("Не удалось загрузить лоты маркета")
+                resaleLoading = false
             }
-            resaleLoading = false
         }
     }
 

@@ -676,7 +676,11 @@ fun ChatScreen(
         val granted = needed.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
         roundAuto = false
         roundHold = HOLD_NONE
-        if (granted) roundOpen = true else roundPermissions.launch(needed)
+        if (granted) {
+            focusManager.clearFocus()
+            keyboard?.hide()
+            roundOpen = true
+        } else roundPermissions.launch(needed)
     }
     // Зажатие кнопки кружка: сразу открываем окно и пишем. Если разрешений нет — просим, дальше обычное окно.
     val onRoundHoldStart = {
@@ -1586,6 +1590,7 @@ fun ChatScreen(
                 hold = roundHold,
                 camera = cameraPrefs,
                 sendScope = scope,
+                bottomPadding = with(density) { bottomBarPx.toDp() },
             )
         }
     }

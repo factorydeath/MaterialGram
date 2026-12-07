@@ -149,14 +149,18 @@ fun TgsSticker(path: String, modifier: Modifier = Modifier, animate: Boolean = t
         }
     }
     val source = json ?: return
-    val composition by rememberLottieComposition(LottieCompositionSpec.JsonString(source))
+    val result = rememberLottieComposition(LottieCompositionSpec.JsonString(source))
+    // Битый TGS: композиция не собралась — ничего не рисуем, вызывающий код показывает превью/эмодзи.
+    if (result.isFailure) return
     LottieAnimation(
-        composition = composition,
+        composition = result.value,
         isPlaying = animate,
         iterations = if (animate) LottieConstants.IterateForever else 1,
-        // Gift cards are small and numerous; async layer updates keep Lottie
-        // work off the UI critical path without enabling expensive software rendering.
-        asyncUpdates = AsyncUpdates.ENABLED,
+        // Асинхронные обновления Lottie считают кадр на фоновом executor без перехвата исключений:
+        // ошибка в анимации (часто в NFT-подарках) роняла процесс. Обновляем на главном потоке,
+        // а safeMode глушит ошибки отрисовки конкретного кадра вместо падения приложения.
+        asyncUpdates = AsyncUpdates.DISABLED,
+        safeMode = true,
         renderMode = RenderMode.HARDWARE,
         applyShadowToLayers = false,
         modifier = modifier,
