@@ -68,8 +68,8 @@ android {
         targetSdk = 36
 
         // Суффикс версии: -b — бета, -r — релиз.
-        val appVersion = "1.5.13-r"
-        versionCode = 58
+        val appVersion = "1.5.14-r"
+        versionCode = 59
         versionName = appVersion
         buildConfigField("String", "RELEASE_TYPE", "\"${if (appVersion.endsWith("-r")) "release" else "beta"}\"")
 
@@ -196,7 +196,7 @@ dependencies {
 
     implementation(libs.tdl.coroutines)
 
-    implementation("com.airbnb.android:lottie-compose:6.6.7")
+    implementation("com.airbnb.android:lottie-compose:6.7.1")
 
     implementation("androidx.graphics:graphics-shapes:1.1.0")
 
