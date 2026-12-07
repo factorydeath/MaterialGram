@@ -49,7 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import app.materialgram.feature.badge.ui.BadgeStyleIcon
+import app.materialgram.feature.badge.ui.BadgeStylePreview
 import app.materialgram.feature.splash.ui.HalloweenEvent
 import app.materialgram.feature.splash.ui.drawCobweb
 import app.materialgram.feature.splash.ui.drawPumpkin
@@ -181,7 +181,7 @@ private fun PromoPageContent(index: Int, pulse: Float) {
         verticalArrangement = Arrangement.Center,
     ) {
         when (index) {
-            0 -> GlowBox { BadgeStyleIcon(3, Modifier.size(170.dp).scale(pulse)) }
+            0 -> GlowBox { BadgeStylePreview(0, Modifier.size(170.dp).scale(pulse)) }
             1 -> GlowBox {
                 Canvas(Modifier.size(220.dp)) {
                     translate(size.width * 0.5f, size.height * 0.58f) { drawPumpkin(size.width * 0.62f) }
@@ -209,7 +209,7 @@ private fun PromoPageContent(index: Int, pulse: Float) {
                     )
                 }
             }
-            3 -> GlowBox { BadgeStyleIcon(3, Modifier.size(150.dp).scale(pulse)) }
+            3 -> GlowBox { BadgeStylePreview(0, Modifier.size(150.dp).scale(pulse)) }
             else -> {
                 val left = Duration.between(LocalDateTime.now(), HalloweenEvent.End).let { if (it.isNegative) Duration.ZERO else it }
                 GlowBox {

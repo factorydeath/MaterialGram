@@ -26,6 +26,8 @@ import dev.g000sha256.tdl.dto.GiftResalePriceTon
 import dev.g000sha256.tdl.dto.GiftResaleResultOk
 import dev.g000sha256.tdl.dto.GiftResaleResultPriceIncreased
 import dev.g000sha256.tdl.dto.GiftSettings
+import dev.g000sha256.tdl.dto.MessageSender
+import dev.g000sha256.tdl.dto.MessageSenderChat
 import dev.g000sha256.tdl.dto.MessageSenderUser
 import dev.g000sha256.tdl.dto.ReceivedGift
 import dev.g000sha256.tdl.dto.SentGiftRegular
@@ -46,7 +48,11 @@ import dev.g000sha256.tdl.dto.UpgradedGiftAttributeRarityRare
 import dev.g000sha256.tdl.dto.UpgradedGiftAttributeRarityUncommon
 import dev.g000sha256.tdl.dto.UpgradedGiftBackdropColors
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -366,17 +372,32 @@ class GiftRepository(
         chatId: Long,
         collectionId: Int = 0,
         sortByPrice: Boolean = false,
-    ): List<ProfileGiftUi> = withContext(Dispatchers.IO) {
+    ): List<ProfileGiftUi> {
+        var last = emptyList<ProfileGiftUi>()
+        profileGiftsFlow(chatId, collectionId, sortByPrice).collect { last = it }
+        return last
+    }
+
+    /**
+     * Те же подарки, но список приходит по мере загрузки страниц: первые карточки видны сразу,
+     * а не после того, как будут получены все страницы (у коллекционеров их десятки).
+     * Если первая страница не загрузилась, flow завершается ошибкой; ошибка на следующих страницах
+     * не прячет уже полученное.
+     */
+    fun profileGiftsFlow(
+        chatId: Long,
+        collectionId: Int = 0,
+        sortByPrice: Boolean = false,
+    ): Flow<List<ProfileGiftUi>> = flow {
         val owner = chatRepository.giftOwnerForChat(chatId)
-        // TDLib отдаёт подарки страницами. Раньше запрашивались только первые 100,
-        // поэтому у коллекционеров «терялись» все NFT после сотого подарка.
-        val raw = mutableListOf<ReceivedGift>()
+        val seen = HashSet<String>()
+        val result = mutableListOf<ProfileGiftUi>()
         var offset = ""
         var page = 0
         val seenOffsets = HashSet<String>()
-        try {
-            while (page < 50 && seenOffsets.add(offset)) {
-                val response = client.getReceivedGifts(
+        while (page < 50 && seenOffsets.add(offset)) {
+            val response = try {
+                client.getReceivedGifts(
                     businessConnectionId = "",
                     ownerId = owner,
                     collectionId = collectionId,
@@ -392,83 +413,102 @@ class GiftRepository(
                     offset = offset,
                     limit = 100,
                 ).getOrThrow()
-                raw += response.gifts.orEmpty().filterNotNull()
-                offset = response.nextOffset
-                page++
-                if (offset.isBlank()) break
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (page == 0) throw e
+                android.util.Log.w("MaterialGramGifts", "getReceivedGifts stopped at page $page", e)
+                break
             }
-        } catch (e: Exception) {
-            // Первую страницу без данных показывать нечем — ошибку отдаём наверх.
-            // Уже загруженные страницы лучше показать, чем спрятать весь профиль подарков.
-            if (raw.isEmpty()) throw e
-            android.util.Log.w("MaterialGramGifts", "getReceivedGifts stopped at page $page", e)
+            for (entry in response.gifts.orEmpty().filterNotNull()) {
+                if (!seen.add(entry.receivedGiftId)) continue
+                mapReceivedGift(entry)?.let { result += it }
+            }
+            emit(result.toList())
+            offset = response.nextOffset
+            page++
+            if (offset.isBlank()) break
         }
+        if (page == 0) emit(emptyList())
+    }.flowOn(Dispatchers.IO)
 
-        raw.distinctBy { it.receivedGiftId }.mapNotNull { entry ->
-            val senderLabel = if (entry.isPrivate) null else chatRepository.giftSenderLabel(entry.senderId)
-            when (val g = entry.gift) {
-                is SentGiftRegular -> ProfileGiftUi(
+    private val senderLabels = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Имя отправителя/владельца с кэшем: у одного профиля десятки подарков от одних и тех же людей. */
+    private suspend fun senderLabel(sender: MessageSender?): String? {
+        val key = when (sender) {
+            is MessageSenderUser -> "u${sender.userId}"
+            is MessageSenderChat -> "c${sender.chatId}"
+            else -> return null
+        }
+        senderLabels[key]?.let { return it }
+        return chatRepository.giftSenderLabel(sender)?.also { senderLabels[key] = it }
+    }
+
+    private suspend fun mapReceivedGift(entry: ReceivedGift): ProfileGiftUi? {
+        val senderLabel = if (entry.isPrivate) null else senderLabel(entry.senderId)
+        return when (val g = entry.gift) {
+            is SentGiftRegular -> ProfileGiftUi(
+                receivedGiftId = entry.receivedGiftId,
+                regularGiftId = g.gift.id,
+                title = tr("Подарок"),
+                senderName = senderLabel,
+                text = entry.text.text,
+                sticker = chatRepository.mapTdSticker(g.gift.sticker),
+                starCount = g.gift.starCount,
+                sellStarCount = entry.sellStarCount,
+                upgradeStarCount = entry.prepaidUpgradeStarCount.takeIf { it > 0L } ?: g.gift.upgradeStarCount,
+                transferStarCount = entry.transferStarCount,
+                dropOriginalDetailsStarCount = entry.dropOriginalDetailsStarCount,
+                number = entry.uniqueGiftNumber,
+                totalUpgraded = 0,
+                isUpgraded = false,
+                isPrivate = entry.isPrivate,
+                isSaved = entry.isSaved,
+                isPinned = entry.isPinned,
+                canBeUpgraded = entry.canBeUpgraded,
+                canBeTransferred = entry.canBeTransferred,
+                nextTransferDate = entry.nextTransferDate,
+                nextResaleDate = entry.nextResaleDate,
+                exportDate = entry.exportDate,
+                date = entry.date,
+                collectionIds = entry.collectionIds.toList(),
+                backdropCenter = g.gift.background.centerColor,
+                backdropEdge = g.gift.background.edgeColor,
+                backdropText = g.gift.background.textColor,
+            )
+            is SentGiftUpgraded -> {
+                val details = mapUpgraded(g.gift)
+                ProfileGiftUi(
                     receivedGiftId = entry.receivedGiftId,
-                    regularGiftId = g.gift.id,
-                    title = tr("Подарок"),
-                    senderName = senderLabel,
-                    text = entry.text.text,
-                    sticker = chatRepository.mapTdSticker(g.gift.sticker),
-                    starCount = g.gift.starCount,
+                    regularGiftId = g.gift.regularGiftId,
+                    title = g.gift.title,
+                    senderName = senderLabel ?: details.originalSender,
+                    text = entry.text.text.ifBlank { details.originalText.orEmpty() },
+                    sticker = details.model.sticker ?: chatRepository.mapTdSticker(g.gift.model.sticker),
+                    starCount = details.resaleStars ?: 0L,
                     sellStarCount = entry.sellStarCount,
-                    upgradeStarCount = entry.prepaidUpgradeStarCount.takeIf { it > 0L } ?: g.gift.upgradeStarCount,
+                    upgradeStarCount = 0L,
                     transferStarCount = entry.transferStarCount,
                     dropOriginalDetailsStarCount = entry.dropOriginalDetailsStarCount,
-                    number = entry.uniqueGiftNumber,
-                    totalUpgraded = 0,
-                    isUpgraded = false,
+                    number = g.gift.number,
+                    totalUpgraded = g.gift.totalUpgradedCount,
+                    isUpgraded = true,
                     isPrivate = entry.isPrivate,
                     isSaved = entry.isSaved,
                     isPinned = entry.isPinned,
-                    canBeUpgraded = entry.canBeUpgraded,
+                    canBeUpgraded = false,
                     canBeTransferred = entry.canBeTransferred,
                     nextTransferDate = entry.nextTransferDate,
                     nextResaleDate = entry.nextResaleDate,
                     exportDate = entry.exportDate,
                     date = entry.date,
                     collectionIds = entry.collectionIds.toList(),
-                    backdropCenter = g.gift.background.centerColor,
-                    backdropEdge = g.gift.background.edgeColor,
-                    backdropText = g.gift.background.textColor,
+                    backdropCenter = details.backdrop.centerColor,
+                    backdropEdge = details.backdrop.edgeColor,
+                    backdropText = details.backdrop.textColor,
+                    upgraded = details,
                 )
-                is SentGiftUpgraded -> {
-                    val details = mapUpgraded(g.gift)
-                    ProfileGiftUi(
-                        receivedGiftId = entry.receivedGiftId,
-                        regularGiftId = g.gift.regularGiftId,
-                        title = g.gift.title,
-                        senderName = senderLabel ?: details.originalSender,
-                        text = entry.text.text.ifBlank { details.originalText.orEmpty() },
-                        sticker = details.model.sticker ?: chatRepository.mapTdSticker(g.gift.model.sticker),
-                        starCount = details.resaleStars ?: 0L,
-                        sellStarCount = entry.sellStarCount,
-                        upgradeStarCount = 0L,
-                        transferStarCount = entry.transferStarCount,
-                        dropOriginalDetailsStarCount = entry.dropOriginalDetailsStarCount,
-                        number = g.gift.number,
-                        totalUpgraded = g.gift.totalUpgradedCount,
-                        isUpgraded = true,
-                        isPrivate = entry.isPrivate,
-                        isSaved = entry.isSaved,
-                        isPinned = entry.isPinned,
-                        canBeUpgraded = false,
-                        canBeTransferred = entry.canBeTransferred,
-                        nextTransferDate = entry.nextTransferDate,
-                        nextResaleDate = entry.nextResaleDate,
-                        exportDate = entry.exportDate,
-                        date = entry.date,
-                        collectionIds = entry.collectionIds.toList(),
-                        backdropCenter = details.backdrop.centerColor,
-                        backdropEdge = details.backdrop.edgeColor,
-                        backdropText = details.backdrop.textColor,
-                        upgraded = details,
-                    )
-                }
             }
         }
     }
@@ -794,8 +834,8 @@ class GiftRepository(
     }
 
     private suspend fun mapUpgraded(g: UpgradedGift): UpgradedGiftDetails {
-        val ownerLabel = g.ownerName.ifBlank { chatRepository.giftSenderLabel(g.ownerId) ?: "" }.ifBlank { null }
-        val origSender = g.originalDetails?.senderId?.let { chatRepository.giftSenderLabel(it) }
+        val ownerLabel = g.ownerName.ifBlank { senderLabel(g.ownerId) ?: "" }.ifBlank { null }
+        val origSender = g.originalDetails?.senderId?.let { senderLabel(it) }
         // Лоты маркета могут содержать неполные данные (например, удалённый стикер).
         // Не даём одному битому атрибуту уронить экран деталей NFT.
         val modelSticker = runCatching { chatRepository.mapTdSticker(g.model.sticker) }.getOrNull()

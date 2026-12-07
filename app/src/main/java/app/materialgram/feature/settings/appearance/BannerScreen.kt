@@ -104,7 +104,7 @@ fun BannerScreen(settings: SettingsRepository, contentPadding: PaddingValues) {
         }
         SectionLabel("Значок рядом с именем")
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            repeat(app.materialgram.feature.badge.ui.BadgeStyleNames.size) { style ->
+            app.materialgram.feature.badge.ui.BadgeStyleOptions.forEach { style ->
                 androidx.compose.foundation.layout.Column(
                     horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                     modifier = Modifier
@@ -118,7 +118,7 @@ fun BannerScreen(settings: SettingsRepository, contentPadding: PaddingValues) {
                 ) {
                     app.materialgram.feature.badge.ui.BadgeStylePreview(style, Modifier.size(40.dp))
                     Text(
-                        app.materialgram.feature.badge.ui.BadgeStyleNames[style],
+                        app.materialgram.feature.badge.ui.badgeStyleName(style),
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.padding(top = 4.dp),
                     )

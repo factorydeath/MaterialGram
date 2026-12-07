@@ -24,6 +24,8 @@ import app.materialgram.feature.gift.data.CollectibleDetails
 import app.materialgram.feature.gift.data.GiftCollectionUi
 import app.materialgram.feature.gift.data.GiftRepository
 import app.materialgram.feature.gift.data.ProfileGiftUi
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -48,6 +50,7 @@ data class ProfileUiState(
     val sortGiftsByPrice: Boolean = false,
     val onlyNftGifts: Boolean = false,
     val giftsLoading: Boolean = true,
+    val giftsError: String? = null,
     val availableGifts: List<GiftCatalogItem> = emptyList(),
     val catalogLoading: Boolean = false,
     val importingMusic: Boolean = false,
@@ -146,15 +149,50 @@ class ProfileViewModel(
         }
     }
 
+    private var giftsJob: Job? = null
+    private var collectionsJob: Job? = null
+
+    /**
+     * Загружает подарки выбранной коллекции постранично. Предыдущая загрузка отменяется:
+     * иначе быстрое переключение папок давало гонку, и в сетке оставались подарки не той папки.
+     */
     fun loadGifts() {
-        viewModelScope.launch {
-            _state.update { it.copy(giftsLoading = true) }
-            val s = _state.value
-            val gifts = runCatching {
-                giftRepository.profileGifts(chatId, s.selectedGiftCollectionId, s.sortGiftsByPrice)
-            }.getOrDefault(emptyList())
-            val cols = runCatching { giftRepository.collections(chatId) }.getOrDefault(emptyList())
-            _state.update { it.copy(gifts = gifts, giftCollections = cols, giftsLoading = false) }
+        val s = _state.value
+        val collection = s.selectedGiftCollectionId
+        giftsJob?.cancel()
+        giftsJob = viewModelScope.launch {
+            _state.update { it.copy(giftsLoading = true, giftsError = null, gifts = emptyList()) }
+            try {
+                giftRepository.profileGiftsFlow(chatId, collection, s.sortGiftsByPrice).collect { page ->
+                    _state.update { it.copy(gifts = page, giftsLoading = false) }
+                }
+                _state.update { it.copy(giftsLoading = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(giftsLoading = false, giftsError = e.message ?: e::class.simpleName.orEmpty()) }
+            }
+        }
+        loadGiftCollections()
+    }
+
+    /** Папки подарков грузятся отдельно от самих подарков: ошибка одной части не прячет другую. */
+    private fun loadGiftCollections() {
+        collectionsJob?.cancel()
+        collectionsJob = viewModelScope.launch {
+            try {
+                val cols = giftRepository.collections(chatId)
+                _state.update { cur ->
+                    cur.copy(
+                        giftCollections = cols,
+                        selectedGiftCollectionId = cur.selectedGiftCollectionId.takeIf { id -> id == 0 || cols.any { it.id == id } } ?: 0,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("ProfileViewModel", "gift collections failed", e)
+            }
         }
     }
 

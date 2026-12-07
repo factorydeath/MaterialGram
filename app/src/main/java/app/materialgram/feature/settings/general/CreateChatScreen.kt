@@ -9,8 +9,21 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import app.materialgram.core.settings.PlateArea
+import app.materialgram.core.ui.glass.plateColor
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +32,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -146,187 +160,220 @@ fun CreateChatScreen(
     val scheme = MaterialTheme.colorScheme
     val cookie = MaterialShapes.Cookie9Sided.toShape()
 
-    SettingsPageColumn(contentPadding) {
-        // Фото: крупная «печенька» Material 3 Expressive; бейдж справа внизу убирает фото.
-        Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(120.dp)) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .clip(cookie)
-                        .background(scheme.primaryContainer)
-                        .clickable {
-                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (photoPath != null) {
-                        Avatar(
-                            title = title.ifBlank { if (channel) "Канал" else "Группа" },
-                            path = photoPath,
-                            size = 120.dp,
-                            shape = cookie,
-                        )
-                    } else {
-                        Icon(
-                            Icons.Filled.CameraAlt,
-                            contentDescription = tr("Выбрать фото"),
-                            modifier = Modifier.size(40.dp),
-                            tint = scheme.onPrimaryContainer,
+    val fieldShape = RoundedCornerShape(18.dp)
+    val bottomInset = contentPadding.calculateBottomPadding()
+
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(top = contentPadding.calculateTopPadding())
+                .padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Шапка: фото-«печенька» слева, название справа, описание ниже, всё в одной плашке.
+            Surface(
+                Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp),
+                color = plateColor(PlateArea.Settings),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(Modifier.size(88.dp)) {
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .clip(cookie)
+                                    .background(scheme.primaryContainer)
+                                    .clickable {
+                                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (photoPath != null) {
+                                    Avatar(
+                                        title = title.ifBlank { if (channel) "Канал" else "Группа" },
+                                        path = photoPath,
+                                        size = 88.dp,
+                                        shape = cookie,
+                                    )
+                                } else {
+                                    Icon(
+                                        Icons.Filled.CameraAlt,
+                                        contentDescription = tr("Выбрать фото"),
+                                        modifier = Modifier.size(32.dp),
+                                        tint = scheme.onPrimaryContainer,
+                                    )
+                                }
+                            }
+                            if (photoPath != null) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(scheme.secondaryContainer)
+                                        .clickable {
+                                            photoPath?.let { File(it).delete() }
+                                            photoPath = null
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = tr("Убрать фото"),
+                                        modifier = Modifier.size(18.dp),
+                                        tint = scheme.onSecondaryContainer,
+                                    )
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = title,
+                            onValueChange = { if (it.length <= 128) title = it },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            shape = fieldShape,
+                            label = { Text(if (channel) "Название канала" else "Название группы") },
                         )
                     }
+                    OutlinedTextField(
+                        value = description,
+                        onValueChange = { if (it.length <= 255) description = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        maxLines = 5,
+                        shape = fieldShape,
+                        label = { Text("Описание (необязательно)") },
+                        supportingText = { Text("${description.length}/255") },
+                    )
                 }
-                if (photoPath != null) {
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomEnd)
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(scheme.secondaryContainer)
-                            .clickable {
-                                photoPath?.let { File(it).delete() }
-                                photoPath = null
-                            },
-                        contentAlignment = Alignment.Center,
+            }
+
+            if (channel) {
+                SectionLabel("Тип канала")
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = !isPublic,
+                        onClick = { isPublic = false },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    ) { Text("Приватный") }
+                    SegmentedButton(
+                        selected = isPublic,
+                        onClick = { isPublic = true },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    ) { Text("Публичный") }
+                }
+                if (isPublic) {
+                    val status = when {
+                        username.isEmpty() || !usernameValid -> UsernameHint
+                        usernameCheck == null -> "Проверяем адрес…"
+                        usernameCheck == UsernameCheck.Ok -> "Адрес свободен"
+                        usernameCheck == UsernameCheck.Occupied -> "Адрес уже занят"
+                        usernameCheck == UsernameCheck.Invalid -> "Недопустимый адрес"
+                        usernameCheck == UsernameCheck.TooMany -> "Слишком много публичных чатов, сделайте канал приватным"
+                        else -> "Этот адрес сейчас недоступен"
+                    }
+                    val bad = username.isNotEmpty() &&
+                        (!usernameValid || (usernameCheck != null && usernameCheck != UsernameCheck.Ok))
+                    Surface(
+                        Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(28.dp),
+                        color = plateColor(PlateArea.Settings),
                     ) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = tr("Убрать фото"),
-                            modifier = Modifier.size(20.dp),
-                            tint = scheme.onSecondaryContainer,
-                        )
-                    }
-                }
-            }
-        }
-
-        SettingGroup {
-            item {
-                TextField(
-                    value = title,
-                    onValueChange = { if (it.length <= 128) title = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text(if (channel) "Название канала" else "Название группы") },
-                    colors = flatFieldColors(),
-                )
-            }
-            item {
-                TextField(
-                    value = description,
-                    onValueChange = { if (it.length <= 255) description = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 2,
-                    maxLines = 5,
-                    label = { Text("Описание (необязательно)") },
-                    supportingText = { Text("${description.length}/255") },
-                    colors = flatFieldColors(),
-                )
-            }
-        }
-
-        if (channel) {
-            SectionLabel("Тип канала")
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                SegmentedButton(
-                    selected = !isPublic,
-                    onClick = { isPublic = false },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                ) { Text("Приватный") }
-                SegmentedButton(
-                    selected = isPublic,
-                    onClick = { isPublic = true },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                ) { Text("Публичный") }
-            }
-            if (isPublic) {
-                val status = when {
-                    username.isEmpty() || !usernameValid -> UsernameHint
-                    usernameCheck == null -> "Проверяем адрес…"
-                    usernameCheck == UsernameCheck.Ok -> "Адрес свободен"
-                    usernameCheck == UsernameCheck.Occupied -> "Адрес уже занят"
-                    usernameCheck == UsernameCheck.Invalid -> "Недопустимый адрес"
-                    usernameCheck == UsernameCheck.TooMany -> "Слишком много публичных чатов, сделайте канал приватным"
-                    else -> "Этот адрес сейчас недоступен"
-                }
-                val bad = username.isNotEmpty() &&
-                    (!usernameValid || (usernameCheck != null && usernameCheck != UsernameCheck.Ok))
-                SettingGroup {
-                    item {
-                        TextField(
+                        OutlinedTextField(
                             value = username,
                             onValueChange = { v ->
                                 username = v.filter { (it.isLetterOrDigit() && it.code < 128) || it == '_' }.take(32)
                             },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
                             singleLine = true,
+                            shape = fieldShape,
                             prefix = { Text("t.me/") },
                             label = { Text("Адрес канала") },
                             isError = bad,
                             supportingText = { Text(status) },
-                            colors = flatFieldColors(),
                         )
                     }
+                } else {
+                    SettingsFootnote("В приватный канал можно вступить только по пригласительной ссылке.")
                 }
             } else {
-                SettingsFootnote("В приватный канал можно вступить только по пригласительной ссылке.")
-            }
-        } else {
-            SectionLabel(tr("Участники") + if (selected.isNotEmpty()) " · ${selected.size}" else "")
-            SettingGroup {
-                item {
-                    TextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        placeholder = { Text("Поиск по контактам") },
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                        colors = flatFieldColors(),
-                    )
+                SectionLabel(tr("Участники") + if (selected.isNotEmpty()) " · ${selected.size}" else "")
+                val chosen = remember(contacts, selected) { contacts.filter { it.id in selected } }
+                if (chosen.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        chosen.forEach { c ->
+                            InputChip(
+                                selected = true,
+                                onClick = { selected = selected - c.id },
+                                label = { Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp)) },
+                                avatar = {
+                                    FileAvatar(title = c.name, fileId = c.avatarFileId, fileState = repository::fileState, size = 24.dp)
+                                },
+                                trailingIcon = {
+                                    Icon(Icons.Filled.Close, contentDescription = tr("Убрать"), modifier = Modifier.size(16.dp))
+                                },
+                            )
+                        }
+                    }
                 }
-            }
-            val shown = remember(contacts, query) {
-                contacts.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
-            }
-            if (shown.isNotEmpty()) {
-                SettingGroup {
-                    shown.take(60).forEach { c ->
-                        item {
-                            val checked = c.id in selected
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .toggleable(
-                                        value = checked,
-                                        role = Role.Checkbox,
-                                        onValueChange = { selected = if (it) selected + c.id else selected - c.id },
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = CircleShape,
+                    placeholder = { Text("Поиск по контактам") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                )
+                val shown = remember(contacts, query) {
+                    contacts.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
+                }
+                if (shown.isNotEmpty()) {
+                    SettingGroup {
+                        shown.take(60).forEach { c ->
+                            item {
+                                val checked = c.id in selected
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .toggleable(
+                                            value = checked,
+                                            role = Role.Checkbox,
+                                            onValueChange = { selected = if (it) selected + c.id else selected - c.id },
+                                        )
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    FileAvatar(title = c.name, fileId = c.avatarFileId, fileState = repository::fileState, size = 40.dp)
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        c.name,
+                                        modifier = Modifier.weight(1f),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                FileAvatar(title = c.name, fileId = c.avatarFileId, fileState = repository::fileState, size = 40.dp)
-                                Spacer(Modifier.width(12.dp))
-                                Text(
-                                    c.name,
-                                    modifier = Modifier.weight(1f),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                ExpressiveCheckbox(checked = checked, onCheckedChange = null)
+                                    ExpressiveCheckbox(checked = checked, onCheckedChange = null)
+                                }
                             }
                         }
                     }
                 }
+                when {
+                    shown.size > 60 -> SettingsFootnote("Показаны первые 60 контактов, уточните поиск")
+                    contacts.isEmpty() -> SettingsFootnote("Контактов пока нет, участников можно добавить позже.")
+                }
             }
-            when {
-                shown.size > 60 -> SettingsFootnote("Показаны первые 60 контактов, уточните поиск")
-                contacts.isEmpty() -> SettingsFootnote("Контактов пока нет, участников можно добавить позже.")
-            }
+            // Запас под закреплённую кнопку, чтобы последний контакт не прятался за ней.
+            Spacer(Modifier.height(88.dp + bottomInset))
         }
 
-        Spacer(Modifier.height(8.dp))
         Button(
             onClick = {
                 busy = true
@@ -349,12 +396,22 @@ fun CreateChatScreen(
                 }
             },
             enabled = canCreate,
-            modifier = Modifier.fillMaxWidth().height(56.dp),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 12.dp, bottom = bottomInset + 12.dp)
+                .height(56.dp),
         ) {
             if (busy) {
                 LoadingIndicator(Modifier.size(24.dp), color = scheme.onPrimary)
             } else {
-                Text(if (channel) "Создать канал" else "Создать группу")
+                Text(
+                    when {
+                        channel -> "Создать канал"
+                        selected.isNotEmpty() -> tr("Создать группу ({0})", selected.size)
+                        else -> "Создать группу"
+                    },
+                )
             }
         }
     }

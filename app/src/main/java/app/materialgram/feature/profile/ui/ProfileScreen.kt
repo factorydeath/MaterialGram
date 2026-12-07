@@ -110,6 +110,7 @@ import app.materialgram.core.ui.format.formatStars
 import androidx.compose.material3.AlertDialog
 import app.materialgram.core.ui.component.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -609,7 +610,11 @@ fun ProfileScreen(
                                             onClick = { viewModel.selectGiftCollection(0) },
                                             label = {
                                                 Text(
-                                                    if (state.gifts.isNotEmpty()) tr("Все ({0})", state.gifts.size) else tr("Все"),
+                                                    if (state.selectedGiftCollectionId == 0 && state.gifts.isNotEmpty()) {
+                                                        tr("Все ({0})", state.gifts.size)
+                                                    } else {
+                                                        tr("Все")
+                                                    },
                                                 )
                                             },
                                         )
@@ -645,6 +650,22 @@ fun ProfileScreen(
                                 item(key = "gifts-loading") {
                                     Box(Modifier.animateItem().fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                                         LoadingIndicator(Modifier.size(28.dp))
+                                    }
+                                }
+                            } else if (state.giftsError != null && state.gifts.isEmpty()) {
+                                item(key = "gifts-error") {
+                                    Column(
+                                        Modifier.animateItem().fillMaxWidth().padding(24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            tr("Не удалось загрузить подарки: {0}", state.giftsError.orEmpty()),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.error,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                        FilledTonalButton(onClick = { viewModel.loadGifts() }) { Text("Повторить") }
                                     }
                                 }
                             } else if (shownGifts.isEmpty()) {

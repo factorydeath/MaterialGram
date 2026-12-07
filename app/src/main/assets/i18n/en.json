@@ -1483,6 +1483,16 @@
     "Система вернула неполные данные ключа": "The system returned incomplete key data",
     "Вход через Telegram на этих сайтах можно отключить кнопкой справа.": "You can disconnect Telegram login on these sites with the button on the right.",
     "Telegram не разрешает менять настройки входа в только что созданной сессии. Повторите через 24 часа после входа.": "Telegram does not allow changing sign-in settings in a newly created session. Try again 24 hours after signing in.",
-    "Android не разрешил этому приложению создать ключ для telegram.org: Telegram принимает ключи доступа только от своих официальных приложений": "Android did not allow this app to create a passkey for telegram.org: Telegram only accepts passkeys from its official apps"
+    "Android не разрешил этому приложению создать ключ для telegram.org: Telegram принимает ключи доступа только от своих официальных приложений": "Android did not allow this app to create a passkey for telegram.org: Telegram only accepts passkeys from its official apps",
+    "Лев": "Lion",
+    "Темщик": "Shady dealer",
+    "Богатырь": "Bogatyr",
+    "Орёл": "Eagle",
+    "Блат": "Blat",
+    "Ням": "Yum",
+    "Сеанс завершён: этот аккаунт одновременно использовался на другом устройстве или копии приложения. Войдите заново.": "Session ended: this account was used on another device or app copy at the same time. Please sign in again.",
+    "Сеанс завершён сервером Telegram. Войдите заново.": "The session was ended by Telegram. Please sign in again.",
+    "Создать группу ({0})": "Create group ({0})",
+    "Не удалось загрузить подарки: {0}": "Could not load gifts: {0}"
   }
 }

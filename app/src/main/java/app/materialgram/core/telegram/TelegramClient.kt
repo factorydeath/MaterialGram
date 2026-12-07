@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
 import app.materialgram.BuildConfig
+import android.util.Log
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.security.DatabaseKeyStore
 import app.materialgram.core.settings.DataPrefs
@@ -153,6 +154,7 @@ class TelegramClient(
 
     /** Закрывает TDLib-клиент (при смене аккаунта) и ждёт, пока он освободит базу. */
     suspend fun close() {
+        closeExpected = true
         unregisterNetworkMonitor()
         // После logOut TDLib уже в состоянии Closed, но нативный клиент при этом ещё жив:
         // без client.close() он держит базу и ~10 потоков, а следующая сессия открывает ту же папку.
@@ -169,6 +171,17 @@ class TelegramClient(
             closed.cancel()
         }
     }
+
+    /**
+     * true, если закрытие клиента запросили мы (смена аккаунта, выход пользователя). Если TDLib перешёл
+     * в Closed без этого, сервер завершил сеанс (отозван вручную, AUTH_KEY_DUPLICATED и т.п.).
+     */
+    @Volatile
+    var closeExpected = false
+
+    /** Тип последнего служебного уведомления сервера (например, AUTH_KEY_DROP_DUPLICATE); нужен, чтобы объяснить завершение сеанса. */
+    @Volatile
+    var lastServiceNotificationType = ""
 
     /**
      * Получатель токенов авторизации, которые TDLib присылает при выходе из аккаунта
@@ -195,6 +208,13 @@ class TelegramClient(
                 if (update.name == AUTHENTICATION_TOKEN_OPTION) {
                     (update.value as? OptionValueString)?.value?.let { onAuthenticationToken?.invoke(it) }
                 }
+            }
+        }
+        scope.launch {
+            client.serviceNotificationUpdates.collect { update ->
+                // Текст уведомления не логируем: он может содержать личные данные.
+                lastServiceNotificationType = update.type
+                Log.w("TelegramClient", "service notification: ${update.type}")
             }
         }
         // ВАЖНО: подписка на обновления должна начаться до первого запроса.

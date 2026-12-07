@@ -43,6 +43,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import android.widget.Toast
+import dev.g000sha256.tdl.dto.AuthorizationStateClosed
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -184,6 +186,25 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
             }
         }
         telegram.start()
+        // Сервер завершил сеанс (отозван в «Устройствах», AUTH_KEY_DUPLICATED): TDLib закрылся сам, база удалена.
+        // Без этого пользователь застревал на экране «способ входа не поддерживается».
+        appScope.launch {
+            telegram.authState.first { it is AuthorizationStateClosed }
+            if (telegram.closeExpected) return@launch
+            val reason = telegram.lastServiceNotificationType
+            withContext(Dispatchers.Main.immediate) {
+                Toast.makeText(
+                    context.applicationContext,
+                    if (reason.startsWith("AUTH_KEY_DROP")) {
+                        tr("Сеанс завершён: этот аккаунт одновременно использовался на другом устройстве или копии приложения. Войдите заново.")
+                    } else {
+                        tr("Сеанс завершён сервером Telegram. Войдите заново.")
+                    },
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+            accountManager.finishLogoutAndRestart()
+        }
         // Прокси из настроек (в том числе заданный на экране входа) передаём в TDLib при каждом изменении.
         appScope.launch {
             combine(

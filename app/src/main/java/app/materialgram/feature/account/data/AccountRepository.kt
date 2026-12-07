@@ -237,6 +237,7 @@ class AccountRepository(
      * пока клиент не закрыт, удалять его базу и перезапускаться нельзя.
      */
     suspend fun logOut(): Boolean {
+        telegram.closeExpected = true
         client.logOut().getOrThrow()
         return withTimeoutOrNull(10_000) {
             telegram.authState.first { it is AuthorizationStateClosed }
