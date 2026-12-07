@@ -615,6 +615,7 @@ fun ChatScreen(
     var roundOpen by remember { mutableStateOf(false) }
     var roundHold by remember { mutableStateOf(HOLD_NONE) } // зажатие кнопки кружка
     var roundAuto by remember { mutableStateOf(false) } // окно открыто зажатием: запись стартует сама
+    var roundMode by remember { mutableStateOf(false) } // кнопка отправки в режиме кружка, а не голосового
     val cameraPrefs by settings.camera.collectAsState()
 
     /** Завершение записи: `send` — отправить результат, иначе отменить и удалить файл. */
@@ -665,6 +666,9 @@ fun ChatScreen(
 
     val roundPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result[Manifest.permission.RECORD_AUDIO] != false && result[Manifest.permission.CAMERA] != false) {
+            // Клавиатура не должна остаться открытой под панелью записи.
+            focusManager.clearFocus()
+            keyboard?.hide()
             roundOpen = true
         } else {
             Toast.makeText(context, tr("Нужны доступ к камере и микрофону"), Toast.LENGTH_SHORT).show()
@@ -696,6 +700,8 @@ fun ChatScreen(
         } else {
             roundAuto = false
             roundHold = HOLD_NONE
+            focusManager.clearFocus()
+            keyboard?.hide()
             roundPermissions.launch(needed)
         }
     }
@@ -1336,6 +1342,8 @@ fun ChatScreen(
                         onRoundHoldStart = onRoundHoldStart,
                         onRoundHoldDrag = onRoundHoldDrag,
                         onRoundHoldRelease = onRoundHoldRelease,
+                        roundMode = roundMode,
+                        onRoundModeChange = { roundMode = it },
                         onTogglePicker = {
                             if (pickerOpen) {
                                 pickerOpen = false
@@ -1591,6 +1599,12 @@ fun ChatScreen(
                 camera = cameraPrefs,
                 sendScope = scope,
                 bottomPadding = with(density) { bottomBarPx.toDp() },
+                onSwitchToVoice = {
+                    roundOpen = false
+                    roundHold = HOLD_NONE
+                    roundAuto = false
+                    roundMode = false
+                },
             )
         }
     }
@@ -3594,6 +3608,8 @@ private fun Composer(
     onRoundHoldStart: () -> Unit = {},
     onRoundHoldDrag: (Float, Float) -> Unit = { _, _ -> },
     onRoundHoldRelease: () -> Unit = {},
+    roundMode: Boolean = false,
+    onRoundModeChange: (Boolean) -> Unit = {},
     onTogglePicker: () -> Unit,
     onFieldFocus: () -> Unit,
     onAttach: () -> Unit,
@@ -3605,7 +3621,6 @@ private fun Composer(
     val haptics = rememberHaptics()
     val scheme = MaterialTheme.colorScheme
     val hasText = draft.text.isNotBlank()
-    var videoMode by remember { mutableStateOf(false) }
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     Surface(
@@ -3871,7 +3886,7 @@ private fun Composer(
                     voiceRecording -> ComposerButtonKind.Voice // во время записи кнопка ничего не активирует: завершает Pill
                     hasText && mode is ComposerMode.Edit -> ComposerButtonKind.Confirm
                     hasText -> ComposerButtonKind.Send
-                    videoMode -> ComposerButtonKind.Round
+                    roundMode -> ComposerButtonKind.Round
                     else -> ComposerButtonKind.Voice
                 }
                 // Форма кнопки: у голосового и кружка одна и та же («печенье»), отправка — круг.
@@ -3929,6 +3944,8 @@ private fun Composer(
                 val pressR by rememberUpdatedState(onRoundHoldStart)
                 val dragR by rememberUpdatedState(onRoundHoldDrag)
                 val releaseR by rememberUpdatedState(onRoundHoldRelease)
+                val tapR by rememberUpdatedState(onRoundClick)
+                val modeChangeR by rememberUpdatedState(onRoundModeChange)
                 val holdGesture = if (kind == ComposerButtonKind.Voice || kind == ComposerButtonKind.Round) {
                     val isRound = kind == ComposerButtonKind.Round
                     Modifier.pointerInput(isRound) {
@@ -3965,7 +3982,12 @@ private fun Composer(
                             }
                             if (recording) {
                                 if (isRound) releaseR() else releaseV()
-                            } else videoMode = !videoMode // короткий тап: микрофон ↔ кружок
+                            } else if (isRound) {
+                                // В режиме кружка тап открывает панель записи, а не прячет её.
+                                tapR()
+                            } else {
+                                modeChangeR(true) // в режиме микрофона тап переключает на кружок
+                            }
                         }
                     }
                 } else Modifier
@@ -4006,7 +4028,7 @@ private fun Composer(
                                 // Голосовое и кружок живут в holdGesture: тап = смена режима, удержание = запись.
                                 ComposerButtonKind.Round, ComposerButtonKind.Voice -> {}
                                 else -> {
-                                    if (hasText) onSend() else videoMode = !videoMode
+                                    if (hasText) onSend() else onRoundModeChange(!roundMode)
                                 }
                             }
                         },

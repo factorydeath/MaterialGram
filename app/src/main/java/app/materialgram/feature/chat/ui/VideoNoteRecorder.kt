@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
@@ -51,6 +52,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -63,6 +65,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FlipCameraAndroid
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.rememberSliderState
@@ -160,6 +163,8 @@ fun VideoNoteRecorderOverlay(
     sendScope: CoroutineScope? = null,
     // Высота панели ввода: панель записи висит прямо над ней.
     bottomPadding: Dp = 0.dp,
+    // Переключение обратно на голосовое; null — переключатель не показывать.
+    onSwitchToVoice: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -509,12 +514,11 @@ fun VideoNoteRecorderOverlay(
     val wave = if (reduceMotion) 0.5f else (kotlin.math.sin(pulse * 2f * Math.PI.toFloat()) + 1f) / 2f
 
     // Пока открыта запись, экран не должен гаснуть: иначе кружок обрывается на середине.
+    val rootView = androidx.compose.ui.platform.LocalView.current
     DisposableEffect(Unit) {
-        val window = (context as? android.app.Activity)?.window
-        runCatching { window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
-        onDispose {
-            runCatching { window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
-        }
+        val previous = rootView.keepScreenOn
+        rootView.keepScreenOn = true
+        onDispose { rootView.keepScreenOn = previous }
     }
 
     val cameraReady = videoCapture != null
@@ -564,11 +568,32 @@ fun VideoNoteRecorderOverlay(
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                RecorderTimerPill(
-                    seconds = seconds,
-                    recording = recordingState,
-                    dotAlpha = if (recordingState && !reduceMotion) 0.35f + 0.65f * pulse else 1f,
-                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    RecorderTimerPill(
+                        seconds = seconds,
+                        recording = recordingState,
+                        dotAlpha = if (recordingState && !reduceMotion) 0.35f + 0.65f * pulse else 1f,
+                    )
+                    if (!recordingState && !sending && onSwitchToVoice != null) {
+                        Spacer(Modifier.width(8.dp))
+                        // Обратный переключатель: из режима кружка всегда можно вернуться к голосовому.
+                        IconButton(
+                            onClick = { handle.finish(send = false); onSwitchToVoice() },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                Icons.Filled.Mic,
+                                contentDescription = tr("Голосовое сообщение"),
+                                tint = Color.White.copy(alpha = 0.75f),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
                 Box(
                     Modifier
