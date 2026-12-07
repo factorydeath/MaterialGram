@@ -13,11 +13,11 @@ data class MaterialGramBanner(
     val shape: Int = 0,
 ) {
     /**
-     * [badgeStyle] (0..7) — вид значка рядом с именем: пишется в битах 10..12 поля формы,
+     * [badgeStyle] (0, 4..9) — вид значка рядом с именем: пишется в битах 10..13 поля формы,
      * которые старые клиенты игнорируют (форма у них берётся по модулю [SHAPES]).
      */
     fun encode(badgeStyle: Int = 0): String {
-        val bits = (palette and 15) or ((pattern and 15) shl 4) or ((shape and 3) shl 8) or ((badgeStyle and 7) shl 10)
+        val bits = (palette and 15) or ((pattern and 15) shl 4) or ((shape and 3) shl 8) or ((badgeStyle and 15) shl 10)
         return buildString {
             for (i in 0 until PAYLOAD_LENGTH) append(ALPHABET[(bits shr (2 * i)) and 3])
         }
@@ -38,12 +38,12 @@ data class MaterialGramBanner(
             return true
         }
 
-        /** Вид значка (0..7), записанный в хвосте; 0 — классический. */
+        /** Вид значка, записанный в хвосте: 4..9 — Pin 1..6, всё остальное (в т.ч. убранные виды 1..3) — классический. */
         fun styleAt(text: String, start: Int): Int {
             if (!hasPayloadAt(text, start)) return 0
             var bits = 0
             for (i in 0 until PAYLOAD_LENGTH) bits = bits or (ALPHABET.indexOf(text[start + i]) shl (2 * i))
-            return (bits shr 10) and 7
+            return ((bits shr 10) and 15).takeIf { it in 4..9 } ?: 0
         }
 
         fun decode(text: String, start: Int): MaterialGramBanner? {

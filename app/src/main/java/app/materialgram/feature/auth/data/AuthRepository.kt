@@ -201,7 +201,7 @@ class AuthRepository(
             // WaitTdlibParameters, Closing и т.п. — переходные состояния;
             // регистрация нового аккаунта и e-mail вход пока не поддерживаются.
             val name = this::class.simpleName.orEmpty()
-            if (name.contains("WaitTdlibParameters") || name.contains("Closing") || name.contains("Closed")) {
+            if (name.contains("WaitTdlibParameters") || name.contains("LoggingOut") || name.contains("Closing") || name.contains("Closed")) {
                 AuthStep.Loading
             } else {
                 AuthStep.Unsupported(name)

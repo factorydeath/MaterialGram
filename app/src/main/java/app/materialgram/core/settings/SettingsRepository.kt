@@ -1178,12 +1178,12 @@ class SettingsRepository(private val context: Context) {
         prefs.edit().putBoolean("materialgram_badge", value).apply()
     }
 
-    private val _badgeStyle = MutableStateFlow(prefs.getInt("materialgram_badge_style", 0).coerceIn(0, 3))
-    /** Вид своего значка MaterialGram (0 — классический, 1..3 — альтернативные); его видят другие пользователи MaterialGram. */
+    private val _badgeStyle = MutableStateFlow(prefs.getInt("materialgram_badge_style", 0).let { if (it in 4..9) it else 0 })
+    /** Вид своего значка MaterialGram (0 — классический, 4..9 — Pin 1..6); его видят другие пользователи MaterialGram. */
     val badgeStyle: StateFlow<Int> = _badgeStyle.asStateFlow()
 
     fun setBadgeStyle(value: Int) {
-        val v = value.coerceIn(0, 3)
+        val v = if (value in 4..9) value else 0
         _badgeStyle.value = v
         prefs.edit().putInt("materialgram_badge_style", v).apply()
     }
