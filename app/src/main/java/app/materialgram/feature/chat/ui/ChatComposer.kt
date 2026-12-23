@@ -6,34 +6,13 @@
 
 package app.materialgram.feature.chat.ui
 
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.foundation.BorderStroke
-import android.Manifest
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.provider.OpenableColumns
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.DragInteraction
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.contextmenu.builder.item
@@ -41,23 +20,13 @@ import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMe
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
 import kotlinx.coroutines.withTimeoutOrNull
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animate
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -77,209 +46,99 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.tappableElement
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.Article
-import androidx.compose.material.icons.filled.AddReaction
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AttachFile
-import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEmotions
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.GifBox
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SmartButton
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.Visibility
-import app.materialgram.core.ui.component.AppDialog
-import app.materialgram.core.ui.component.ExpressiveCheckbox
 import androidx.compose.material3.Surface
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialShapes
-import androidx.graphics.shapes.Morph
 import androidx.compose.material3.FilledIconButton
 import app.materialgram.core.ui.component.FilledTonalButton
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SmallFloatingActionButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.draw.blur
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.animation.core.animateFloatAsState
-import app.materialgram.core.ui.DeviceTier
-import app.materialgram.core.ui.rememberDeviceTier
-import app.materialgram.core.ui.rememberReduceMotion
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
-import app.materialgram.feature.chat.location.LocationDialog
-import app.materialgram.feature.chat.location.LocationMessage
 import androidx.compose.ui.platform.LocalDensity
-import androidx.core.content.ContextCompat
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import app.materialgram.core.di.AppContainer
-import app.materialgram.core.settings.SettingsRepository
 import app.materialgram.core.i18n.Text
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.ui.Haptics
-import app.materialgram.core.ui.component.ChatWallpaper
 import app.materialgram.core.ui.component.CustomEmojiSpan
 import app.materialgram.core.ui.component.FileAvatar
 import app.materialgram.core.ui.component.LoadingIndicator
-import app.materialgram.core.ui.component.LocalOpenLink
-import app.materialgram.core.ui.component.LocalOpenUsername
-import app.materialgram.core.ui.component.ReportErrorEffect
 import app.materialgram.core.ui.component.TextButton
-import app.materialgram.core.ui.format.formatStars
-import app.materialgram.core.ui.component.openExternally
-import app.materialgram.feature.badge.ui.MaterialGramBadge
-import app.materialgram.feature.chat.data.AvailableReactionsInfo
-import app.materialgram.feature.chat.data.ChatDraft
 import app.materialgram.feature.chat.data.ChatRepository.InlineQueryButton
 import app.materialgram.feature.chat.data.ChatRepository.InlineResultItem
 import app.materialgram.feature.chat.data.ChatRepository.InlineResultKind
-import app.materialgram.feature.chat.data.DraftEmoji
-import app.materialgram.feature.chat.data.ReplyKeyKind
-import app.materialgram.feature.chat.data.ReplyKeyboardItem
-import app.materialgram.feature.chat.data.ReplyRef
-import app.materialgram.core.ui.glass.LocalGlass
-import app.materialgram.core.ui.glass.backdropSource
 import app.materialgram.core.ui.glass.glass
-import app.materialgram.core.ui.glass.glassTopBar
-import app.materialgram.core.ui.glass.rememberBackdropState
 import app.materialgram.core.ui.rememberHaptics
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.foundation.lazy.LazyRow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.layout.onSizeChanged
-import app.materialgram.core.i18n.Localization
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.ChatBubble
-import app.materialgram.feature.chat.data.MediaItem
-import app.materialgram.feature.chat.data.MediaKind
 import app.materialgram.feature.chat.data.MessageItem
-import kotlinx.coroutines.launch
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
-import kotlin.math.roundToInt
 
 internal val QuickReactions = listOf("👍", "❤️", "🔥", "😂", "😮", "😢", "👎")
 
@@ -883,8 +742,7 @@ internal fun Composer(
 
                 Spacer(Modifier.size(8.dp))
 
-                // Отправить / голосовое / кружок. Переключение голосовое ↔ кружок — как у тайлов быстрых настроек:
-                // круг превращается в скруглённый квадрат (пружина), цвет перетекает, иконка гаснет и появляется заново.
+                // Отправить / голосовое / кружок.
                 val kind = when {
                     voiceRecording -> ComposerButtonKind.Voice // во время записи кнопка ничего не активирует: завершает Pill
                     canSubmit && mode is ComposerMode.Edit -> ComposerButtonKind.Confirm
@@ -892,51 +750,6 @@ internal fun Composer(
                     roundMode -> ComposerButtonKind.Round
                     else -> ComposerButtonKind.Voice
                 }
-                // Форма кнопки: у голосового и кружка одна и та же («печенье»), отправка — круг.
-                // Голосовое ↔ кружок форму не меняют: кнопка просто быстро проворачивается (spin ниже).
-                val shapeOf = { k: ComposerButtonKind ->
-                    when (k) {
-                        ComposerButtonKind.Voice, ComposerButtonKind.Round -> MaterialShapes.Cookie9Sided
-                        else -> MaterialShapes.Circle
-                    }
-                }
-                // Поворот при смене голосовое ↔ кружок: два оборота (720°) всегда в одну сторону.
-                val spin = remember { Animatable(0f) }
-                val lastKind = remember { object { var value = kind } }
-                LaunchedEffect(kind) {
-                    val prev = lastKind.value
-                    lastKind.value = kind
-                    val micOrRound = { k: ComposerButtonKind -> k == ComposerButtonKind.Voice || k == ComposerButtonKind.Round }
-                    if (prev != kind && micOrRound(prev) && micOrRound(kind)) {
-                        spin.snapTo(0f)
-                        spin.animateTo(720f, tween(480, easing = FastOutSlowInEasing))
-                        spin.snapTo(0f)
-                    }
-                }
-                var shapeFrom by remember { mutableStateOf(shapeOf(kind)) }
-                var shapeTo by remember { mutableStateOf(shapeOf(kind)) }
-                val shapeProgress = remember { Animatable(1f) }
-                LaunchedEffect(kind) {
-                    val target = shapeOf(kind)
-                    if (target !== shapeTo) {
-                        shapeFrom = shapeTo
-                        shapeTo = target
-                        shapeProgress.snapTo(0f)
-                        shapeProgress.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = 700f))
-                    }
-                }
-                val morph = remember(shapeFrom, shapeTo) { Morph(shapeFrom.normalized(), shapeTo.normalized()) }
-                val buttonShape = MorphShape(morph, shapeProgress.value)
-                val container by animateColorAsState(
-                    targetValue = scheme.primary,
-                    animationSpec = tween(140),
-                    label = "composerContainer",
-                )
-                val onContainer by animateColorAsState(
-                    targetValue = scheme.onPrimary,
-                    animationSpec = tween(140),
-                    label = "composerContent",
-                )
 
                 // Жест голосового: тап — переключить на кружок, удержание ≥280 мс — запись,
                 // свайп вверх во время записи — закреп, влево — отмена, отпустил — отправка.
@@ -1035,23 +848,14 @@ internal fun Composer(
                                 }
                             }
                         },
-                        modifier = Modifier.size(ComposerHeight).graphicsLayer { rotationZ = spin.value }.then(holdGesture).then(sendOptionsGesture),
-                        shape = buttonShape,
+                        modifier = Modifier.size(ComposerHeight).then(holdGesture).then(sendOptionsGesture),
+                        shape = CircleShape,
                         colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = container,
-                            contentColor = onContainer,
+                            containerColor = scheme.primary,
+                            contentColor = scheme.onPrimary,
                         ),
                     ) {
-                        // Fade-through: старая иконка быстро гаснет, новая появляется чуть позже, без сдвига.
-                        AnimatedContent(
-                            targetState = kind,
-                            transitionSpec = {
-                                (fadeIn(tween(140, delayMillis = 100)) + scaleIn(tween(140, delayMillis = 100), initialScale = 0.78f))
-                                    .togetherWith(fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.78f))
-                                    .using(SizeTransform(clip = false))
-                            },
-                            label = "composerIcon",
-                        ) { k ->
+                        Crossfade(targetState = kind, animationSpec = tween(120), label = "composerIcon") { k ->
                             Icon(
                                 when (k) {
                                     ComposerButtonKind.Confirm -> Icons.Filled.Check
@@ -1134,44 +938,30 @@ internal fun VoiceRecordingBar(
     onCancel: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val reduceMotion = rememberReduceMotion()
     val showButtons = locked || tapMode
     val container by animateColorAsState(
         targetValue = if (cancelled) scheme.errorContainer else scheme.surfaceContainerHigh,
-        animationSpec = tween(180),
+        animationSpec = tween(160),
         label = "voiceContainer",
     )
     val accent by animateColorAsState(
         targetValue = if (cancelled) scheme.error else scheme.primary,
-        animationSpec = tween(180),
+        animationSpec = tween(160),
         label = "voiceAccent",
     )
-    val contentColor by animateColorAsState(
-        targetValue = if (cancelled) scheme.onErrorContainer else scheme.onSurface,
-        animationSpec = tween(180),
-        label = "voiceContent",
-    )
-    val pulse = rememberInfiniteTransition(label = "voicePulse")
-    val dotScale by pulse.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.35f,
-        animationSpec = infiniteRepeatable(tween(620), RepeatMode.Reverse),
-        label = "voiceDotScale",
-    )
+    val contentColor = if (cancelled) scheme.onErrorContainer else scheme.onSurface
     val time = "%d:%02d".format(seconds / 60, seconds % 60)
     val hint = when {
         cancelled -> tr("Отпустите, чтобы отменить")
         locked -> tr("Запись закреплена")
         tapMode -> tr("Запись идёт · отправьте или отмените")
-        else -> tr("Отпустите — отправить")
+        else -> tr("Вверх — закрепить · влево — отмена")
     }
 
     Surface(
         color = container,
         contentColor = contentColor,
-        shape = RoundedCornerShape(28.dp),
-        border = BorderStroke(1.dp, accent.copy(alpha = if (cancelled) 0.55f else 0.28f)),
-        tonalElevation = 3.dp,
+        shape = RoundedCornerShape(24.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 6.dp)
@@ -1181,146 +971,73 @@ internal fun VoiceRecordingBar(
                 onClick = {},
             ),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(Modifier.padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                // Индикатор записи: пульсирующая точка в мягком круге.
                 Box(
                     Modifier
-                        .size(40.dp)
+                        .size(10.dp)
                         .clip(CircleShape)
-                        .background(accent.copy(alpha = if (cancelled) 0.12f else 0.16f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        Modifier
-                            .size(12.dp)
-                            .graphicsLayer {
-                                val scale = if (reduceMotion || cancelled) 1f else dotScale
-                                scaleX = scale
-                                scaleY = scale
-                            }
-                            .clip(CircleShape)
-                            .background(accent.copy(alpha = if (cancelled) 0.6f else 1f)),
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    AnimatedContent(
-                        targetState = time,
-                        transitionSpec = {
-                            (slideInVertically(tween(160)) { it / 2 } + fadeIn(tween(160)))
-                                .togetherWith(slideOutVertically(tween(90)) { -it / 2 } + fadeOut(tween(90)))
-                        },
-                        label = "voiceTimer",
-                    ) { value ->
-                        Text(
-                            value,
-                            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.SemiBold,
-                            color = contentColor,
-                            maxLines = 1,
-                            modifier = Modifier.widthIn(min = 48.dp),
-                        )
-                    }
-                    Text(
-                        if (cancelled) tr("отмена") else "/ 1:00",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (cancelled) scheme.error else scheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
+                        .background(accent),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    time,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.SemiBold,
+                    color = contentColor,
+                    maxLines = 1,
+                    modifier = Modifier.widthIn(min = 40.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "/ 1:00",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = contentColor.copy(alpha = 0.65f),
+                    maxLines = 1,
+                )
+                Spacer(Modifier.width(10.dp))
                 LiveVoiceWave(
                     level = level,
                     cancelled = cancelled,
                     color = accent,
-                    modifier = Modifier.weight(1f).height(40.dp),
+                    modifier = Modifier.weight(1f).height(28.dp),
                 )
-                AnimatedVisibility(
-                    visible = showButtons,
-                    enter = fadeIn(tween(150)) + expandHorizontally(spring(dampingRatio = 0.85f, stiffness = 500f)),
-                    exit = fadeOut(tween(100)) + shrinkHorizontally(tween(140)),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Spacer(Modifier.width(8.dp))
-                        FilledIconButton(
-                            onClick = onCancel,
-                            modifier = Modifier.size(44.dp),
-                            shape = CircleShape,
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = scheme.surfaceContainerHighest,
-                                contentColor = scheme.error,
-                            ),
-                        ) {
-                            Icon(Icons.Filled.Close, contentDescription = tr("Отмена"), modifier = Modifier.size(20.dp))
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        FilledIconButton(
-                            onClick = onSend,
-                            modifier = Modifier.size(48.dp),
-                            shape = CircleShape,
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = accent,
-                                contentColor = if (cancelled) scheme.onError else scheme.onPrimary,
-                            ),
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = tr("Отправить"), modifier = Modifier.size(22.dp))
-                        }
+                if (showButtons) {
+                    Spacer(Modifier.width(8.dp))
+                    FilledIconButton(
+                        onClick = onCancel,
+                        modifier = Modifier.size(40.dp),
+                        shape = CircleShape,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = scheme.surfaceContainerHighest,
+                            contentColor = scheme.error,
+                        ),
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = tr("Отмена"), modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    FilledIconButton(
+                        onClick = onSend,
+                        modifier = Modifier.size(44.dp),
+                        shape = CircleShape,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = accent,
+                            contentColor = if (cancelled) scheme.onError else scheme.onPrimary,
+                        ),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = tr("Отправить"), modifier = Modifier.size(20.dp))
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                when {
-                    cancelled -> {
-                        Icon(Icons.Filled.Close, contentDescription = null, tint = scheme.error, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    locked -> {
-                        Icon(Icons.Filled.Lock, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    !showButtons -> {
-                        WaveHintChip(Icons.Filled.KeyboardArrowUp, tr("Закрепить"))
-                        Spacer(Modifier.width(6.dp))
-                        WaveHintChip(Icons.AutoMirrored.Filled.ArrowBack, tr("Отмена"))
-                        Spacer(Modifier.width(8.dp))
-                    }
-                }
-                AnimatedContent(
-                    targetState = hint,
-                    transitionSpec = { fadeIn(tween(160)).togetherWith(fadeOut(tween(100))) },
-                    label = "voiceHint",
-                    modifier = Modifier.weight(1f),
-                ) { text ->
-                    Text(
-                        text,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (cancelled) scheme.error else scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WaveHintChip(icon: ImageVector, text: String) {
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f),
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-    ) {
-        Row(
-            Modifier.padding(start = 4.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
-            Text(text, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (cancelled) scheme.onErrorContainer else scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 20.dp),
+            )
         }
     }
 }
@@ -1354,9 +1071,8 @@ internal fun LiveVoiceWave(
     Canvas(modifier) {
         val n = samples.size
         val w = size.width
-        val h = size.height
-        val cy = h / 2f
-        val maxAmp = (h / 2f - 1.dp.toPx()).coerceAtLeast(1f)
+        val cy = size.height / 2f
+        val maxAmp = (size.height / 2f - 1.dp.toPx()).coerceAtLeast(1f)
         val step = w / (n - 1).coerceAtLeast(1)
         fun amp(i: Int): Float = samples[i.coerceIn(0, n - 1)].coerceIn(0.04f, 1f)
         val path = Path()
@@ -1395,25 +1111,7 @@ internal fun LiveVoiceWave(
             )
         }
         path.close()
-        val alpha = if (cancelled) 0.55f else 1f
-        drawPath(
-            path = path,
-            brush = Brush.horizontalGradient(
-                colors = listOf(
-                    color.copy(alpha = 0.35f * alpha),
-                    color.copy(alpha = 0.9f * alpha),
-                    color.copy(alpha = alpha),
-                ),
-                startX = 0f,
-                endX = w,
-            ),
-        )
-        drawLine(
-            color = color.copy(alpha = 0.16f * alpha),
-            start = Offset(0f, cy),
-            end = Offset(w, cy),
-            strokeWidth = 1.dp.toPx(),
-        )
+        drawPath(path = path, color = color.copy(alpha = if (cancelled) 0.6f else 0.9f))
     }
 }
 
@@ -1434,28 +1132,6 @@ internal fun ReadOnlyBar() {
 }
 
 // ───────────────────────── Helpers ─────────────────────────
-
-internal class MorphShape(private val morph: Morph, private val progress: Float) : androidx.compose.ui.graphics.Shape {
-    override fun createOutline(
-        size: androidx.compose.ui.geometry.Size,
-        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
-        density: androidx.compose.ui.unit.Density,
-    ): androidx.compose.ui.graphics.Outline {
-        val path = androidx.compose.ui.graphics.Path()
-        val w = size.width
-        val h = size.height
-        var first = true
-        for (c in morph.asCubics(progress)) {
-            if (first) {
-                path.moveTo(c.anchor0X * w, c.anchor0Y * h)
-                first = false
-            }
-            path.cubicTo(c.control0X * w, c.control0Y * h, c.control1X * w, c.control1Y * h, c.anchor1X * w, c.anchor1Y * h)
-        }
-        path.close()
-        return androidx.compose.ui.graphics.Outline.Generic(path)
-    }
-}
 
 internal fun wrapSelectionWithMarker(value: TextFieldValue, marker: String): TextFieldValue {
     val t = value.text
