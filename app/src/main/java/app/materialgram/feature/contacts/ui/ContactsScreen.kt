@@ -1,5 +1,6 @@
 package app.materialgram.feature.contacts.ui
 
+import app.materialgram.core.ui.component.DialogActionButton
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,12 +18,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material3.AlertDialog
-import app.materialgram.core.ui.component.Button
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
-import app.materialgram.core.ui.component.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.materialgram.core.i18n.tr
@@ -154,7 +153,7 @@ fun ContactsScreen(
         var phone by remember { mutableStateOf("+") }
         var first by remember { mutableStateOf("") }
         var last by remember { mutableStateOf("") }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { addOpen = false },
             title = { Text("Новый контакт") },
             text = {
@@ -183,15 +182,16 @@ fun ContactsScreen(
                 }
             },
             confirmButton = {
-                Button(
+                DialogActionButton(
+                    text = "Добавить",
                     enabled = phone.trim().length > 3 && first.isNotBlank(),
                     onClick = {
                         addOpen = false
                         viewModel.addContact(phone, first, last, onOpenChat)
                     },
-                ) { Text("Добавить") }
+                )
             },
-            dismissButton = { TextButton(onClick = { addOpen = false }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { addOpen = false }, primary = false) },
         )
     }
 }

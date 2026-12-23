@@ -1,14 +1,13 @@
 package app.materialgram.feature.extras
 
+import app.materialgram.core.ui.component.DialogActionButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import app.materialgram.core.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,7 +28,7 @@ fun MessageNoteDialog(
     onDismiss: () -> Unit,
 ) {
     var text by remember { mutableStateOf(initial) }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("Заметка к сообщению")) },
         text = {
@@ -60,15 +59,12 @@ fun MessageNoteDialog(
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(text) }) { Text(tr("Сохранить")) } },
+        confirmButton = { DialogActionButton(text = tr("Сохранить"), onClick = { onSave(text) }) },
         dismissButton = {
             if (onDelete != null) {
-                TextButton(
-                    onClick = onDelete,
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) { Text(tr("Удалить")) }
+                DialogActionButton(text = tr("Удалить"), onClick = onDelete, primary = false, destructive = true)
             }
-            TextButton(onClick = onDismiss) { Text(tr("Отмена")) }
+            DialogActionButton(text = tr("Отмена"), onClick = onDismiss, primary = false)
         },
     )
 }

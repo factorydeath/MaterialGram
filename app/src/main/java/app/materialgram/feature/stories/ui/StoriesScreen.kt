@@ -1,5 +1,6 @@
 package app.materialgram.feature.stories.ui
 
+import app.materialgram.core.ui.component.DialogActionButton
 import app.materialgram.core.i18n.tr
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -11,6 +12,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -50,7 +52,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Visibility
 import app.materialgram.core.ui.component.LoadingIndicator
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,7 +66,6 @@ import androidx.compose.material3.Switch
 import app.materialgram.core.i18n.Text
 import app.materialgram.core.ui.component.Button
 import app.materialgram.core.ui.component.OutlinedButton
-import app.materialgram.core.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -112,6 +113,7 @@ import app.materialgram.core.ui.glass.rememberBackdropState
 import app.materialgram.feature.stories.data.StoryRef
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import app.materialgram.core.ui.animateItemSmooth
 
 private val QuickReactions = listOf("❤️", "🔥", "👍", "😂", "😮", "😢", "🎉", "👎")
 
@@ -130,17 +132,19 @@ fun StoriesBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items(stories, key = { if (it.isOwn) "own" else "u${it.chatId}" }, contentType = { "story-ref" }) { ref ->
-            StoryTile(
-                title = ref.title.ifBlank { "История" },
-                avatarPath = ref.avatarPath,
-                unread = ref.unread,
-                hasStories = ref.hasStories,
-                own = ref.isOwn,
-                onClick = {
-                    if (ref.isOwn && !ref.hasStories) onAdd() else onOpen(ref.chatId, ref.storyId)
-                },
-                onAdd = onAdd,
-            )
+            Box(animateItemSmooth()) {
+                StoryTile(
+                    title = ref.title.ifBlank { "История" },
+                    avatarPath = ref.avatarPath,
+                    unread = ref.unread,
+                    hasStories = ref.hasStories,
+                    own = ref.isOwn,
+                    onClick = {
+                        if (ref.isOwn && !ref.hasStories) onAdd() else onOpen(ref.chatId, ref.storyId)
+                    },
+                    onAdd = onAdd,
+                )
+            }
         }
     }
 }
@@ -342,9 +346,26 @@ fun StoriesScreen(viewModel: StoryViewerViewModel, onBack: () -> Unit) {
                         onDragStart = { held = true },
                         onDragEnd = {
                             held = false
-                            if (dragY > 220f) close() else dragY = 0f
+                            if (dragY > 220f) {
+                                close()
+                            } else {
+                                scope.launch {
+                                    Animatable(dragY).animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(dampingRatio = 0.8f, stiffness = 420f),
+                                    ) { dragY = value }
+                                }
+                            }
                         },
-                        onDragCancel = { held = false; dragY = 0f },
+                        onDragCancel = {
+                            held = false
+                            scope.launch {
+                                Animatable(dragY).animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(dampingRatio = 0.8f, stiffness = 420f),
+                                ) { dragY = value }
+                            }
+                        },
                         onVerticalDrag = { _, dy -> dragY = (dragY + dy).coerceAtLeast(0f) },
                     )
                 },
@@ -449,7 +470,7 @@ fun StoriesScreen(viewModel: StoryViewerViewModel, onBack: () -> Unit) {
                     ) {
                         items(QuickReactions, key = { it }, contentType = { "quick-reaction" }) { e ->
                             Box(
-                                Modifier.size(42.dp).clip(CircleShape)
+                                animateItemSmooth().size(42.dp).clip(CircleShape)
                                     .background(if (item.myReaction == e) Color.White.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.14f))
                                     .clickable { viewModel.react(e) },
                                 contentAlignment = Alignment.Center,
@@ -508,17 +529,17 @@ fun StoriesScreen(viewModel: StoryViewerViewModel, onBack: () -> Unit) {
     }
 
     if (confirmDelete) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Удалить историю?") },
             text = { Text("Она исчезнет у всех, кто её видит.") },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Удалить", destructive = true, onClick = {
                     confirmDelete = false
                     viewModel.deleteCurrent(onEmpty = close)
-                }) { Text("Удалить") }
+                })
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { confirmDelete = false }, primary = false) },
         )
     }
 
@@ -544,7 +565,7 @@ fun StoriesScreen(viewModel: StoryViewerViewModel, onBack: () -> Unit) {
                             contentType = { _, _ -> "viewer" },
                         ) { _, v ->
                             Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                                animateItemSmooth().fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Avatar(title = v.name.ifBlank { "?" }, path = null, size = 40.dp)
@@ -639,7 +660,7 @@ fun StoryComposerDialog(
         }
     }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = {
             if (!busy) {
                 discard()
@@ -716,10 +737,10 @@ fun StoryComposerDialog(
             }
         },
         dismissButton = {
-            TextButton(enabled = !busy, onClick = {
+            DialogActionButton(text = "Отмена", onClick = {
                 discard()
                 onDismiss()
-            }) { Text("Отмена") }
+            }, enabled = !busy, primary = false)
         },
     )
 }

@@ -2,6 +2,7 @@
 
 package app.materialgram.feature.settings.player
 
+import app.materialgram.core.ui.component.DialogActionButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -16,7 +17,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -32,7 +33,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.materialgram.core.i18n.Text
 import app.materialgram.core.i18n.tr
-import app.materialgram.core.ui.component.TextButton
 import app.materialgram.feature.settings.component.segmentShape
 
 /** Меню трека: «Нравится», плейлисты и удаление. [playlistId] — плейлист, из которого открыто меню. */
@@ -114,7 +114,7 @@ internal fun PlaylistNameDialog(
     onDismiss: () -> Unit,
 ) {
     var name by remember { mutableStateOf(initial) }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -123,7 +123,7 @@ internal fun PlaylistNameDialog(
                 singleLine = true, label = { Text("Название") },
             )
         },
-        confirmButton = { TextButton(onClick = { onConfirm(name) }, enabled = name.isNotBlank()) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        confirmButton = { DialogActionButton(text = confirm, onClick = { onConfirm(name) }, enabled = name.isNotBlank()) },
+        dismissButton = { DialogActionButton(text = "Отмена", onClick = onDismiss, primary = false) },
     )
 }

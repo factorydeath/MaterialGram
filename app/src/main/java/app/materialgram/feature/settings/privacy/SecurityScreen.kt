@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.MaterialTheme
 import app.materialgram.core.i18n.Text
+import app.materialgram.core.ui.component.dialogFadeIn
 import app.materialgram.core.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -229,7 +230,7 @@ fun SecurityScreen(appLock: AppLock, contentPadding: PaddingValues) {
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
         ) {
             androidx.compose.material3.Surface(
-                Modifier.fillMaxSize(),
+                Modifier.fillMaxSize().dialogFadeIn(),
                 color = MaterialTheme.colorScheme.background,
             ) {
                 SecurityFlow(

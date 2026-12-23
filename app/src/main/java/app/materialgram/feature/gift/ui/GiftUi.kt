@@ -2,6 +2,7 @@
 
 package app.materialgram.feature.gift.ui
 
+import app.materialgram.core.ui.component.DialogActionButton
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -59,7 +60,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -107,7 +108,6 @@ import app.materialgram.core.ui.component.FilledTonalButton
 import app.materialgram.core.ui.component.LoadingIndicator
 import app.materialgram.core.ui.component.LocalOpenLink
 import app.materialgram.core.ui.component.OutlinedButton
-import app.materialgram.core.ui.component.TextButton
 import app.materialgram.core.ui.component.rememberFileBitmap
 import app.materialgram.core.ui.format.formatStars
 import app.materialgram.core.ui.rememberDeviceTier
@@ -134,6 +134,7 @@ import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import app.materialgram.core.ui.animateItemSmooth
 
 internal fun tdRgbColor(rgb: Int, fallback: Color): Color =
     if (rgb == 0) fallback else Color(0xFF000000L or (rgb.toLong() and 0xFFFFFFL))
@@ -244,7 +245,7 @@ fun RecipientPickerDialog(
         chats.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }.take(40)
     }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         text = {
@@ -277,7 +278,7 @@ fun RecipientPickerDialog(
                     }
                     items(shown, key = { it.id }, contentType = { "chat" }) { c ->
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onPickChat(c.id) }.padding(8.dp),
+                            animateItemSmooth().fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onPickChat(c.id) }.padding(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             FileAvatar(title = c.title, fileId = c.avatarFileId, fileState = chatRepository::fileState, size = 34.dp)
@@ -289,7 +290,7 @@ fun RecipientPickerDialog(
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { DialogActionButton(text = "Отмена", onClick = onDismiss, primary = false) },
     )
 }
 
@@ -306,7 +307,7 @@ fun CollectibleInfoDialog(
     val openLink = LocalOpenLink.current
     val fmt = remember { DateFormat.getDateInstance(DateFormat.MEDIUM) }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -432,7 +433,7 @@ fun CollectibleInfoDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Закрыть") }
+            DialogActionButton(text = "Закрыть", onClick = onDismiss, primary = false)
         },
     )
 }
@@ -453,7 +454,7 @@ fun ManageUsernamesDialog(
     val allNames = remember(active, disabled, collectible) {
         (active + disabled + collectible).distinct()
     }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text("Имена пользователя и NFT") },
         text = {
@@ -514,6 +515,6 @@ fun ManageUsernamesDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Готово") } },
+        confirmButton = { DialogActionButton(text = "Готово", onClick = onDismiss) },
     )
 }

@@ -2,6 +2,7 @@
 
 package app.materialgram.feature.settings.extras
 
+import app.materialgram.core.ui.component.DialogActionButton
 import androidx.core.graphics.get
 
 import androidx.compose.animation.AnimatedVisibility
@@ -19,7 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import app.materialgram.plugin.PluginFeedback
@@ -340,17 +341,17 @@ fun PluginStoreScreen(manager: NativePluginManager, contentPadding: PaddingValue
     }
 
     pendingDelete?.let { p ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text("Удалить плагин?") },
             text = { Text(p.name) },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Удалить", destructive = true, onClick = {
                     pendingDelete = null
                     scope.launch(Dispatchers.IO) { manager.uninstall(p.id) }
-                }) { Text("Удалить") }
+                })
             },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { pendingDelete = null }, primary = false) },
         )
     }
 
@@ -839,7 +840,7 @@ private fun ReviewDialog(initial: PluginReview?, onDismiss: () -> Unit, onSend: 
     var stars by remember { mutableStateOf(initial?.rating ?: 0) }
     var text by remember { mutableStateOf(initial?.text.orEmpty()) }
     var name by remember { mutableStateOf(initial?.name.orEmpty()) }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text("Ваш отзыв") },
         text = {
@@ -862,12 +863,12 @@ private fun ReviewDialog(initial: PluginReview?, onDismiss: () -> Unit, onSend: 
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            DialogActionButton(text = "Отправить", onClick = {
                 if (stars == 0) Toast.makeText(context, "Выберите оценку от 1 до 5", Toast.LENGTH_SHORT).show()
                 else onSend(stars, text.trim(), name.trim())
-            }) { Text("Отправить") }
+            })
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { DialogActionButton(text = "Отмена", onClick = onDismiss, primary = false) },
     )
 }
 
@@ -875,7 +876,7 @@ private fun ReviewDialog(initial: PluginReview?, onDismiss: () -> Unit, onSend: 
 private fun ReportDialog(onDismiss: () -> Unit, onSend: (String, String) -> Unit) {
     var reason by remember { mutableStateOf(PluginReportReasons.first().first) }
     var text by remember { mutableStateOf("") }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text("Пожаловаться на плагин") },
         text = {
@@ -898,7 +899,7 @@ private fun ReportDialog(onDismiss: () -> Unit, onSend: (String, String) -> Unit
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onSend(reason, text.trim()) }) { Text("Отправить") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        confirmButton = { DialogActionButton(text = "Отправить", onClick = { onSend(reason, text.trim()) }) },
+        dismissButton = { DialogActionButton(text = "Отмена", onClick = onDismiss, primary = false) },
     )
 }

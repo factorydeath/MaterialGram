@@ -1,5 +1,6 @@
 package app.materialgram.feature.settings.privacy
 
+import app.materialgram.core.ui.component.DialogActionButton
 import app.materialgram.core.i18n.Localization
 import app.materialgram.core.i18n.tr
 import android.widget.Toast
@@ -402,7 +403,7 @@ private fun PrivacyDetailDialog(
         viewModel.loadContacts { contacts = it }
     }
 
-    androidx.compose.material3.AlertDialog(
+    app.materialgram.core.ui.component.AppDialog(
         onDismissRequest = onDismiss,
         title = { androidx.compose.material3.Text(key.title) },
         text = {
@@ -432,7 +433,7 @@ private fun PrivacyDetailDialog(
                 SettingsFootnote("Кому всегда разрешить или всегда запретить независимо от общего правила.")
             }
         },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { androidx.compose.material3.Text(tr("Готово")) } },
+        confirmButton = { DialogActionButton(text = tr("Готово"), onClick = onDismiss) },
     )
 
     if (exceptionsOpen) {

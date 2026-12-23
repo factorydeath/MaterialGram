@@ -1,5 +1,6 @@
 package app.materialgram.feature.settings.appearance
 
+import app.materialgram.core.ui.component.DialogActionButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,11 +15,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import app.materialgram.core.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
@@ -54,7 +54,7 @@ fun GoogleFontPickerDialog(
     }
     val showCustom = q.isNotEmpty() && fonts.none { it.equals(q, ignoreCase = true) }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text("Google Fonts") },
         text = {
@@ -97,7 +97,7 @@ fun GoogleFontPickerDialog(
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+        dismissButton = { DialogActionButton(text = "Закрыть", onClick = onDismiss, primary = false) },
     )
 }
 

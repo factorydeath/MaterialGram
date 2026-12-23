@@ -1,5 +1,6 @@
 package app.materialgram.core.ui.component
 
+import app.materialgram.core.ui.component.DialogActionButton
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +21,7 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -56,7 +57,7 @@ fun ErrorDialog(
     val current = error ?: return
     var expanded by remember(current) { mutableStateOf(false) }
     val details = current.details
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
@@ -122,7 +123,7 @@ fun ErrorDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tr("Закрыть")) }
+            DialogActionButton(text = tr("Закрыть"), onClick = onDismiss, primary = false)
         },
     )
 }

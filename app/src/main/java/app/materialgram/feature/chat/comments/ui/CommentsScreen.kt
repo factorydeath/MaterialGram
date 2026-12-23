@@ -87,6 +87,7 @@ import dev.g000sha256.tdl.dto.Message
 import dev.g000sha256.tdl.dto.MessageText
 import java.text.DateFormat
 import java.util.Date
+import app.materialgram.core.ui.animateItemSmooth
 
 private val BarHeight = 56.dp
 private val ComposerHeight = 56.dp
@@ -157,7 +158,9 @@ fun CommentsScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     items(state.comments.asReversed(), key = { it.id }, contentType = { "comment" }) { msg ->
-                        CommentRow(msg, state.senders[senderKey(msg)], prefs)
+                        Box(animateItemSmooth()) {
+                            CommentRow(msg, state.senders[senderKey(msg)], prefs)
+                        }
                     }
                     if (state.loadingMore) {
                         item(key = "comments-loading-more") {

@@ -1,5 +1,6 @@
 package app.materialgram.feature.settings.extras
 
+import app.materialgram.core.ui.component.DialogActionButton
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.ui.glass.plateColor
 import app.materialgram.core.settings.PlateArea
@@ -36,12 +37,11 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import app.materialgram.core.i18n.Text
-import app.materialgram.core.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -169,7 +169,7 @@ fun PluginsScreen(manager: NativePluginManager, contentPadding: PaddingValues) {
     }
 
     if (confirmInstall) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirmInstall = false },
             title = { Text("Установить плагин?") },
             text = {
@@ -179,12 +179,12 @@ fun PluginsScreen(manager: NativePluginManager, contentPadding: PaddingValues) {
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Выбрать файл", onClick = {
                     confirmInstall = false
                     picker.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
-                }) { Text("Выбрать файл") }
+                })
             },
-            dismissButton = { TextButton(onClick = { confirmInstall = false }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { confirmInstall = false }, primary = false) },
         )
     }
 
@@ -210,18 +210,18 @@ fun PluginsScreen(manager: NativePluginManager, contentPadding: PaddingValues) {
     }
 
     pendingDelete?.let { plugin ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text("Удалить плагин?") },
             text = { Text(plugin.manifest.name) },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Удалить", destructive = true, onClick = {
                     val id = plugin.manifest.id
                     pendingDelete = null
                     scope.launch(Dispatchers.IO) { manager.uninstall(id) }
-                }) { Text("Удалить") }
+                })
             },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { pendingDelete = null }, primary = false) },
         )
     }
 }

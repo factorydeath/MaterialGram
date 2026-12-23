@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import app.materialgram.feature.chat.data.PollItem
 import app.materialgram.feature.chat.data.PollVoterItem
 import kotlinx.coroutines.launch
+import app.materialgram.core.ui.animateItemSmooth
 
 /**
  * Опрос внутри пузыря сообщения. Цвета берутся из [LocalContentColor] пузыря, поэтому подходит и
@@ -318,6 +319,7 @@ private fun PollVotersSheet(
                         contentType = { _, _ -> "poll-option" },
                     ) { index, option ->
                         FilterChip(
+                            modifier = animateItemSmooth(),
                             selected = index == optionId,
                             onClick = { optionId = index },
                             label = {
@@ -342,7 +344,7 @@ private fun PollVotersSheet(
                 else -> LazyColumn(Modifier.heightIn(max = 420.dp)) {
                     items(list, key = { it.key }, contentType = { "poll-voter" }) { voter ->
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                            animateItemSmooth().fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {

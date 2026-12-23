@@ -1,5 +1,6 @@
 package app.materialgram.feature.chat.ui
 
+import app.materialgram.core.ui.component.DialogActionButton
 import app.materialgram.core.i18n.tr
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -25,7 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.runtime.rememberCoroutineScope
 import app.materialgram.MaterialGramApp
 import app.materialgram.core.ui.component.TextButton
@@ -158,14 +159,14 @@ fun MessageMedia(
     }
     val pluginPath = full.path
     if (pluginConfirm && pluginPath != null) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pluginConfirm = false },
             title = { Text("Установить плагин?") },
             text = { Text(tr("Файл «{0}» будет установлен прямо в MaterialGram, без сохранения в память устройства.", media.name)) },
             confirmButton = {
-                TextButton(onClick = { pluginConfirm = false; installPlugin(File(pluginPath), false) }) { Text("Установить") }
+                DialogActionButton(text = "Установить", onClick = { pluginConfirm = false; installPlugin(File(pluginPath), false) })
             },
-            dismissButton = { TextButton(onClick = { pluginConfirm = false }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { pluginConfirm = false }, primary = false) },
         )
     }
     pluginPending?.let { p ->
@@ -269,7 +270,7 @@ fun PaidMediaPurchaseDialog(
     onDismiss: () -> Unit,
 ) {
     val isVideo = media.kind == MediaKind.VIDEO
-    AlertDialog(
+    AppDialog(
         onDismissRequest = { if (!buying) onDismiss() },
         icon = { Icon(Icons.Filled.Lock, contentDescription = null) },
         title = { Text(if (isVideo) "Платное видео" else "Платное фото") },
@@ -300,7 +301,7 @@ fun PaidMediaPurchaseDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !buying) { Text("Отмена") }
+            DialogActionButton(text = "Отмена", onClick = onDismiss, enabled = !buying, primary = false)
         },
     )
 }

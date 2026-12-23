@@ -1,18 +1,18 @@
 package app.materialgram.feature.settings.extras
 
+import app.materialgram.core.ui.component.DialogActionButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.materialgram.core.i18n.Text
-import app.materialgram.core.ui.component.TextButton
 import app.materialgram.plugin.PluginPermission
 import app.materialgram.plugin.ScanReport
 import java.io.File
@@ -34,7 +34,7 @@ private val PERMISSION_LABELS = mapOf(
 
 @Composable
 fun PluginScanDialog(pending: PendingPlugin, onInstall: () -> Unit, onCancel: () -> Unit) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onCancel,
         title = { Text("Плагин требует внимания") },
         text = {
@@ -68,7 +68,7 @@ fun PluginScanDialog(pending: PendingPlugin, onInstall: () -> Unit, onCancel: ()
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onCancel) { Text("Не устанавливать") } },
-        dismissButton = { TextButton(onClick = onInstall) { Text("Установить с риском") } },
+        confirmButton = { DialogActionButton(text = "Не устанавливать", onClick = onCancel) },
+        dismissButton = { DialogActionButton(text = "Установить с риском", onClick = onInstall, primary = false, destructive = true) },
     )
 }

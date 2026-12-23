@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.materialgram.core.i18n.Text
 import app.materialgram.core.i18n.tr
+import app.materialgram.core.ui.animateItemSmooth
 
 private val GroupOuter = 28.dp
 private val GroupInner = 8.dp
@@ -58,7 +59,7 @@ internal fun PluginCategoryChips(
     LazyRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         item(key = "__all", contentType = "plugin-category") { CategoryChip(tr("Все"), selected == null) { onSelect(null) } }
         items(categories, key = { it }, contentType = { "plugin-category" }) { c ->
-            CategoryChip(c, selected == c, Modifier) { onSelect(if (selected == c) null else c) }
+            CategoryChip(c, selected == c, animateItemSmooth()) { onSelect(if (selected == c) null else c) }
         }
     }
 }

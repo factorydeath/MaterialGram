@@ -1,5 +1,6 @@
 package app.materialgram.feature.chat.ui
 
+import app.materialgram.core.ui.component.DialogActionButton
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,7 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -104,7 +105,7 @@ fun ScheduleSendDialog(
     val target = LocalDateTime.of(date, LocalTime.of(timeState.hour, timeState.minute)).atZone(zone)
     val tooSoon = target.toEpochSecond() < System.currentTimeMillis() / 1000 + MinLeadSeconds
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text("Время отправки") },
         text = {
@@ -120,13 +121,10 @@ fun ScheduleSendDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                enabled = !tooSoon,
-                onClick = { onConfirm(SendSchedule.At(target.toEpochSecond().toInt())) },
-            ) { Text("Запланировать") }
+            DialogActionButton(text = "Запланировать", onClick = { onConfirm(SendSchedule.At(target.toEpochSecond().toInt())) }, enabled = !tooSoon)
         },
         dismissButton = {
-            TextButton(onClick = { pickedDate = null }) { Text("Назад") }
+            DialogActionButton(text = "Назад", onClick = { pickedDate = null }, primary = false)
         },
     )
 }

@@ -6,6 +6,7 @@
 
 package app.materialgram.feature.chat.ui
 
+import app.materialgram.core.ui.component.DialogActionButton
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -25,7 +26,6 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.TextButton
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.BorderStroke
@@ -139,7 +139,7 @@ import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import app.materialgram.core.ui.component.ExpressiveCheckbox
 import androidx.compose.material3.Surface
 import androidx.compose.material3.DropdownMenu
@@ -232,7 +232,6 @@ import app.materialgram.core.ui.component.LoadingIndicator
 import app.materialgram.core.ui.component.LocalOpenLink
 import app.materialgram.core.ui.component.LocalOpenUsername
 import app.materialgram.core.ui.component.ReportErrorEffect
-import app.materialgram.core.ui.component.TextButton
 import app.materialgram.core.ui.format.formatStars
 import app.materialgram.core.ui.component.openExternally
 import app.materialgram.feature.badge.ui.MaterialGramBadge
@@ -1660,7 +1659,7 @@ fun ChatScreen(
     }
 
     if (effectsOpen) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { effectsOpen = false },
             title = { Text("Эффект сообщения") },
             text = {
@@ -1701,13 +1700,13 @@ fun ChatScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Без эффекта", onClick = {
                     effectId = 0L
                     effectEmoji = null
                     effectsOpen = false
-                }) { Text("Без эффекта") }
+                })
             },
-            dismissButton = { TextButton(onClick = { effectsOpen = false }) { Text("Закрыть") } },
+            dismissButton = { DialogActionButton(text = "Закрыть", onClick = { effectsOpen = false }, primary = false) },
         )
     }
 
@@ -1933,7 +1932,7 @@ fun ChatScreen(
     confirmDeleteBatch?.let { batch ->
         val showRevokeChoice = isDirect || state.canDeleteForAll || batch.all { it.isOutgoing }
         var revoke by remember(batch) { mutableStateOf(showRevokeChoice) }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirmDeleteBatch = null },
             icon = { Icon(Icons.Filled.Delete, contentDescription = null) },
             title = { Text(tr("Удалить сообщения ({0})?", batch.size)) },
@@ -1959,14 +1958,14 @@ fun ChatScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Удалить", destructive = true, onClick = {
                     val ids = batch.map { it.id }
                     confirmDeleteBatch = null
                     selectedIds = emptySet()
                     viewModel.deleteBatch(ids, revoke = showRevokeChoice && revoke)
-                }) { Text("Удалить") }
+                })
             },
-            dismissButton = { TextButton(onClick = { confirmDeleteBatch = null }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { confirmDeleteBatch = null }, primary = false) },
         )
     }
 
@@ -1990,7 +1989,7 @@ fun ChatScreen(
     confirmDeleteMsg?.let { m ->
         val showRevokeChoice = isDirect || state.canDeleteForAll || m.isOutgoing
         var revoke by remember(m.id) { mutableStateOf(showRevokeChoice) }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirmDeleteMsg = null },
             icon = { Icon(Icons.Filled.Delete, contentDescription = null) },
             title = { Text("Удалить сообщение?") },
@@ -2016,18 +2015,18 @@ fun ChatScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Удалить", destructive = true, onClick = {
                     confirmDeleteMsg = null
                     viewModel.delete(m.id, revoke = showRevokeChoice && revoke)
-                }) { Text("Удалить") }
+                })
             },
-            dismissButton = { TextButton(onClick = { confirmDeleteMsg = null }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { confirmDeleteMsg = null }, primary = false) },
         )
     }
 
     if (confirmClearHistory) {
         var revoke by remember { mutableStateOf(false) }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirmClearHistory = false },
             icon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null) },
             title = { Text("Очистить историю?") },
@@ -2052,12 +2051,12 @@ fun ChatScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Очистить", destructive = true, onClick = {
                     confirmClearHistory = false
                     viewModel.clearHistory(revoke = isDirect && state.canDeleteForAll && revoke)
-                }) { Text("Очистить") }
+                })
             },
-            dismissButton = { TextButton(onClick = { confirmClearHistory = false }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { confirmClearHistory = false }, primary = false) },
         )
     }
 
@@ -2074,18 +2073,18 @@ fun ChatScreen(
     }
 
     confirmCallVideo?.let { video ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirmCallVideo = null },
             icon = { Icon(if (video) Icons.Filled.Videocam else Icons.Filled.Call, contentDescription = null) },
             title = { Text(if (video) "Начать видеозвонок?" else "Позвонить?") },
             text = { Text(tr("Вы собираетесь позвонить собеседнику «{0}».", state.title)) },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = if (video) "Видеозвонок" else "Позвонить", onClick = {
                     confirmCallVideo = null
                     onCall(viewModel.chatId, video)
-                }) { Text(if (video) "Видеозвонок" else "Позвонить") }
+                })
             },
-            dismissButton = { TextButton(onClick = { confirmCallVideo = null }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { confirmCallVideo = null }, primary = false) },
         )
     }
 
@@ -2093,7 +2092,7 @@ fun ChatScreen(
         var quoteValue by remember(targetMsg.id) {
             mutableStateOf(TextFieldValue(targetMsg.text, TextRange(0, targetMsg.text.length)))
         }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { quoteTarget = null },
             icon = { Icon(Icons.Filled.FormatQuote, contentDescription = null) },
             title = { Text("Ответить с цитатой") },
@@ -2118,32 +2117,29 @@ fun ChatScreen(
                     if (s.length > 0) quoteValue.text.substring(s.min, s.max).trim()
                     else quoteValue.text.trim()
                 }
-                TextButton(
-                    enabled = chosen.isNotEmpty(),
-                    onClick = {
+                DialogActionButton(text = "Цитировать", onClick = {
                         val author = if (targetMsg.isOutgoing) tr("Вы") else targetMsg.senderKey?.let { senders[it]?.name } ?: state.title
                         mode = ComposerMode.Reply(targetMsg, chosen, author = author)
                         quoteTarget = null
-                    },
-                ) { Text("Цитировать") }
+                    }, enabled = chosen.isNotEmpty())
             },
-            dismissButton = { TextButton(onClick = { quoteTarget = null }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { quoteTarget = null }, primary = false) },
         )
     }
 
     if (confirmSharePhone) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirmSharePhone = false },
             icon = { Icon(Icons.Filled.Call, contentDescription = null) },
             title = { Text("Отправить номер телефона?") },
             text = { Text(tr("Ваш номер телефона будет отправлен в чат «{0}».", state.title)) },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Отправить", onClick = {
                     confirmSharePhone = false
                     viewModel.sendOwnContact()
-                }) { Text("Отправить") }
+                })
             },
-            dismissButton = { TextButton(onClick = { confirmSharePhone = false }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { confirmSharePhone = false }, primary = false) },
         )
     }
 }

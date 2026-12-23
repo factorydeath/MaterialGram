@@ -2,6 +2,8 @@
 
 package app.materialgram.feature.profile.ui
 
+import app.materialgram.core.ui.component.dialogFadeIn
+import app.materialgram.core.ui.component.DialogActionButton
 import app.materialgram.core.i18n.tr
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,7 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Icon
@@ -170,18 +172,18 @@ fun EditChatDialog(
     }
 
     if (confirmDelete) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text(if (channel) "Удалить канал?" else "Удалить группу?") },
             text = { Text("Чат и вся переписка будут удалены для всех участников. Это нельзя отменить.") },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Удалить", destructive = true, onClick = {
                     confirmDelete = false
                     viewModel.deleteChat()
                     onDismiss()
-                }) { Text("Удалить", color = scheme.error) }
+                })
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { confirmDelete = false }, primary = false) },
         )
     }
 
@@ -189,7 +191,7 @@ fun EditChatDialog(
         onDismissRequest = { if (!busy) close() },
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
     ) {
-        Surface(Modifier.fillMaxSize(), color = scheme.background) {
+        Surface(Modifier.fillMaxSize().dialogFadeIn(), color = scheme.background) {
             val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             Column(Modifier.fillMaxSize()) {

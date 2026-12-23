@@ -1,5 +1,6 @@
 package app.materialgram.feature.settings.about
 
+import app.materialgram.core.ui.component.DialogActionButton
 import androidx.core.content.edit
 
 
@@ -42,12 +43,11 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VerifiedUser
 import app.materialgram.core.ui.component.LinearWavyProgressIndicator
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import app.materialgram.core.i18n.Text
-import app.materialgram.core.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -390,12 +390,12 @@ fun AboutScreen(
             DebugConfirm.ClearDatabase ->
                 "Очистить базу данных?" to "Локальная база и файлы активного аккаунта будут удалены, потребуется войти заново. Приложение перезапустится."
         }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirm = null },
             title = { Text(title) },
             text = { Text(text) },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Подтвердить", onClick = {
                     confirm = null
                     when (action) {
                         DebugConfirm.ExportLogs -> scope.launch {
@@ -430,9 +430,9 @@ fun AboutScreen(
                             accounts.restartApp()
                         }
                     }
-                }) { Text("Подтвердить") }
+                })
             },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { confirm = null }, primary = false) },
         )
     }
 }

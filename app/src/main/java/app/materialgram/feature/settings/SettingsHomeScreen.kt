@@ -76,7 +76,7 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VpnKey
 import app.materialgram.core.ui.component.LoadingIndicator
 import app.materialgram.core.ui.component.ReportErrorEffect
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.ButtonGroupDefaults
 import app.materialgram.core.ui.component.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -89,7 +89,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import app.materialgram.core.i18n.Text
 import androidx.compose.material3.toShape
-import app.materialgram.core.ui.component.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect

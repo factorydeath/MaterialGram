@@ -1,5 +1,6 @@
 package app.materialgram.feature.update.ui
 
+import app.materialgram.core.ui.component.DialogActionButton
 import app.materialgram.core.i18n.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,10 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.MaterialTheme
 import app.materialgram.core.i18n.Text
-import app.materialgram.core.ui.component.TextButton
 import app.materialgram.core.ui.format.MarkdownContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -41,7 +41,7 @@ fun UpdateAvailableDialog(
     }
     if (postponed == info.versionName) return
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = { updater.postpone() },
         title = { Text(tr("Обновление {0}", info.versionName)) },
         text = {
@@ -70,11 +70,11 @@ fun UpdateAvailableDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            DialogActionButton(text = if (state is UpdateState.Ready) "Установить" else "Обновить", onClick = {
                 if (state is UpdateState.Available) updater.download()
                 onOpenUpdatePage()
-            }) { Text(if (state is UpdateState.Ready) "Установить" else "Обновить") }
+            })
         },
-        dismissButton = { TextButton(onClick = { updater.postpone() }) { Text("Позже") } },
+        dismissButton = { DialogActionButton(text = "Позже", onClick = { updater.postpone() }, primary = false) },
     )
 }

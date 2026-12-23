@@ -62,6 +62,7 @@ import app.materialgram.core.i18n.Text
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.ui.component.rememberFileBitmap
 import app.materialgram.feature.chat.data.FileState
+import app.materialgram.core.ui.animateItemSmooth
 
 /** Экран Instant View: статья страницы, разобранная TDLib, в нативной вёрстке. */
 @Composable
@@ -101,7 +102,11 @@ fun InstantViewScreen(
                     p.blocks,
                     key = { index, _ -> index },
                     contentType = { _, block -> block::class.simpleName ?: "block" },
-                ) { _, block -> IvBlockView(block, container, onOpenLink, onOpenInBrowser, url) }
+                ) { _, block ->
+                    Box(animateItemSmooth()) {
+                        IvBlockView(block, container, onOpenLink, onOpenInBrowser, url)
+                    }
+                }
             }
             failed -> Column(
                 Modifier.fillMaxSize().padding(32.dp),

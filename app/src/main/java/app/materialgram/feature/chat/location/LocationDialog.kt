@@ -1,5 +1,6 @@
 package app.materialgram.feature.chat.location
 
+import app.materialgram.core.ui.component.DialogActionButton
 import android.Manifest
 import android.location.Location
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -16,7 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import app.materialgram.core.ui.component.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -59,7 +60,7 @@ fun LocationDialog(
         onDispose { stop() }
     }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text("Геопозиция") },
         text = {
@@ -113,6 +114,6 @@ fun LocationDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        confirmButton = { DialogActionButton(text = "Отмена", onClick = onDismiss, primary = false) },
     )
 }

@@ -36,6 +36,7 @@ import app.materialgram.feature.groupadmin.data.InviteLinkMemberItem
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.flow.Flow
+import app.materialgram.core.ui.animateItemSmooth
 
 /**
  * Шторка «Кто вступил по ссылке»: список участников с пагинацией. Доступна и для
@@ -121,11 +122,13 @@ fun InviteLinkMembersSheet(
 
                 else -> LazyColumn(Modifier.heightIn(max = 440.dp)) {
                     items(state.items, key = { it.userId }, contentType = { "invite-member" }) { member ->
-                        InviteLinkMemberRow(
-                            member = member,
-                            fileState = fileState,
-                            onClick = onOpenProfile?.let { open -> { open(member.userId) } },
-                        )
+                        Box(animateItemSmooth()) {
+                            InviteLinkMemberRow(
+                                member = member,
+                                fileState = fileState,
+                                onClick = onOpenProfile?.let { open -> { open(member.userId) } },
+                            )
+                        }
                     }
                     if (state.error != null) {
                         item("error") {

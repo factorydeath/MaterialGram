@@ -135,7 +135,7 @@ import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import app.materialgram.core.ui.component.ExpressiveCheckbox
 import androidx.compose.material3.Surface
 import androidx.compose.material3.DropdownMenu

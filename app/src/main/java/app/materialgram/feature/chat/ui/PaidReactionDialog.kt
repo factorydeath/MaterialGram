@@ -1,5 +1,6 @@
 package app.materialgram.feature.chat.ui
 
+import app.materialgram.core.ui.component.DialogActionButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,11 +10,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Stars
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,7 +39,7 @@ fun PaidReactionDialog(
     val stars = starsText.toLongOrNull()
     val valid = stars != null && stars in 1..MaxPaidReactionStars
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Filled.Stars, contentDescription = null) },
         title = { Text("Платная реакция") },
@@ -74,14 +74,15 @@ fun PaidReactionDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            DialogActionButton(
+                text = "Отправить",
                 enabled = valid,
                 onClick = {
-                    val count = stars ?: return@TextButton
+                    val count = stars ?: return@DialogActionButton
                     onSend(count, anonymous)
                 },
-            ) { Text("Отправить") }
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { DialogActionButton(text = "Отмена", onClick = onDismiss, primary = false) },
     )
 }

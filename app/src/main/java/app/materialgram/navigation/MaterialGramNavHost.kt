@@ -1,5 +1,6 @@
 package app.materialgram.navigation
 
+import app.materialgram.core.ui.component.DialogActionButton
 import app.materialgram.core.i18n.tr
 import android.net.Uri
 import android.widget.Toast
@@ -17,11 +18,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import app.materialgram.core.ui.component.LoadingIndicator
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import app.materialgram.core.i18n.Text
-import app.materialgram.core.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -309,21 +309,21 @@ fun MaterialGramNavHost(container: AppContainer) {
     }
 
     joinPrompt?.let { invite ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { joinPrompt = null },
             title = { Text("Вступить в чат?") },
             text = { Text(invite.title.ifBlank { "Приглашение в чат" }) },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Вступить", onClick = {
                     joinPrompt = null
                     scope.launch {
                         val id = runCatching { container.telegram.client.joinByInvite(invite.url) }.getOrNull()
                         if (id != null) openChat(id, 0L, 0)
                         else Toast.makeText(context, tr("Не удалось вступить"), Toast.LENGTH_SHORT).show()
                     }
-                }) { Text("Вступить") }
+                })
             },
-            dismissButton = { TextButton(onClick = { joinPrompt = null }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { joinPrompt = null }, primary = false) },
         )
     }
 

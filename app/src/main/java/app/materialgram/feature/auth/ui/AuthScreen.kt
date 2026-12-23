@@ -1,5 +1,6 @@
 package app.materialgram.feature.auth.ui
 
+import app.materialgram.core.ui.component.DialogActionButton
 import app.materialgram.core.i18n.tr
 import androidx.compose.ui.graphics.Color
 import app.materialgram.feature.splash.ui.HalloweenEvent
@@ -485,7 +486,7 @@ fun AuthScreen(
             val (curId, curHash) = remember { viewModel.savedApiCredentials() }
             var idText by remember { mutableStateOf(curId.takeIf { it > 0 }?.toString().orEmpty()) }
             var hashText by remember { mutableStateOf(curHash) }
-            androidx.compose.material3.AlertDialog(
+            app.materialgram.core.ui.component.AppDialog(
                 onDismissRequest = { showApiKeys = false },
                 title = { Text("Ключи API Telegram") },
                 text = {
@@ -513,16 +514,17 @@ fun AuthScreen(
                     }
                 },
                 confirmButton = {
-                    Button(
+                    DialogActionButton(
+                        text = "Сохранить",
                         enabled = idText.isNotBlank() && hashText.length >= 16,
                         onClick = {
                             showApiKeys = false
                             viewModel.saveApiCredentials(idText, hashText)
                         },
-                    ) { Text("Сохранить") }
+                    )
                 },
                 dismissButton = {
-                    TextButton(onClick = { showApiKeys = false }) { Text("Отмена") }
+                    DialogActionButton(text = "Отмена", onClick = { showApiKeys = false }, primary = false)
                 },
             )
         }

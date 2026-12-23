@@ -41,6 +41,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.TopAppBarDefaults
+import app.materialgram.core.ui.component.dialogFadeIn
 import app.materialgram.core.ui.component.Button
 import androidx.compose.material3.Text as M3Text
 import app.materialgram.core.i18n.Text
@@ -93,7 +94,7 @@ fun PluginSettingsDialog(plugin: InstalledPlugin, manager: NativePluginManager, 
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Surface(Modifier.fillMaxSize().dialogFadeIn(), color = MaterialTheme.colorScheme.surface) {
             Scaffold(
                 modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
                 containerColor = MaterialTheme.colorScheme.surface,

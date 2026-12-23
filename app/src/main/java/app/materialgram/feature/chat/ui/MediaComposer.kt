@@ -1,5 +1,6 @@
 package app.materialgram.feature.chat.ui
 
+import app.materialgram.core.ui.component.dialogFadeIn
 import app.materialgram.core.i18n.tr
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -143,7 +144,7 @@ fun MediaComposerDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Column(
-            Modifier.fillMaxSize().background(Color.Black).systemBarsPadding().imePadding(),
+            Modifier.fillMaxSize().dialogFadeIn().background(Color.Black).systemBarsPadding().imePadding(),
         ) {
             // Верхняя панель.
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {

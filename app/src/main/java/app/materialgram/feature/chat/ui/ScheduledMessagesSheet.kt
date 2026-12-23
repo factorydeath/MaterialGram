@@ -38,6 +38,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import app.materialgram.core.ui.animateItemSmooth
 
 /** Список запланированных сообщений чата: отправить сейчас, изменить время, удалить. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,7 +76,7 @@ fun ScheduledMessagesSheet(
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = animateItemSmooth().fillMaxWidth(),
                         ) {
                             Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {

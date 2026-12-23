@@ -93,6 +93,7 @@ import app.materialgram.feature.settings.component.SettingRow
 import app.materialgram.feature.settings.component.SettingsFootnote
 import app.materialgram.feature.settings.component.SettingsPageColumn
 import kotlinx.coroutines.launch
+import app.materialgram.core.ui.animateItemSmooth
 
 /** Официальный бот Telegram: оформление Premium и покупка звёзд проходят там, а не в приложении. */
 private const val PREMIUM_BOT = "https://t.me/PremiumBot"
@@ -450,7 +451,9 @@ fun GiftSheet(
             }
             if (shown.isNotEmpty()) item { GiftSection("Контакты") }
             items(shown, key = { it.id }, contentType = { "gift-person" }) { c ->
-                GiftPerson(c.name, c.statusText, c.avatarFileId, repository) { open(c.id) }
+                Box(animateItemSmooth()) {
+                    GiftPerson(c.name, c.statusText, c.avatarFileId, repository) { open(c.id) }
+                }
             }
         }
     }

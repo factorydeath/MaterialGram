@@ -1,5 +1,6 @@
 package app.materialgram.feature.auth.ui
 
+import app.materialgram.core.ui.component.DialogActionButton
 import androidx.core.content.edit
 
 import android.app.Activity
@@ -8,8 +9,7 @@ import android.content.ContextWrapper
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
-import app.materialgram.core.ui.component.TextButton
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -94,7 +94,7 @@ class CallPermissionGate internal constructor(
         val proceed = {
             launch(phone, PhoneAuthSettingsFactory.missingPermissions(context))
         }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = proceed,
             title = { Text("Код подтверждения") },
             text = {
@@ -103,7 +103,7 @@ class CallPermissionGate internal constructor(
                         "телефона. Если откажетесь — код придёт в приложение Telegram или SMS.",
                 )
             },
-            confirmButton = { TextButton(onClick = proceed) { Text("Далее") } },
+            confirmButton = { DialogActionButton(text = "Далее", onClick = proceed) },
         )
     }
 

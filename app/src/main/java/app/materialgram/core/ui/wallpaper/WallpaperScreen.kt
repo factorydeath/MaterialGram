@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Add
+import app.materialgram.core.ui.component.dialogFadeIn
 import app.materialgram.core.ui.component.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -69,7 +70,7 @@ fun WallpaperDialog(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Surface(Modifier.fillMaxSize().dialogFadeIn(), color = MaterialTheme.colorScheme.background) {
             WallpaperScreen(onBack = onDismiss)
         }
     }

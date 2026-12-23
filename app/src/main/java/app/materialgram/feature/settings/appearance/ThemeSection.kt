@@ -56,6 +56,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.materialgram.core.ui.animateItemSmooth
 
 private fun ThemeMode.title(): String = when (this) {
     ThemeMode.System -> "Система"
@@ -153,12 +154,14 @@ fun ThemeSection(settings: SettingsRepository) {
                         below = {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(Accents.size, key = { it }, contentType = { "accent" }) { index ->
-                                    AccentSwatch(
-                                        color = Accents[index].color,
-                                        name = Accents[index].name,
-                                        selected = theme.customAccent == 0 && index == theme.accent,
-                                        onClick = { settings.setAccent(index) },
-                                    )
+                                    Box(animateItemSmooth()) {
+                                        AccentSwatch(
+                                            color = Accents[index].color,
+                                            name = Accents[index].name,
+                                            selected = theme.customAccent == 0 && index == theme.accent,
+                                            onClick = { settings.setAccent(index) },
+                                        )
+                                    }
                                 }
                                 // Свой цвет: открывает палитру.
                                 item(key = "custom") {

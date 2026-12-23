@@ -1,5 +1,6 @@
 package app.materialgram.feature.main.ui
 
+import app.materialgram.core.ui.component.DialogActionButton
 import app.materialgram.core.i18n.tr
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -80,10 +81,9 @@ import app.materialgram.core.ui.component.ExpressiveCheckbox
 import app.materialgram.core.ui.component.ExpressiveIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import app.materialgram.core.ui.component.TextButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import app.materialgram.feature.update.ui.UpdateAvailableDialog
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Notifications
@@ -798,7 +798,7 @@ fun MainScreen(
         if (confirmDelete) {
             var revokeAll by remember { mutableStateOf(true) }
             val hasPrivate = selectedChats.any { it.id > 0L }
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = { confirmDelete = false },
                 title = { Text("Удалить чаты?") },
                 text = {
@@ -825,12 +825,12 @@ fun MainScreen(
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    DialogActionButton(text = "Удалить", destructive = true, onClick = {
                         confirmDelete = false
                         chatListViewModel.deleteSelected(revoke = hasPrivate && revokeAll)
-                    }) { Text("Удалить") }
+                    })
                 },
-                dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
+                dismissButton = { DialogActionButton(text = "Отмена", onClick = { confirmDelete = false }, primary = false) },
             )
         }
 

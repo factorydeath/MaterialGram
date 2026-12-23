@@ -1,7 +1,9 @@
 package app.materialgram.core.ui
 
+import android.annotation.SuppressLint
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -103,3 +105,13 @@ fun Modifier.columnItemAppear(): Modifier {
         }
         .graphicsLayer { appearTransform(progress.value, direction, 0.5f) }
 }
+
+/**
+ * Плавное появление, исчезновение и перестановка элемента ленивого списка.
+ * На слабых устройствах анимация отключена, чтобы не нагружать кадры.
+ */
+// Фабрика модификатора живёт в области LazyItemScope (как и сам Modifier.animateItem), поэтому это не расширение Modifier.
+@SuppressLint("ModifierFactoryExtensionFunction")
+@Composable
+fun LazyItemScope.animateItemSmooth(): Modifier =
+    if (rememberDeviceTier() == DeviceTier.Low) Modifier else Modifier.animateItem()

@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,7 +33,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import app.materialgram.core.ui.component.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -62,6 +63,7 @@ import app.materialgram.feature.account.data.AccountEntry
 import app.materialgram.feature.account.data.AccountManager
 import app.materialgram.feature.chat.data.FileState
 import kotlinx.coroutines.flow.Flow
+import app.materialgram.core.ui.animateItemSmooth
 
 /*
  * Менеджер аккаунтов в стиле Material 3 Expressive (m3.material.io).
@@ -151,21 +153,23 @@ fun AccountManagerContent(
         ) {
             itemsIndexed(accounts, key = { _, acc -> acc.id }, contentType = { _, _ -> "account" }) { index, acc ->
                 val isActive = acc.id == activeId
-                AccountTile(
-                    account = acc,
-                    isActive = isActive,
-                    canRemove = !isActive && accounts.size > 1,
-                    first = index == 0,
-                    last = index == accounts.lastIndex,
-                    fileState = fileState,
-                    onClick = {
-                        if (!isActive) {
-                            onDismiss()
-                            accountManager.switchAndRestart(acc.id)
-                        }
-                    },
-                    onRemove = { removeTarget = acc },
-                )
+                Box(animateItemSmooth()) {
+                    AccountTile(
+                        account = acc,
+                        isActive = isActive,
+                        canRemove = !isActive && accounts.size > 1,
+                        first = index == 0,
+                        last = index == accounts.lastIndex,
+                        fileState = fileState,
+                        onClick = {
+                            if (!isActive) {
+                                onDismiss()
+                                accountManager.switchAndRestart(acc.id)
+                            }
+                        },
+                        onRemove = { removeTarget = acc },
+                    )
+                }
             }
         }
 
@@ -192,7 +196,7 @@ fun AccountManagerContent(
     }
 
     removeTarget?.let { acc ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { removeTarget = null },
             title = { Text("Убрать аккаунт?") },
             text = {

@@ -1,5 +1,6 @@
 package app.materialgram.feature.settings.telegram
 
+import app.materialgram.core.ui.component.DialogActionButton
 import app.materialgram.core.i18n.tr
 import android.content.Intent
 import android.net.Uri
@@ -12,11 +13,10 @@ import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.MaterialTheme
 import app.materialgram.core.i18n.Text
 import app.materialgram.core.ui.component.ReportErrorEffect
-import app.materialgram.core.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -74,7 +74,7 @@ fun TelegramHubScreen(
 
     if (askDialog) {
         val linkColor = MaterialTheme.colorScheme.primary
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { askDialog = false },
             title = { Text("Задать вопрос") },
             text = {
@@ -89,12 +89,12 @@ fun TelegramHubScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Спросить", onClick = {
                     askDialog = false
                     viewModel.openSupport(onOpenChat)
-                }) { Text("Спросить") }
+                })
             },
-            dismissButton = { TextButton(onClick = { askDialog = false }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { askDialog = false }, primary = false) },
         )
     }
 }

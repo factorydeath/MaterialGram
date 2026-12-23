@@ -1,5 +1,6 @@
 package app.materialgram.feature.settings.component
 
+import app.materialgram.core.ui.component.DialogActionButton
 import app.materialgram.core.i18n.tr
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -21,13 +22,11 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import app.materialgram.core.i18n.Text
-import app.materialgram.core.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -111,7 +110,7 @@ internal fun EditDialog(
     secretIndices: Set<Int> = emptySet(),
 ) {
     val values = remember { mutableStateListOf(*initial.toTypedArray()) }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(title)) },
         text = {
@@ -128,8 +127,8 @@ internal fun EditDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onConfirm(values.toList()) }) { Text(tr("Сохранить")) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
+        confirmButton = { DialogActionButton(text = tr("Сохранить"), onClick = { onConfirm(values.toList()) }) },
+        dismissButton = { DialogActionButton(text = tr("Отмена"), onClick = onDismiss, primary = false) },
     )
 }
 
@@ -143,7 +142,7 @@ internal fun <T> ChoiceDialog(
     onSelect: (T) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(title)) },
         text = {
@@ -157,7 +156,7 @@ internal fun <T> ChoiceDialog(
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
+        dismissButton = { DialogActionButton(text = tr("Отмена"), onClick = onDismiss, primary = false) },
     )
 }
 
@@ -193,16 +192,13 @@ internal fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(title)) },
         text = { Text(tr(text)) },
         confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) { Text(tr(confirmLabel)) }
+            DialogActionButton(text = tr(confirmLabel), onClick = onConfirm, destructive = true)
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
+        dismissButton = { DialogActionButton(text = tr("Отмена"), onClick = onDismiss, primary = false) },
     )
 }

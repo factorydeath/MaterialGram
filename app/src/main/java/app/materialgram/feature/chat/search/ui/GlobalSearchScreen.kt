@@ -46,6 +46,7 @@ import app.materialgram.feature.settings.component.segmentShape
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.flow.Flow
+import app.materialgram.core.ui.animateItemSmooth
 
 /**
  * Результаты поиска поверх списка чатов: свои чаты, контакты, глобальный поиск по публичным чатам и сообщения.
@@ -109,7 +110,7 @@ fun GlobalSearchScreen(
                 contentType = { _, _ -> "message-hit" },
             ) { index, hit ->
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = animateItemSmooth().fillMaxWidth(),
                     shape = segmentShape(index, state.messages.size),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
@@ -138,7 +139,7 @@ private fun LazyListScope.chatSection(
     item(key = "$key-title") { SectionTitle(title) }
     itemsIndexed(hits, key = { _, hit -> "$key-${hit.chatId}" }, contentType = { _, _ -> "chat-hit" }) { index, hit ->
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = animateItemSmooth().fillMaxWidth(),
             shape = segmentShape(index, hits.size),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {

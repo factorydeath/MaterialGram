@@ -5,6 +5,7 @@
 
 package app.materialgram.feature.gift.ui
 
+import app.materialgram.core.ui.component.DialogActionButton
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,7 +41,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import app.materialgram.core.ui.component.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -547,7 +548,7 @@ fun GiftMarketplaceSheet(
         val minimum = info?.minBid ?: 100L
         var bidText by remember(info?.minBid) { mutableStateOf(minimum.toString()) }
         val bid = bidText.toLongOrNull() ?: 0L
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { auctionEntry = null },
             title = { Text(tr("Аукцион: {0}", entry.title)) },
             text = {
@@ -628,7 +629,7 @@ fun GiftMarketplaceSheet(
                     ) { Text(tr("Сделать ставку")) }
                 }
             },
-            dismissButton = { TextButton(onClick = { auctionEntry = null }) { Text(tr("Закрыть")) } },
+            dismissButton = { DialogActionButton(text = tr("Закрыть"), onClick = { auctionEntry = null }, primary = false) },
         )
     }
 

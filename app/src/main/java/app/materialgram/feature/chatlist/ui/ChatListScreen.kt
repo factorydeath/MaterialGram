@@ -4,6 +4,7 @@ import app.materialgram.core.i18n.tr
 import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import app.materialgram.core.ui.animateItemSmooth
 import app.materialgram.core.ui.rememberReduceMotion
 import app.materialgram.core.settings.SwipeAction
 import androidx.compose.ui.graphics.graphicsLayer
@@ -190,25 +191,31 @@ fun ChatListScreen(
         ) {
             if (showSupportBanner) {
                 item(key = "support-banner", contentType = "support-banner") {
-                    SupportBanner(
-                        onOpen = { openLink(SUPPORT_CHAT_URL) },
-                        onDismiss = { supportStore.dismiss() },
-                        modifier = Modifier.padding(bottom = 6.dp),
-                    )
+                    Box(animateItemSmooth()) {
+                        SupportBanner(
+                            onOpen = { openLink(SUPPORT_CHAT_URL) },
+                            onDismiss = { supportStore.dismiss() },
+                            modifier = Modifier.padding(bottom = 6.dp),
+                        )
+                    }
                 }
             }
             item(key = "plugin-header", contentType = "plugin-header") {
-                app.materialgram.plugin.PluginSlot(
-                    app.materialgram.plugin.PluginUi.CHAT_LIST_HEADER,
-                    Modifier.padding(bottom = 6.dp),
-                )
+                Box(animateItemSmooth()) {
+                    app.materialgram.plugin.PluginSlot(
+                        app.materialgram.plugin.PluginUi.CHAT_LIST_HEADER,
+                        Modifier.padding(bottom = 6.dp),
+                    )
+                }
             }
             if (key == null && query.isBlank() && archivedChats.isNotEmpty() && onOpenArchive != null) {
                 item(key = "archive-entry", contentType = "archive-entry") {
-                    ArchiveEntryRow(
-                        archived = archivedChats,
-                        onClick = onOpenArchive,
-                    )
+                    Box(animateItemSmooth()) {
+                        ArchiveEntryRow(
+                            archived = archivedChats,
+                            onClick = onOpenArchive,
+                        )
+                    }
                 }
             }
             itemsIndexed(

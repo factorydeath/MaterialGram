@@ -1,5 +1,6 @@
 package app.materialgram.feature.chat.ui
 
+import app.materialgram.core.ui.component.DialogActionButton
 import app.materialgram.core.i18n.tr
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -29,7 +30,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.RocketLaunch
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -50,7 +51,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.materialgram.core.ui.component.LocalOpenLink
-import app.materialgram.core.ui.component.TextButton
 import app.materialgram.feature.chat.data.InlineButton
 import app.materialgram.feature.chat.data.InlineButtonKind
 import app.materialgram.feature.miniapp.ui.LocalOpenMiniApp
@@ -179,10 +179,10 @@ fun InlineKeyboard(
     }
 
     alertText?.let { text ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { alertText = null },
             text = { Text(text) },
-            confirmButton = { TextButton(onClick = { alertText = null }) { Text("OK") } },
+            confirmButton = { DialogActionButton(text = "OK", onClick = { alertText = null }) },
         )
     }
 }

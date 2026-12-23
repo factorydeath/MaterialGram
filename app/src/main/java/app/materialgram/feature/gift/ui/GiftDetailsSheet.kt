@@ -5,6 +5,7 @@
 
 package app.materialgram.feature.gift.ui
 
+import app.materialgram.core.ui.component.DialogActionButton
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -50,7 +51,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import app.materialgram.core.ui.component.ExpressiveCheckbox
 import app.materialgram.core.ui.format.formatStars
 import app.materialgram.core.ui.format.formatThousands
@@ -92,7 +93,6 @@ import app.materialgram.core.ui.component.Button
 import app.materialgram.core.ui.component.FilledTonalButton
 import app.materialgram.core.ui.component.LocalOpenLink
 import app.materialgram.core.ui.component.OutlinedButton
-import app.materialgram.core.ui.component.TextButton
 import app.materialgram.feature.chat.data.ChatRepository
 import app.materialgram.feature.gift.data.GiftRepository
 import app.materialgram.feature.gift.data.ProfileGiftUi
@@ -530,7 +530,7 @@ internal fun GiftDetailsContent(
     }
 
     if (showUpgradeConfirm && profileGift != null) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showUpgradeConfirm = false },
             title = { Text(tr("Улучшить подарок до NFT")) },
             text = {
@@ -555,20 +555,20 @@ internal fun GiftDetailsContent(
                 }
             },
             confirmButton = {
-                Button(onClick = {
+                DialogActionButton(text = tr("Улучшить"), onClick = {
                     showUpgradeConfirm = false
                     runAction(tr("Подарок улучшен до коллекционного NFT!"), closeAfter = true) {
                         giftRepository.upgradeGift(profileGift.receivedGiftId, keepOriginalOnUpgrade, profileGift.upgradeStarCount)
                     }
-                }) { Text(tr("Улучшить")) }
+                })
             },
-            dismissButton = { TextButton(onClick = { showUpgradeConfirm = false }) { Text(tr("Отмена")) } },
+            dismissButton = { DialogActionButton(text = tr("Отмена"), onClick = { showUpgradeConfirm = false }, primary = false) },
         )
     }
 
     if (showSellResaleDialog && profileGift != null) {
         var starsText by remember { mutableStateOf((up?.resaleStars ?: 250L).toString()) }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showSellResaleDialog = false },
             title = { Text(tr("Выставить на маркет")) },
             text = {
@@ -590,17 +590,14 @@ internal fun GiftDetailsContent(
             },
             confirmButton = {
                 val price = starsText.toLongOrNull() ?: 0L
-                Button(
-                    enabled = price > 0L,
-                    onClick = {
+                DialogActionButton(text = tr("Выставить"), onClick = {
                         showSellResaleDialog = false
                         runAction(tr("Выставлено на маркет за ⭐ {0}", formatStars(price))) {
                             giftRepository.setResalePrice(profileGift.receivedGiftId, price)
                         }
-                    },
-                ) { Text(tr("Выставить")) }
+                    }, enabled = price > 0L)
             },
-            dismissButton = { TextButton(onClick = { showSellResaleDialog = false }) { Text(tr("Отмена")) } },
+            dismissButton = { DialogActionButton(text = tr("Отмена"), onClick = { showSellResaleDialog = false }, primary = false) },
         )
     }
 

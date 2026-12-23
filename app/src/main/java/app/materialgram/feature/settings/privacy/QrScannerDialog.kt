@@ -1,5 +1,6 @@
 package app.materialgram.feature.settings.privacy
 
+import app.materialgram.core.ui.component.dialogFadeIn
 import app.materialgram.core.i18n.tr
 import android.Manifest
 import android.content.pm.PackageManager
@@ -52,7 +53,7 @@ fun QrScannerDialog(onResult: (String) -> Unit, onDismiss: () -> Unit) {
     LaunchedEffect(Unit) { if (!granted) launcher.launch(Manifest.permission.CAMERA) }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Box(Modifier.fillMaxSize().dialogFadeIn().background(Color.Black)) {
             if (granted) {
                 QrCameraPreview(
                     onQr = { text -> if (text.startsWith(LoginLinkPrefix)) onResult(text) },

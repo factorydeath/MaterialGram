@@ -135,7 +135,7 @@ import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import app.materialgram.core.ui.component.ExpressiveCheckbox
 import androidx.compose.material3.Surface
 import androidx.compose.material3.DropdownMenu
@@ -228,7 +228,6 @@ import app.materialgram.core.ui.component.LoadingIndicator
 import app.materialgram.core.ui.component.LocalOpenLink
 import app.materialgram.core.ui.component.LocalOpenUsername
 import app.materialgram.core.ui.component.ReportErrorEffect
-import app.materialgram.core.ui.component.TextButton
 import app.materialgram.core.ui.format.formatStars
 import app.materialgram.core.ui.component.openExternally
 import app.materialgram.feature.badge.ui.MaterialGramBadge

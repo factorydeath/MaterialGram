@@ -1,5 +1,6 @@
 package app.materialgram.feature.settings.general
 
+import app.materialgram.core.ui.component.DialogActionButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,12 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
+import app.materialgram.core.ui.component.AppDialog
 import app.materialgram.core.ui.component.ExpressiveCheckbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import app.materialgram.core.ui.component.TextButton
 import app.materialgram.core.ui.component.ExpressiveTriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,7 +49,7 @@ internal fun ClearCacheDialog(
     fun toggleAll() { selected = if (all) emptySet() else CacheCategory.entries.toSet() }
     fun toggle(c: CacheCategory) { selected = if (c in selected) selected - c else selected + c }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text("Что очистить?") },
         text = {
@@ -100,13 +99,9 @@ internal fun ClearCacheDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = { onConfirm(selected) },
-                enabled = selected.isNotEmpty(),
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) { Text("Очистить") }
+            DialogActionButton(text = "Очистить", onClick = { onConfirm(selected) }, enabled = selected.isNotEmpty(), destructive = true)
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { DialogActionButton(text = "Отмена", onClick = onDismiss, primary = false) },
     )
 }
 

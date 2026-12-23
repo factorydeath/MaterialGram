@@ -2,6 +2,7 @@
 
 package app.materialgram.feature.profile.ui
 
+import app.materialgram.core.ui.component.DialogActionButton
 import androidx.core.net.toUri
 
 import app.materialgram.core.i18n.tr
@@ -114,8 +115,7 @@ import app.materialgram.feature.gift.ui.GiftMarketplaceSheet
 import app.materialgram.feature.gift.ui.ProfileGiftGridCard
 import app.materialgram.core.ui.component.LoadingIndicator
 import app.materialgram.core.ui.format.formatStars
-import androidx.compose.material3.AlertDialog
-import app.materialgram.core.ui.component.Button
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -129,7 +129,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import app.materialgram.core.i18n.Text
 import androidx.compose.material3.toShape
-import app.materialgram.core.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -822,17 +821,17 @@ fun ProfileScreen(
 
     if (confirmLeave) {
         val title = state.details?.title.orEmpty()
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirmLeave = false },
             title = { Text(tr("Покинуть «{0}»?", title)) },
             text = { Text("Вы перестанете получать сообщения из этого чата.") },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Покинуть", destructive = true, onClick = {
                     confirmLeave = false
                     viewModel.leave()
-                }) { Text("Покинуть") }
+                })
             },
-            dismissButton = { TextButton(onClick = { confirmLeave = false }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { confirmLeave = false }, primary = false) },
         )
     }
 
@@ -840,7 +839,7 @@ fun ProfileScreen(
         val emojis = remember(state.emojiSets) {
             state.emojiSets.flatMap { it.stickers }.filter { it.customEmojiId != 0L }
         }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showEmojiStatus = false },
             title = { Text("Эмодзи-статус") },
             text = {
@@ -887,18 +886,18 @@ fun ProfileScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Убрать", destructive = true, onClick = {
                     showEmojiStatus = false
                     viewModel.setOwnEmojiStatus(null)
-                }) { Text("Убрать") }
+                })
             },
-            dismissButton = { TextButton(onClick = { showEmojiStatus = false }) { Text("Закрыть") } },
+            dismissButton = { DialogActionButton(text = "Закрыть", onClick = { showEmojiStatus = false }, primary = false) },
         )
     }
 
     if (showAccentColors) {
         val accentColors by viewModel.chatRepository.profileAccentColors.collectAsState()
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showAccentColors = false },
             title = { Text("Цвет профиля") },
             text = {
@@ -940,18 +939,18 @@ fun ProfileScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Сбросить", onClick = {
                     showAccentColors = false
                     viewModel.setProfileAccentColor(-1)
-                }) { Text("Сбросить") }
+                })
             },
-            dismissButton = { TextButton(onClick = { showAccentColors = false }) { Text("Закрыть") } },
+            dismissButton = { DialogActionButton(text = "Закрыть", onClick = { showAccentColors = false }, primary = false) },
         )
     }
 
     if (showPublicChats) {
         val chats = state.publicChats
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showPublicChats = false },
             title = { Text("Мои каналы") },
             text = {
@@ -998,13 +997,13 @@ fun ProfileScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showPublicChats = false }) { Text("Закрыть") } },
+            confirmButton = { DialogActionButton(text = "Закрыть", onClick = { showPublicChats = false }) },
         )
     }
 
     if (showAutoDelete) {
         val periods = listOf(0 to "Выкл", 86_400 to "1 день", 604_800 to "1 неделя", 2_592_000 to "1 месяц")
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showAutoDelete = false },
             title = { Text("Автоудаление сообщений") },
             text = {
@@ -1029,40 +1028,40 @@ fun ProfileScreen(
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(onClick = { showAutoDelete = false }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { showAutoDelete = false }, primary = false) },
         )
     }
 
     confirmCallVideo?.let { video ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirmCallVideo = null },
             icon = { Icon(if (video) Icons.Filled.Videocam else Icons.Filled.Call, contentDescription = null) },
             title = { Text(if (video) "Начать видеозвонок?" else "Позвонить?") },
             text = { Text(tr("Вы собираетесь позвонить собеседнику «{0}».", details?.title.orEmpty())) },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = if (video) "Видеозвонок" else "Позвонить", onClick = {
                     confirmCallVideo = null
                     proceedCall(video)
-                }) { Text(if (video) "Видеозвонок" else "Позвонить") }
+                })
             },
-            dismissButton = { TextButton(onClick = { confirmCallVideo = null }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { confirmCallVideo = null }, primary = false) },
         )
     }
 
     if (confirmBlockUser) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirmBlockUser = false },
             icon = { Icon(Icons.Filled.Block, contentDescription = null) },
             title = { Text("Заблокировать пользователя?") },
             text = { Text(tr("Пользователь «{0}» не сможет писать вам сообщения и звонить.", details?.title.orEmpty())) },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Заблокировать", destructive = true, onClick = {
                     confirmBlockUser = false
                     viewModel.setBlocked(true)
                     Toast.makeText(context, tr("Пользователь заблокирован"), Toast.LENGTH_SHORT).show()
-                }) { Text("Заблокировать") }
+                })
             },
-            dismissButton = { TextButton(onClick = { confirmBlockUser = false }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { confirmBlockUser = false }, primary = false) },
         )
     }
 }
@@ -1526,7 +1525,7 @@ private fun ProfileQrDialog(title: String, link: String, onDismiss: () -> Unit) 
             )
         }.getOrNull()
     }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         text = {
@@ -1569,19 +1568,19 @@ private fun ProfileQrDialog(title: String, link: String, onDismiss: () -> Unit) 
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            DialogActionButton(text = tr("Поделиться"), onClick = {
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
                 try {
                     context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 } catch (_: ActivityNotFoundException) {
                     copyText(context, link)
                 }
-            }) { Text(tr("Поделиться")) }
+            })
         },
         dismissButton = {
             Row {
-                TextButton(onClick = { copyText(context, link) }) { Text(tr("Копировать")) }
-                TextButton(onClick = onDismiss) { Text(tr("Закрыть")) }
+                DialogActionButton(text = tr("Копировать"), onClick = { copyText(context, link) }, primary = false)
+                DialogActionButton(text = tr("Закрыть"), onClick = onDismiss, primary = false)
             }
         },
     )
@@ -2028,7 +2027,7 @@ private fun ImportMusicDialog(
 ) {
     val context = LocalContext.current
     var link by remember { mutableStateOf("") }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text("Добавить музыку по ссылке") },
         text = {
@@ -2067,15 +2066,14 @@ private fun ImportMusicDialog(
             }
         },
         confirmButton = {
-            Button(
+            DialogActionButton(
+                text = "Добавить",
                 onClick = { onImport(link) },
                 enabled = !busy && link.isNotBlank(),
-            ) {
-                Text("Добавить")
-            }
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) { Text("Отмена") }
+            DialogActionButton(text = "Отмена", onClick = onDismiss, enabled = !busy, primary = false)
         },
     )
 }

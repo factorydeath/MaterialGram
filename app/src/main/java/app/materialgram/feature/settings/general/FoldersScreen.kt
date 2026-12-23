@@ -1,5 +1,6 @@
 package app.materialgram.feature.settings.general
 
+import app.materialgram.core.ui.component.DialogActionButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,14 +15,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material3.AlertDialog
-import app.materialgram.core.ui.component.Button
+import app.materialgram.core.ui.component.AppDialog
 import app.materialgram.core.ui.component.ExpressiveCheckbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import app.materialgram.core.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -84,7 +83,7 @@ fun FoldersScreen(viewModel: SettingsDetailsViewModel, contentPadding: PaddingVa
 
     editing?.let { initial ->
         var cfg by remember(initial) { mutableStateOf(initial) }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { editing = null },
             title = { Text(if (cfg.id > 0) tr("Изменить папку") else tr("Новая папка")) },
             text = {
@@ -110,12 +109,13 @@ fun FoldersScreen(viewModel: SettingsDetailsViewModel, contentPadding: PaddingVa
                 }
             },
             confirmButton = {
-                Button(
+                DialogActionButton(
+                    text = "Сохранить",
                     enabled = cfg.title.isNotBlank(),
                     onClick = { viewModel.saveFolder(cfg) { editing = null } },
-                ) { Text("Сохранить") }
+                )
             },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { editing = null }, primary = false) },
         )
     }
 }

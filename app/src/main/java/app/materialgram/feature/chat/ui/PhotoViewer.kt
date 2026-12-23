@@ -1,6 +1,11 @@
 package app.materialgram.feature.chat.ui
 
+import app.materialgram.core.ui.component.dialogFadeIn
+import app.materialgram.core.ui.component.DialogActionButton
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.spring
 import app.materialgram.core.i18n.tr
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -116,19 +121,19 @@ fun PhotoViewer(
     LaunchedEffect(pagerState.currentPage) { zoomed = false }
     var confirmDelete by remember { mutableStateOf(false) }
     if (confirmDelete) {
-        androidx.compose.material3.AlertDialog(
+        app.materialgram.core.ui.component.AppDialog(
             onDismissRequest = { confirmDelete = false },
             icon = { Icon(Icons.Filled.Delete, contentDescription = null) },
             title = { Text(tr("Удалить аватарку?")) },
             text = { Text(tr("Это фото будет удалено из вашего профиля.")) },
             confirmButton = {
-                app.materialgram.core.ui.component.TextButton(onClick = {
+                DialogActionButton(text = tr("Удалить"), onClick = {
                     confirmDelete = false
                     items.getOrNull(pagerState.currentPage)?.let { onDelete?.invoke(it) }
-                }) { Text(tr("Удалить")) }
+                })
             },
             dismissButton = {
-                app.materialgram.core.ui.component.TextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) }
+                DialogActionButton(text = tr("Отмена"), onClick = { confirmDelete = false }, primary = false)
             },
         )
     }
@@ -139,7 +144,7 @@ fun PhotoViewer(
     ) {
         BackHandler(onBack = onDismiss)
         app.materialgram.core.ui.SecureWindowEffect()
-        SystemBarsGlass(Modifier.fillMaxSize(), background = Color.Black) {
+        SystemBarsGlass(Modifier.fillMaxSize().dialogFadeIn(), background = Color.Black) {
             // Источник для размытия: только фото, без счётчика и кнопки.
             Box(Modifier.fillMaxSize().backdropSource(backdrop)) {
                 HorizontalPager(
@@ -260,6 +265,7 @@ private fun ZoomablePhoto(
     var scale by remember(media.fileId) { mutableFloatStateOf(1f) }
     var offset by remember(media.fileId) { mutableStateOf(Offset.Zero) }
     var dismissDragY by remember(media.fileId) { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(isCurrent) {
         if (!isCurrent) {
@@ -281,10 +287,22 @@ private fun ZoomablePhoto(
                         if (scale <= 1.02f && kotlin.math.abs(dismissDragY) > 180f) {
                             onDismiss()
                         } else {
-                            dismissDragY = 0f
+                            scope.launch {
+                                Animatable(dismissDragY).animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(dampingRatio = 0.8f, stiffness = 420f),
+                                ) { dismissDragY = value }
+                            }
                         }
                     },
-                    onDragCancel = { dismissDragY = 0f },
+                    onDragCancel = {
+                        scope.launch {
+                            Animatable(dismissDragY).animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(dampingRatio = 0.8f, stiffness = 420f),
+                            ) { dismissDragY = value }
+                        }
+                    },
                 ) { change, dragAmount ->
                     if (scale <= 1.02f) {
                         dismissDragY += dragAmount
@@ -338,11 +356,22 @@ private fun ZoomablePhoto(
                                 }
                             },
                             onDoubleTap = {
-                                if (scale > 1.02f) {
-                                    scale = 1f
-                                    offset = Offset.Zero
-                                } else {
-                                    scale = 2.5f
+                                scope.launch {
+                                    if (scale > 1.02f) {
+                                        Animatable(scale).animateTo(
+                                            targetValue = 1f,
+                                            animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+                                        ) { scale = value }
+                                        Animatable(offset, Offset.VectorConverter).animateTo(
+                                            targetValue = Offset.Zero,
+                                            animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+                                        ) { offset = value }
+                                    } else {
+                                        Animatable(scale).animateTo(
+                                            targetValue = 2.5f,
+                                            animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+                                        ) { scale = value }
+                                    }
                                 }
                             },
                         )

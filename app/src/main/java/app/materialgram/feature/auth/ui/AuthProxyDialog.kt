@@ -1,5 +1,6 @@
 package app.materialgram.feature.auth.ui
 
+import app.materialgram.core.ui.component.DialogActionButton
 import app.materialgram.core.i18n.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,7 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -40,7 +41,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.materialgram.core.settings.ProxyEntry
 import app.materialgram.core.ui.component.Button
-import app.materialgram.core.ui.component.TextButton
 
 /**
  * Список сохранённых прокси: выбор активного (радио-кнопка), правка, удаление, добавление нового.
@@ -60,7 +60,7 @@ internal fun ProxyManagerDialog(
     var editing by remember { mutableStateOf<ProxyEntry?>(null) }
     var adding by remember { mutableStateOf(false) }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text("Прокси") },
         text = {
@@ -103,7 +103,7 @@ internal fun ProxyManagerDialog(
             }
         },
         confirmButton = { Button(onClick = { adding = true }) { Text("Добавить прокси") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+        dismissButton = { DialogActionButton(text = "Закрыть", onClick = onDismiss, primary = false) },
     )
 
     if (adding) {
@@ -198,7 +198,7 @@ internal fun ProxyEditDialog(
     var pass by remember { mutableStateOf(initial?.pass.orEmpty()) }
     val valid = server.isNotBlank() && port.toIntOrNull() in 1..65535
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "Новый прокси" else "Изменить прокси") },
         text = {
@@ -248,7 +248,8 @@ internal fun ProxyEditDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            DialogActionButton(
+                text = "Сохранить",
                 enabled = valid,
                 onClick = {
                     onConfirm(
@@ -262,8 +263,8 @@ internal fun ProxyEditDialog(
                         ),
                     )
                 },
-            ) { Text("Сохранить") }
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { DialogActionButton(text = "Отмена", onClick = onDismiss, primary = false) },
     )
 }

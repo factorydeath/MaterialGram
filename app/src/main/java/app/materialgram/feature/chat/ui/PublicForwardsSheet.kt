@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.Flow
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import app.materialgram.core.ui.animateItemSmooth
 
 /**
  * Лист «Публикации»: публичные репосты поста канала в другие каналы и истории.
@@ -124,13 +125,15 @@ fun PublicForwardsSheet(
                         },
                         contentType = { "public-forward" },
                     ) { item ->
-                        PublicForwardRow(
-                            item = item,
-                            fileState = fileState,
-                            onClick = (item as? PublicForwardItem.Post)?.let { post ->
-                                ({ onOpenPost(post.chatId, post.messageId) })
-                            },
-                        )
+                        Box(animateItemSmooth()) {
+                            PublicForwardRow(
+                                item = item,
+                                fileState = fileState,
+                                onClick = (item as? PublicForwardItem.Post)?.let { post ->
+                                    ({ onOpenPost(post.chatId, post.messageId) })
+                                },
+                            )
+                        }
                     }
                     if (state.error != null) {
                         item("error") {

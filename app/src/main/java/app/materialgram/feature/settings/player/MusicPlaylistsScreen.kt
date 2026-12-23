@@ -2,6 +2,7 @@
 
 package app.materialgram.feature.settings.player
 
+import app.materialgram.core.ui.component.DialogActionButton
 import app.materialgram.core.ui.lazyItemAppear
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +34,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import app.materialgram.core.ui.component.Button
 import app.materialgram.core.ui.component.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -371,18 +372,18 @@ internal fun PlaylistDetail(id: String, contentPadding: PaddingValues, onBack: (
         )
     }
     if (deleting) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { deleting = false },
             title = { Text("Удалить плейлист?") },
             text = { Text(name) },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Удалить", destructive = true, onClick = {
                     deleting = false
                     onBack()
                     PlaylistStore.delete(id)
-                }) { Text("Удалить") }
+                })
             },
-            dismissButton = { TextButton(onClick = { deleting = false }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { deleting = false }, primary = false) },
         )
     }
 }

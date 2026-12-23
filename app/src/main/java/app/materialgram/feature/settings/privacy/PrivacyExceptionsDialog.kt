@@ -1,5 +1,6 @@
 package app.materialgram.feature.settings.privacy
 
+import app.materialgram.core.ui.component.DialogActionButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,13 +15,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -73,7 +73,7 @@ fun PrivacyExceptionsDialog(
             .sortedBy { it.title.lowercase() }
     }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(key.title) },
         text = {
@@ -147,16 +147,19 @@ fun PrivacyExceptionsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                onSave(
-                    PrivacyExceptions(
-                        allowUsers = allowUsers, restrictUsers = restrictUsers,
-                        allowChats = allowChats, restrictChats = restrictChats,
-                    ),
-                )
-            }) { Text(tr("Сохранить")) }
+            DialogActionButton(
+                text = tr("Сохранить"),
+                onClick = {
+                    onSave(
+                        PrivacyExceptions(
+                            allowUsers = allowUsers, restrictUsers = restrictUsers,
+                            allowChats = allowChats, restrictChats = restrictChats,
+                        ),
+                    )
+                },
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
+        dismissButton = { DialogActionButton(text = tr("Отмена"), onClick = onDismiss, primary = false) },
     )
 }
 

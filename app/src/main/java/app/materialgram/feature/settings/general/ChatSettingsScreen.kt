@@ -2,6 +2,7 @@
 
 package app.materialgram.feature.settings.general
 
+import app.materialgram.core.ui.component.DialogActionButton
 import app.materialgram.core.i18n.tr
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
@@ -64,13 +65,12 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.Vibration
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import app.materialgram.core.i18n.Text
-import app.materialgram.core.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -810,7 +810,7 @@ private fun SwipeActionPicker(selected: SwipeAction, onSelect: (SwipeAction) -> 
 
 @Composable
 private fun NameColorDialog(selected: Int, onSelect: (Int) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text("Цвет имени") },
         text = {
@@ -838,7 +838,7 @@ private fun NameColorDialog(selected: Int, onSelect: (Int) -> Unit, onDismiss: (
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { DialogActionButton(text = "Отмена", onClick = onDismiss, primary = false) },
     )
 }
 
@@ -856,7 +856,7 @@ private fun BubbleColorDot(value: Long) {
 
 @Composable
 private fun BubbleColorDialog(title: String, selected: Long, onSelect: (Long) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -887,7 +887,7 @@ private fun BubbleColorDialog(title: String, selected: Long, onSelect: (Long) ->
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onSelect(0L) }) { Text("По умолчанию") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        confirmButton = { DialogActionButton(text = "По умолчанию", onClick = { onSelect(0L) }) },
+        dismissButton = { DialogActionButton(text = "Отмена", onClick = onDismiss, primary = false) },
     )
 }

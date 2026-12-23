@@ -1,5 +1,6 @@
 package app.materialgram.feature.settings.general
 
+import app.materialgram.core.ui.component.DialogActionButton
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,7 +26,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import app.materialgram.core.i18n.AppLanguage
 import app.materialgram.core.i18n.Localization
 import app.materialgram.core.i18n.tr
-import app.materialgram.core.ui.component.TextButton
 import app.materialgram.feature.settings.component.ConfirmDialog
 import app.materialgram.feature.settings.component.EditDialog
 import app.materialgram.feature.settings.component.SectionLabel
@@ -141,7 +141,7 @@ private fun CreateLanguageDialog(
 ) {
     var name by remember { mutableStateOf("") }
     var base by remember { mutableStateOf(Localization.current) }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("Новая локализация")) },
         text = {
@@ -174,9 +174,9 @@ private fun CreateLanguageDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onCreate(name, base) }, enabled = name.isNotBlank()) { Text(tr("Создать")) }
+            DialogActionButton(text = tr("Создать"), onClick = { onCreate(name, base) }, enabled = name.isNotBlank())
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
+        dismissButton = { DialogActionButton(text = tr("Отмена"), onClick = onDismiss, primary = false) },
     )
 }
 

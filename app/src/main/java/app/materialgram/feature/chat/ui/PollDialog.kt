@@ -41,7 +41,8 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Poll
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.dialogFadeIn
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.FloatingActionButtonMenuScope
@@ -130,7 +131,7 @@ fun PollDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Surface(Modifier.fillMaxSize().dialogFadeIn(), color = MaterialTheme.colorScheme.surface) {
             Column(
                 Modifier
                     .fillMaxSize()

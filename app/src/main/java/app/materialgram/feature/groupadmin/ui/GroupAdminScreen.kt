@@ -1,5 +1,6 @@
 package app.materialgram.feature.groupadmin.ui
 
+import app.materialgram.core.ui.component.DialogActionButton
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -51,7 +52,7 @@ import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import app.materialgram.core.ui.component.ExpressiveCheckbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -119,6 +120,7 @@ import app.materialgram.feature.settings.component.segmentShape
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.flow.Flow
+import app.materialgram.core.ui.animateItemSmooth
 
 /**
  * Управление группой или каналом (порт ChannelAdminLogActivity / MemberRequestsActivity / ManageLinksActivity
@@ -267,7 +269,7 @@ fun GroupAdminScreen(
         var priceText by remember { mutableStateOf(state.paidPrice.toString()) }
         val price = priceText.toLongOrNull()
         val valid = price != null && price in 0..10_000L
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showPaidPrice = false },
             title = { Text("Платные сообщения") },
             text = {
@@ -298,23 +300,20 @@ fun GroupAdminScreen(
                 }
             },
             confirmButton = {
-                TextButton(
-                    enabled = valid,
-                    onClick = {
-                        val value = price ?: return@TextButton
+                DialogActionButton(text = "Сохранить", onClick = {
+                        val value = price ?: return@DialogActionButton
                         showPaidPrice = false
                         viewModel.setPaidPrice(value)
-                    },
-                ) { Text("Сохранить") }
+                    }, enabled = valid)
             },
-            dismissButton = { TextButton(onClick = { showPaidPrice = false }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { showPaidPrice = false }, primary = false) },
         )
     }
 
     if (showReactions) {
         var all by remember { mutableStateOf(state.reactionsEmojis == null) }
         var selected by remember { mutableStateOf(state.reactionsEmojis?.toSet() ?: emptySet()) }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showReactions = false },
             title = { Text("Реакции") },
             text = {
@@ -337,20 +336,17 @@ fun GroupAdminScreen(
                 }
             },
             confirmButton = {
-                TextButton(
-                    enabled = all || selected.isNotEmpty(),
-                    onClick = {
+                DialogActionButton(text = "Сохранить", onClick = {
                         showReactions = false
                         viewModel.setReactions(if (all) null else selected.toList())
-                    },
-                ) { Text("Сохранить") }
+                    }, enabled = all || selected.isNotEmpty())
             },
-            dismissButton = { TextButton(onClick = { showReactions = false }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { showReactions = false }, primary = false) },
         )
     }
 
     if (showDiscussion) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showDiscussion = false },
             title = { Text("Группа обсуждения") },
             text = {
@@ -396,7 +392,7 @@ fun GroupAdminScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showDiscussion = false }) { Text("Закрыть") } },
+            confirmButton = { DialogActionButton(text = "Закрыть", onClick = { showDiscussion = false }) },
         )
     }
 
@@ -531,9 +527,9 @@ private fun EmptyState(icon: ImageVector, text: String) {
 
 /** Сегментированная плитка списка: у крайних элементов крупнее внешние углы, между плитками узкий зазор. */
 @Composable
-private fun SegmentTile(index: Int, count: Int, content: @Composable () -> Unit) {
+private fun SegmentTile(index: Int, count: Int, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Surface(
-        Modifier.fillMaxWidth(),
+        modifier.fillMaxWidth(),
         shape = segmentShape(index, count),
         color = plateColor(PlateArea.Settings),
     ) { content() }
@@ -578,6 +574,7 @@ private fun MembersTab(
             ) {
                 items(permissions.availableFilters, key = { it.name }, contentType = { "permission-filter" }) { filter ->
                     FilterChip(
+                        modifier = animateItemSmooth(),
                         selected = state.memberFilter == filter,
                         onClick = { onFilter(filter) },
                         label = { Text(tr(filter.title)) },
@@ -628,7 +625,7 @@ private fun MembersTab(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         itemsIndexed(members, key = { _, m -> m.memberKey }, contentType = { _, _ -> "member" }) { index, member ->
-                            SegmentTile(index, members.size) {
+                            SegmentTile(index, members.size, animateItemSmooth()) {
                                 MemberRow(member, fileState) { onMemberClick(member) }
                             }
                         }
@@ -820,7 +817,7 @@ private fun PromoteDialog(
     var rights by remember(member.memberKey) {
         mutableStateOf(member.rights ?: AdminRightsState.defaults(kind))
     }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Filled.AdminPanelSettings, null) },
         title = { Text(if (member.isAdmin) "Права администратора" else "Сделать администратором") },
@@ -905,12 +902,13 @@ private fun PromoteDialog(
             }
         },
         confirmButton = {
-            Button(
+            DialogActionButton(
+                text = "Сохранить",
                 onClick = { onSave(rights.maskedFor(kind)) },
                 enabled = kind == ManagedChatKind.BASIC_GROUP || rights.hasAnyRight,
-            ) { Text("Сохранить") }
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { DialogActionButton(text = "Отмена", onClick = onDismiss, primary = false) },
     )
 }
 
@@ -946,7 +944,7 @@ private fun BanMemberDialog(
     var lifetime by remember { mutableStateOf(BanLifetime.FOREVER) }
     var revoke by remember { mutableStateOf(true) }
     val basic = kind == ManagedChatKind.BASIC_GROUP
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Filled.Block, null) },
         title = { Text(if (basic) "Удалить участника" else "Забанить участника") },
@@ -975,13 +973,13 @@ private fun BanMemberDialog(
             }
         },
         confirmButton = {
-            Button(onClick = {
+            DialogActionButton(text = if (basic) "Удалить" else "Забанить", onClick = {
                 val until = if (basic || lifetime.seconds == 0) 0
                 else (System.currentTimeMillis() / 1000).toInt() + lifetime.seconds
                 onBan(until, if (basic) revoke else true)
-            }) { Text(if (basic) "Удалить" else "Забанить") }
+            })
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { DialogActionButton(text = "Отмена", onClick = onDismiss, primary = false) },
     )
 }
 
@@ -995,7 +993,7 @@ private fun AddMembersDialog(
 ) {
     var selected by remember { mutableStateOf<Map<Long, UserCandidate>>(emptyMap()) }
     val limit = 20
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Filled.PersonAdd, null) },
         title = { Text("Добавить участников") },
@@ -1029,7 +1027,7 @@ private fun AddMembersDialog(
                             val checked = candidate.userId in selected
                             val enabled = checked || selected.size < limit
                             Row(
-                                Modifier
+                                animateItemSmooth()
                                     .fillMaxWidth()
                                     .toggleable(
                                         value = checked,
@@ -1084,11 +1082,13 @@ private fun AddMembersDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onAdd(selected.keys.toList()) }, enabled = selected.isNotEmpty()) {
-                Text(if (selected.isEmpty()) "Добавить" else "Добавить (${selected.size})")
-            }
+            DialogActionButton(
+                text = if (selected.isEmpty()) "Добавить" else "Добавить (${selected.size})",
+                onClick = { onAdd(selected.keys.toList()) },
+                enabled = selected.isNotEmpty(),
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { DialogActionButton(text = "Отмена", onClick = onDismiss, primary = false) },
     )
 }
 
@@ -1114,7 +1114,7 @@ private fun LogTab(items: List<AdminLogEntry>?, end: Boolean, loadingMore: Boole
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 itemsIndexed(items, key = { _, e -> e.id }, contentType = { _, _ -> "event" }) { index, entry ->
-                    SegmentTile(index, items.size) { LogRow(entry) }
+                    SegmentTile(index, items.size, animateItemSmooth()) { LogRow(entry) }
                 }
                 if (loadingMore) {
                     item {
@@ -1181,7 +1181,7 @@ private fun RequestsTab(
                 }
             }
             itemsIndexed(items, key = { _, r -> r.userId }, contentType = { _, _ -> "join-request" }) { index, request ->
-                SegmentTile(index, items.size) {
+                SegmentTile(index, items.size, animateItemSmooth()) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Text(request.name, style = MaterialTheme.typography.titleMedium)
                         val meta = listOfNotNull(request.username?.let { "@$it" }, formatDate(request.date)).joinToString(" · ")
@@ -1231,7 +1231,7 @@ private fun LinksTab(
         if (!counts.isNullOrEmpty()) {
             item("admin-links-header") { LinksSectionLabel(tr("Ссылки администраторов")) }
             itemsIndexed(counts, key = { _, c -> "admin-" + c.userId }, contentType = { _, _ -> "admin-count" }) { index, count ->
-                SegmentTile(index, counts.size) {
+                SegmentTile(index, counts.size, animateItemSmooth()) {
                     AdminLinkCountRow(
                         count = count,
                         fileState = fileState,
@@ -1243,7 +1243,7 @@ private fun LinksTab(
         if (active.isNotEmpty()) {
             item("my-links-header") { LinksSectionLabel(tr("Мои ссылки")) }
             itemsIndexed(active, key = { _, l -> l.link }, contentType = { _, _ -> "invite-link" }) { index, link ->
-                SegmentTile(index, active.size) {
+                SegmentTile(index, active.size, animateItemSmooth()) {
                     LinkRow(
                         link = link,
                         onOpenMembers = { onOpenMembers(link) },
@@ -1256,7 +1256,7 @@ private fun LinksTab(
         if (revoked.isNotEmpty()) {
             item("revoked-links-header") { LinksSectionLabel(tr("Отозванные")) }
             itemsIndexed(revoked, key = { _, l -> "r-" + l.link }, contentType = { _, _ -> "revoked-invite-link" }) { index, link ->
-                SegmentTile(index, revoked.size) {
+                SegmentTile(index, revoked.size, animateItemSmooth()) {
                     LinkRow(
                         link = link,
                         onOpenMembers = { onOpenMembers(link) },
@@ -1404,7 +1404,7 @@ private fun CreateLinkDialog(
     var lifetime by remember { mutableStateOf(LinkLifetime.FOREVER) }
     var limit by remember { mutableStateOf("") }
     var requests by remember { mutableStateOf(false) }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Filled.Edit, null) },
         title = { Text("Новая ссылка") },
@@ -1438,9 +1438,9 @@ private fun CreateLinkDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onCreate(name.trim(), lifetime, limit.toIntOrNull() ?: 0, requests) }) { Text("Создать") }
+            DialogActionButton(text = "Создать", onClick = { onCreate(name.trim(), lifetime, limit.toIntOrNull() ?: 0, requests) })
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { DialogActionButton(text = "Отмена", onClick = onDismiss, primary = false) },
     )
 }
 
@@ -1476,7 +1476,7 @@ private fun StatsTab(
             stats.items.forEach { stat ->
                 val i = index++
                 item(key = stat.title) {
-                    SegmentTile(i, cards) {
+                    SegmentTile(i, cards, animateItemSmooth()) {
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1510,7 +1510,7 @@ private fun StatsTab(
                     )
                 }
                 itemsIndexed(boosts, key = { _, boost -> "boost-" + boost.id }, contentType = { _, _ -> "boost" }) { i, boost ->
-                    SegmentTile(i, boosts.size) {
+                    SegmentTile(i, boosts.size, animateItemSmooth()) {
                         ChatBoostRow(
                             boost = boost,
                             fileState = fileState,

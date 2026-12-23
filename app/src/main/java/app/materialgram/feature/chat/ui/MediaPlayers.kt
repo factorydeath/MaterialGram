@@ -1,5 +1,6 @@
 package app.materialgram.feature.chat.ui
 
+import app.materialgram.core.ui.component.dialogFadeIn
 import app.materialgram.core.i18n.tr
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
@@ -262,7 +263,7 @@ fun VideoViewerDialog(path: String, onDismiss: () -> Unit, onError: () -> Unit =
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         app.materialgram.core.ui.SecureWindowEffect()
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Box(Modifier.fillMaxSize().dialogFadeIn().background(Color.Black)) {
             // Источник для размытия: только видео, без панелей управления.
             Box(
                 Modifier

@@ -1,5 +1,6 @@
 package app.materialgram.feature.chat.ui
 
+import app.materialgram.core.ui.component.DialogActionButton
 import androidx.activity.compose.BackHandler
 import app.materialgram.core.i18n.tr
 import android.widget.Toast
@@ -47,11 +48,10 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
 import app.materialgram.core.ui.component.LoadingIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -90,6 +90,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
+import app.materialgram.core.ui.animateItemSmooth
 
 /**
  * Вход в чат: если это форум (группа с темами) и тема не выбрана, показываем список тем,
@@ -268,7 +269,7 @@ fun ForumTopicsScreen(
                 ) {
                     itemsIndexed(list, key = { _, t -> t.id }, contentType = { _, _ -> "forum-topic" }) { index, topic ->
                         Surface(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = animateItemSmooth().fillMaxWidth(),
                             shape = segmentShape(index, list.size),
                             color = plateColor(PlateArea.Chats),
                         ) {
@@ -368,22 +369,22 @@ fun ForumTopicsScreen(
     }
 
     deleteTarget?.let { target ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text("Удалить тему?") },
             text = { Text(tr("Тема «{0}» и все её сообщения будут удалены.", target.name)) },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Удалить", destructive = true, onClick = {
                     deleteTarget = null
                     runAction { repository.deleteForumTopic(chatId, target.id) }
-                }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                })
             },
-            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { deleteTarget = null }, primary = false) },
         )
     }
 
     actionsTarget?.let { target ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { actionsTarget = null },
             title = { Text(target.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             text = {
@@ -414,7 +415,7 @@ fun ForumTopicsScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { actionsTarget = null }) { Text("Закрыть") } },
+            confirmButton = { DialogActionButton(text = "Закрыть", onClick = { actionsTarget = null }) },
         )
     }
 }
@@ -453,7 +454,7 @@ private fun TopicNameDialog(
     var name by remember(initialName) { mutableStateOf(initialName) }
     var color by remember { mutableIntStateOf(TopicColors.first()) }
     val trimmed = name.trim()
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -487,9 +488,9 @@ private fun TopicNameDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = trimmed.isNotEmpty(), onClick = { onConfirm(trimmed, color) }) { Text(confirmLabel) }
+            DialogActionButton(text = confirmLabel, onClick = { onConfirm(trimmed, color) }, enabled = trimmed.isNotEmpty())
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { DialogActionButton(text = "Отмена", onClick = onDismiss, primary = false) },
     )
 }
 

@@ -2,6 +2,7 @@
 
 package app.materialgram.feature.miniapp.ui
 
+import app.materialgram.core.ui.component.DialogActionButton
 import androidx.core.graphics.toColorInt
 
 import android.annotation.SuppressLint
@@ -53,8 +54,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.BasicAlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -99,7 +99,6 @@ import app.materialgram.core.i18n.tr
 import app.materialgram.core.ui.component.Button
 import app.materialgram.core.ui.component.LinearWavyProgressIndicator
 import app.materialgram.core.ui.component.LoadingIndicator
-import app.materialgram.core.ui.component.TextButton
 import app.materialgram.core.ui.component.openExternally
 import app.materialgram.feature.chat.data.ChatRepository
 import app.materialgram.feature.chat.data.MiniAppLaunch
@@ -684,17 +683,17 @@ fun MiniAppScreen(
     }
 
     if (closeAsk) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { closeAsk = false },
             title = { Text("Закрыть приложение?") },
             text = { Text("Несохранённые изменения могут пропасть.") },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Закрыть", onClick = {
                     closeAsk = false
                     onClose()
-                }) { Text("Закрыть") }
+                })
             },
-            dismissButton = { TextButton(onClick = { closeAsk = false }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { closeAsk = false }, primary = false) },
         )
     }
 
@@ -707,7 +706,7 @@ fun MiniAppScreen(
             else -> tr("микрофону")
         }
         val originHost = req.origin?.host?.takeIf { it.isNotBlank() } ?: botName.ifBlank { tr("мини-приложение") }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = {
                 req.deny()
                 pendingPermission = null
@@ -715,22 +714,22 @@ fun MiniAppScreen(
             title = { Text("Доступ к оборудованию") },
             text = { Text(tr("Разрешить {0} доступ к {1}?", originHost, what)) },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Разрешить", onClick = {
                     if (granted.isNotEmpty()) req.grant(granted) else req.deny()
                     pendingPermission = null
-                }) { Text("Разрешить") }
+                })
             },
             dismissButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Запретить", onClick = {
                     req.deny()
                     pendingPermission = null
-                }) { Text("Запретить") }
+                }, primary = false)
             },
         )
     }
 
     if (writeAsk) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = {
                 writeAsk = false
                 web?.sendEvent("write_access_requested", JSONObject().put("status", "cancelled"))
@@ -738,7 +737,7 @@ fun MiniAppScreen(
             title = { Text("Разрешить писать вам?") },
             text = { Text(tr("{0} сможет отправлять вам сообщения.", botName.ifBlank { tr("Бот") })) },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Разрешить", onClick = {
                     writeAsk = false
                     scope.launch {
                         val ok = repository.allowMiniAppWrite(request.botUserId).isSuccess
@@ -747,53 +746,95 @@ fun MiniAppScreen(
                             JSONObject().put("status", if (ok) "allowed" else "cancelled"),
                         )
                     }
-                }) { Text("Разрешить") }
+                })
             },
             dismissButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Отмена", onClick = {
                     writeAsk = false
                     web?.sendEvent("write_access_requested", JSONObject().put("status", "cancelled"))
-                }) { Text("Отмена") }
+                }, primary = false)
             },
         )
     }
 
     popup?.let { p ->
-        BasicAlertDialog(onDismissRequest = {
+        val closePopup: () -> Unit = {
             popup = null
             web?.sendEvent("popup_closed")
-        }) {
-            Surface(
-                shape = MaterialTheme.shapes.extraLarge,
-                color = scheme.surfaceContainerHigh,
-                tonalElevation = 6.dp,
-            ) {
-                Column(Modifier.padding(24.dp)) {
-                    p.title?.let {
-                        Text(it, style = MaterialTheme.typography.headlineSmall)
-                        Spacer(Modifier.height(16.dp))
-                    }
-                    Text(p.message, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-                    Spacer(Modifier.height(24.dp))
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-                        p.buttons.forEach { b ->
-                            val label = b.text ?: when (b.type) {
-                                "close" -> "Закрыть"
-                                "cancel" -> "Отмена"
-                                else -> "OK"
-                            }
-                            TextButton(onClick = {
-                                popup = null
-                                web?.sendEvent("popup_closed", JSONObject().put("button_id", b.id))
-                            }) {
-                                Text(label, color = if (b.type == "destructive") scheme.error else Color.Unspecified)
-                            }
-                        }
+        }
+        val clickButton: (PopupButton) -> Unit = { b ->
+            popup = null
+            web?.sendEvent("popup_closed", JSONObject().put("button_id", b.id))
+        }
+        MiniAppPopup(p, onClose = closePopup, onClickButton = clickButton)
+    }
+}
+
+/** Системное окно мини-приложения (web_app_open_popup) в едином стиле диалогов приложения. */
+@Composable
+private fun MiniAppPopup(
+    p: PopupSpec,
+    onClose: () -> Unit,
+    onClickButton: (PopupButton) -> Unit,
+) {
+    val buttons = p.buttons
+    val labelOf: (PopupButton) -> String = { b ->
+        b.text ?: when (b.type) {
+            "close" -> "Закрыть"
+            "cancel" -> "Отмена"
+            else -> "OK"
+        }
+    }
+    AppDialog(
+        onDismissRequest = onClose,
+        title = if (p.title != null) {
+            { Text(p.title) }
+        } else null,
+        text = { Text(p.message) },
+        dismissButton = {
+            if (buttons.size >= 2) {
+                val b = buttons.first()
+                DialogActionButton(
+                    text = labelOf(b),
+                    onClick = { onClickButton(b) },
+                    primary = false,
+                    destructive = b.type == "destructive",
+                )
+            }
+        },
+        confirmButton = {
+            when {
+                buttons.isEmpty() -> DialogActionButton(text = "OK", onClick = onClose)
+                buttons.size == 1 -> {
+                    val b = buttons.first()
+                    DialogActionButton(
+                        text = labelOf(b),
+                        onClick = { onClickButton(b) },
+                        destructive = b.type == "destructive",
+                    )
+                }
+                buttons.size == 2 -> {
+                    val b = buttons.last()
+                    DialogActionButton(
+                        text = labelOf(b),
+                        onClick = { onClickButton(b) },
+                        destructive = b.type == "destructive",
+                    )
+                }
+                else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    buttons.forEach { b ->
+                        DialogActionButton(
+                            text = labelOf(b),
+                            onClick = { onClickButton(b) },
+                            modifier = Modifier.fillMaxWidth(),
+                            primary = b.type != "cancel" && b.type != "close",
+                            destructive = b.type == "destructive",
+                        )
                     }
                 }
             }
-        }
-    }
+        },
+    )
 }
 
 /**

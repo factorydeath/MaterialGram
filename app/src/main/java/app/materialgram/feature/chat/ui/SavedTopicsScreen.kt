@@ -1,5 +1,6 @@
 package app.materialgram.feature.chat.ui
 
+import app.materialgram.core.ui.component.DialogActionButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
@@ -36,9 +37,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
@@ -84,6 +84,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
+import app.materialgram.core.ui.animateItemSmooth
 
 private const val NONE = Long.MIN_VALUE
 private const val ALL = 0L
@@ -222,7 +223,7 @@ private fun SavedTopicsScreen(
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    modifier = Modifier.combinedClickable(
+                                    modifier = animateItemSmooth().combinedClickable(
                                         onClick = { onOpenTopic(ALL, t.emoji) },
                                         onLongClick = { renameTag = t },
                                     ),
@@ -255,7 +256,7 @@ private fun SavedTopicsScreen(
                 }
                 itemsIndexed(list, key = { _, t -> t.id }, contentType = { _, _ -> "saved-topic" }) { index, topic ->
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = animateItemSmooth().fillMaxWidth(),
                         shape = segmentShape(index + 1, rowCount),
                         color = plateColor(PlateArea.Chats),
                     ) {
@@ -339,7 +340,7 @@ private fun SavedTopicsScreen(
     }
     renameTag?.let { tag ->
         var label by remember(tag.emoji) { mutableStateOf(tag.label) }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { renameTag = null },
             title = { Text("Название тега") },
             text = {
@@ -352,16 +353,16 @@ private fun SavedTopicsScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton(text = "Сохранить", onClick = {
                     val next = label.trim()
                     renameTag = null
                     scope.launch {
                         runCatching { repository.setSavedTagLabel(tag.emoji, next) }
                             .onSuccess { tags = runCatching { repository.savedTags() }.getOrDefault(tags) }
                     }
-                }) { Text("Сохранить") }
+                })
             },
-            dismissButton = { TextButton(onClick = { renameTag = null }) { Text("Отмена") } },
+            dismissButton = { DialogActionButton(text = "Отмена", onClick = { renameTag = null }, primary = false) },
         )
     }
 }
