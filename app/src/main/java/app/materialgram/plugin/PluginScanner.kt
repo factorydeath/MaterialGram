@@ -1,5 +1,7 @@
 package app.materialgram.plugin
 
+import android.annotation.SuppressLint
+
 import android.content.Context
 import android.util.Log
 import java.io.File
@@ -82,6 +84,8 @@ object PluginScanner {
 
     private data class Pattern(val needle: String, val severity: ScanSeverity, val message: String)
 
+    // Строки ниже — сигнатуры для поиска внутри плагина, а не пути, по которым приложение что-то открывает.
+    @SuppressLint("SdCardPath")
     private val STRINGS = listOf(
         Pattern("/system/xbin/su", ScanSeverity.HIGH, "Поиск root (su)"),
         Pattern("/system/bin/su", ScanSeverity.HIGH, "Поиск root (su)"),

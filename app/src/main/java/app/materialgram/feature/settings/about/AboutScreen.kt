@@ -1,5 +1,8 @@
 package app.materialgram.feature.settings.about
 
+import androidx.core.content.edit
+
+
 import app.materialgram.core.i18n.tr
 import android.content.Context
 import android.content.Intent
@@ -84,6 +87,7 @@ import app.materialgram.feature.settings.component.SettingsPageColumn
 import app.materialgram.feature.settings.extras.PrimeEasterEgg
 import app.materialgram.ota.AppUpdater
 import app.materialgram.ota.UpdateState
+import app.materialgram.core.util.commitSync
 import dev.g000sha256.tdl.TdlClient
 import dev.g000sha256.tdl.dto.OptionValueString
 import java.io.File
@@ -413,7 +417,7 @@ fun AboutScreen(
                             // Настройки интерфейса/поведения. Аккаунты, ключи входа, блокировка,
                             // скрытые чаты и черновики — это данные, их сброс не должен происходить молча.
                             RESET_PREFS.forEach { name ->
-                                context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
+                                context.getSharedPreferences(name, Context.MODE_PRIVATE).edit(commit = true) { clear() }
                             }
                             accounts.restartApp()
                         }

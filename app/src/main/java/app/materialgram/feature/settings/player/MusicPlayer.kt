@@ -1,5 +1,11 @@
 package app.materialgram.feature.settings.player
 
+import androidx.core.net.toUri
+
+import androidx.core.content.edit
+
+import android.annotation.SuppressLint
+
 import android.content.Context
 import android.content.Intent
 import android.media.MediaMetadataRetriever
@@ -112,6 +118,7 @@ data class AddResult(val added: Int, val skipped: Int)
  * поэтому играют MP3, AAC/M4A, FLAC, OGG (Vorbis/Opus), OPUS, WAV, MKA/WebM, AMR, AC3/E-AC3 и др.
  * В фоне живёт через [MusicPlaybackService] с медиауведомлением и [android.media.session.MediaSession].
  */
+@SuppressLint("StaticFieldLeak")
 object MusicPlayer {
     private const val LEGACY_PREFS = "materialgram_music_player"
     private const val PREFS_PREFIX = "materialgram_music_player_"
@@ -132,6 +139,7 @@ object MusicPlayer {
     /** Подпись форматов для пояснения на экране. */
     const val FORMATS_LABEL = "MP3, AAC, M4A, FLAC, OGG, OPUS, WAV, MKA, WebM, AMR, AC3"
 
+    // Всегда applicationContext: объект живёт весь процесс, утечки Activity здесь нет.
     private lateinit var ctx: Context
     private var repo: ChatRepository? = null
     private var exo: ExoPlayer? = null
@@ -243,14 +251,14 @@ object MusicPlayer {
             if (!legacy.getBoolean(KEY_MIGRATED, false) &&
                 (legacy.contains(KEY_TRACKS) || legacy.contains(KEY_FAV) || legacy.contains("fav"))
             ) {
-                p.edit().apply {
+                p.edit {
                     legacy.getString(KEY_TRACKS, null)?.let { putString(KEY_TRACKS, it) }
                     legacy.getStringSet(KEY_FAV, null)?.let { putStringSet(KEY_FAV, it) }
                     legacy.getStringSet("fav", null)?.let { putStringSet("fav", it) }
                     putBoolean("shuffle", legacy.getBoolean("shuffle", false))
                     legacy.getString("repeat", null)?.let { putString("repeat", it) }
-                }.apply()
-                legacy.edit().putBoolean(KEY_MIGRATED, true).apply()
+                }
+                legacy.edit { putBoolean(KEY_MIGRATED, true) }
             }
         }
         deviceTracks.value = runCatching {
@@ -290,7 +298,7 @@ object MusicPlayer {
                     .put("dur", it.durationMs).put("fmt", it.format).put("album", it.album),
             )
         }
-        prefs().edit().putString(KEY_TRACKS, arr.toString()).apply()
+        prefs().edit { putString(KEY_TRACKS, arr.toString()) }
     }
 
     /** Пересобирает общий список и убирает из очереди треки, которых в нём больше нет. */
@@ -303,7 +311,7 @@ object MusicPlayer {
             if (migrated.isNotEmpty()) {
                 _favorites.value = _favorites.value + migrated
                 pendingLegacyFavIds = pendingLegacyFavIds.filterNot { byId[it] != null }.toSet()
-                prefs().edit().putStringSet(KEY_FAV_KEYS, _favorites.value).apply()
+                prefs().edit { putStringSet(KEY_FAV_KEYS, _favorites.value) }
             }
         }
         // Играющий трек не выбрасываем, даже если его нет в библиотеке (музыка из профиля): иначе очередь
@@ -526,7 +534,7 @@ object MusicPlayer {
         deviceTracks.value = list.filterNot { it.id == id }
         EmbeddedCovers.evict(id)
         runCatching {
-            ctx.contentResolver.releasePersistableUriPermission(Uri.parse(id), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            ctx.contentResolver.releasePersistableUriPermission(id.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         saveDevice()
         publishQueue()
@@ -539,7 +547,7 @@ object MusicPlayer {
         prev.forEach { t ->
             EmbeddedCovers.evict(t.id)
             runCatching {
-                ctx.contentResolver.releasePersistableUriPermission(Uri.parse(t.id), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                ctx.contentResolver.releasePersistableUriPermission(t.id.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         }
         saveDevice()
@@ -588,7 +596,7 @@ object MusicPlayer {
                 p.clearMediaItems()
                 val cur = _current.value
                 val deviceUnavailable = cur?.source == MusicSource.DEVICE && cur.uri != null &&
-                    runCatching { ctx.contentResolver.openAssetFileDescriptor(Uri.parse(cur.uri), "r")?.close() }.isFailure
+                    runCatching { ctx.contentResolver.openAssetFileDescriptor(cur.uri.toUri(), "r")?.close() }.isFailure
                 _error.value = if (deviceUnavailable) {
                     tr("Файл удалён или доступ к нему отозван")
                 } else {
@@ -770,7 +778,7 @@ object MusicPlayer {
             playedShuffleIds.clear()
             curId?.let { playedShuffleIds.add(it) }
         }
-        prefs().edit().putBoolean("shuffle", _shuffle.value).apply()
+        prefs().edit { putBoolean("shuffle", _shuffle.value) }
     }
 
     fun cycleRepeat() {
@@ -779,7 +787,7 @@ object MusicPlayer {
             RepeatMode.ALL -> RepeatMode.ONE
             RepeatMode.ONE -> RepeatMode.OFF
         }
-        prefs().edit().putString("repeat", _repeat.value.name).apply()
+        prefs().edit { putString("repeat", _repeat.value.name) }
     }
 
     fun isFavorite(track: MusicTrack): Boolean = track.key in _favorites.value || track.id in pendingLegacyFavIds
@@ -789,7 +797,7 @@ object MusicPlayer {
         val k = track.key
         val set = _favorites.value
         _favorites.value = if (k in set) set - k else set + k
-        prefs().edit().putStringSet(KEY_FAV_KEYS, _favorites.value).apply()
+        prefs().edit { putStringSet(KEY_FAV_KEYS, _favorites.value) }
     }
 
     fun toggleFavorite(idOrKey: String) {
@@ -801,7 +809,7 @@ object MusicPlayer {
         }
         val set = _favorites.value
         _favorites.value = if (idOrKey in set) set - idOrKey else set + idOrKey
-        prefs().edit().putStringSet(KEY_FAV_KEYS, _favorites.value).apply()
+        prefs().edit { putStringSet(KEY_FAV_KEYS, _favorites.value) }
     }
 
     private fun startTick() {

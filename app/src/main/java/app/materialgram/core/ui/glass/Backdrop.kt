@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
@@ -104,12 +105,12 @@ fun Modifier.glass(
     // Размытие 0 — сплошная панель.
     val blurOff = settings.blurRadius <= 0.5f
 
-    val metrics = LocalContext.current.resources.displayMetrics
+    val windowSize = LocalWindowInfo.current.containerSize
     SideEffect {
         val radiusPx = with(density) { settings.blurRadius.dp.toPx() }
         val enabled = !lowTier && radiusPx > 0.5f
-        val smallW = ceil(metrics.widthPixels / BLUR_DOWNSCALE).toInt()
-        val smallH = ceil(metrics.heightPixels / BLUR_DOWNSCALE).toInt()
+        val smallW = ceil(windowSize.width / BLUR_DOWNSCALE).toInt()
+        val smallH = ceil(windowSize.height / BLUR_DOWNSCALE).toInt()
         val key = if (enabled) BlurKey(blurType, radiusPx, smallW, smallH) else null
         if (key != state.appliedKey) {
             state.appliedKey = key

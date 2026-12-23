@@ -1,5 +1,7 @@
 package app.materialgram.feature.settings.appearance
 
+import androidx.core.content.edit
+
 import app.materialgram.core.i18n.tr
 import android.content.Context
 import androidx.compose.animation.animateColorAsState
@@ -73,7 +75,7 @@ fun shouldShowHalloweenPromo(context: Context): Boolean {
 /** Запоминает, что экран показан: второй раз он не появится. */
 fun markHalloweenPromoSeen(context: Context) {
     context.getSharedPreferences("materialgram_promo", Context.MODE_PRIVATE)
-        .edit().putBoolean(PromoKey, true).apply()
+        .edit { putBoolean(PromoKey, true) }
 }
 
 private class PromoPage(val title: String, val text: String)

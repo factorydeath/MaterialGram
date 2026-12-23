@@ -1,5 +1,7 @@
 package app.materialgram.feature.settings.telegram
 
+import androidx.core.net.toUri
+
 import app.materialgram.core.i18n.tr
 import android.content.Intent
 import android.net.Uri
@@ -98,7 +100,7 @@ private const val STARS_DOCS = "https://core.telegram.org/bots/payments-stars"
 
 internal fun openUrl(context: android.content.Context, url: String) {
     try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: Exception) {
         Toast.makeText(context, tr("Не удалось открыть ссылку"), Toast.LENGTH_SHORT).show()
     }

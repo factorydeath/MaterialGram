@@ -1,5 +1,7 @@
 package app.materialgram.feature.chat.data
 
+import androidx.core.content.edit
+
 import android.content.Context
 import app.materialgram.core.security.SecureValue
 import org.json.JSONArray
@@ -37,16 +39,16 @@ class DraftStore(context: Context) {
 
     fun save(key: String, draft: ChatDraft) = synchronized(lock) {
         val json = toJson(draft.copy(updatedAt = System.currentTimeMillis())).toString()
-        prefs.edit().putString(key, SecureValue.encode(json) ?: json).apply()
+        prefs.edit { putString(key, SecureValue.encode(json) ?: json) }
         trim()
     }
 
     fun clear(key: String) = synchronized(lock) {
-        prefs.edit().remove(key).apply()
+        prefs.edit { remove(key) }
     }
 
     fun clearAll() = synchronized(lock) {
-        prefs.edit().clear().apply()
+        prefs.edit { clear() }
     }
 
     /**
@@ -64,9 +66,9 @@ class DraftStore(context: Context) {
             }.getOrDefault(0L)
             key to updated
         }.sortedByDescending { it.second }
-        val editor = prefs.edit()
-        entries.drop(MAX_DRAFTS).forEach { editor.remove(it.first) }
-        editor.apply()
+        prefs.edit {
+            entries.drop(MAX_DRAFTS).forEach { remove(it.first) }
+        }
     }
 
     private fun toJson(draft: ChatDraft) = JSONObject().apply {

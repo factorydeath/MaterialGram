@@ -1,5 +1,7 @@
 package app.materialgram.core.ui.component
 
+import androidx.core.net.toUri
+
 import app.materialgram.core.i18n.tr
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -88,7 +90,7 @@ fun isTelegramUrl(url: String): Boolean {
     val raw = url.trim()
     if (raw.startsWith("tg:", ignoreCase = true)) return true
     val normalized = if (SchemePattern.containsMatchIn(raw)) raw else "https://$raw"
-    val host = runCatching { Uri.parse(normalized).host }.getOrNull()?.lowercase() ?: return false
+    val host = runCatching { normalized.toUri().host }.getOrNull()?.lowercase() ?: return false
     return host == "t.me" || host.endsWith(".t.me") ||
         host == "telegram.me" || host.endsWith(".telegram.me") ||
         host == "telegram.dog" || host.endsWith(".telegram.dog")
@@ -103,7 +105,7 @@ private val AllowedExternalSchemes = setOf("https", "tel", "mailto", "geo", "tg"
 
 /** Проверка ссылки перед startActivity: защищает от intent-redirect и произвольных схем. */
 fun isAllowedExternalUrl(url: String): Boolean {
-    val uri = runCatching { Uri.parse(url.trim()) }.getOrNull() ?: return false
+    val uri = runCatching { url.trim().toUri() }.getOrNull() ?: return false
     val scheme = uri.scheme?.lowercase(java.util.Locale.ROOT) ?: return false
     if (scheme !in AllowedExternalSchemes) return false
     return when (scheme) {
@@ -126,7 +128,7 @@ fun openExternally(context: Context, url: String) {
         return
     }
     try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(clean)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(Intent(Intent.ACTION_VIEW, clean.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(context, tr("Нет приложения для открытия ссылки"), Toast.LENGTH_SHORT).show()
     } catch (_: SecurityException) {

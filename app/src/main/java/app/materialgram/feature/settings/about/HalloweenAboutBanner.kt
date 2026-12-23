@@ -1,5 +1,7 @@
 package app.materialgram.feature.settings.about
 
+import android.annotation.SuppressLint
+
 import app.materialgram.core.i18n.tr
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -39,6 +41,7 @@ private val HalloweenBgBottom = Color(0xFF09050F)
 
 /** Хэллоуинский баннер «О приложении»: показывается вместо обычного, пока включено оформление под ивенты. */
 @Composable
+@SuppressLint("DiscouragedApi", "LocalContextResourcesRead")
 internal fun HalloweenAboutBanner(modifier: Modifier = Modifier) {
     // Своя картинка: app/src/main/res/drawable/about_banner_halloween.png (1000×400, 2.5:1).
     // Нет файла — рисуем баннер кодом ниже.

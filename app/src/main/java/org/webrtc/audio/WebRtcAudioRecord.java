@@ -10,6 +10,8 @@
 
 package org.webrtc.audio;
 
+import android.annotation.SuppressLint;
+
 import android.annotation.TargetApi;
 import android.content.Context;
 import android.media.AudioDeviceInfo;
@@ -372,6 +374,7 @@ public class WebRtcAudioRecord {
   }
 
   @CalledByNative
+  @SuppressLint("MissingPermission")
   private boolean startRecording() {
     Logging.d(TAG, "startRecording");
     assertTrue(audioRecord != null);

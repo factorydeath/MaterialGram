@@ -1,5 +1,7 @@
 package app.materialgram.plugin
 
+import androidx.core.content.edit
+
 import app.materialgram.core.i18n.tr
 import android.content.Context
 
@@ -38,13 +40,13 @@ class PluginSettingsStore(private val context: Context) {
         val normalized = LinkedHashMap<String, String>()
         for ((key, value) in values) normalized[key] = normalize(setting(manifest, key), value)
         val changed = LinkedHashMap<String, Any>()
-        val edit = prefs(manifest.id).edit()
-        for ((key, value) in normalized) {
-            if (value == raw(manifest, key)) continue
-            edit.putString(key, value)
-            changed[key] = typed(setting(manifest, key), value)
+        prefs(manifest.id).edit {
+            for ((key, value) in normalized) {
+                if (value == raw(manifest, key)) continue
+                putString(key, value)
+                changed[key] = typed(setting(manifest, key), value)
+            }
         }
-        edit.apply()
         return changed
     }
 

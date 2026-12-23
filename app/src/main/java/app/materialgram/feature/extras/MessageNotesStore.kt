@@ -1,5 +1,7 @@
 package app.materialgram.feature.extras
 
+import androidx.core.content.edit
+
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,7 +55,7 @@ class MessageNotesStore private constructor(context: Context) {
                     .put("p", it.preview).put("u", it.updatedAt),
             )
         }
-        prefs.edit().putString(KEY, arr.toString()).apply()
+        prefs.edit { putString(KEY, arr.toString()) }
         _notes.value = list.sortedByDescending { it.updatedAt }
     }
 

@@ -1,5 +1,11 @@
 package app.materialgram.core.security
 
+import androidx.core.content.edit
+
+
+import app.materialgram.core.util.commitSync
+
+import android.annotation.SuppressLint
 import android.content.Context
 import java.security.SecureRandom
 
@@ -22,7 +28,7 @@ class DatabaseKeyStore(context: Context) {
     /** Сохраняет рабочий ключ и убирает ожидающий: миграция завершена. */
     fun markActive(account: String, key: ByteArray) {
         write(key(account), key)
-        prefs.edit().remove(pending(account)).commit()
+        prefs.edit(commit = true) { remove(pending(account)) }
     }
 
     fun markPending(account: String, key: ByteArray) {
@@ -53,9 +59,10 @@ class DatabaseKeyStore(context: Context) {
     private fun write(name: String, key: ByteArray) {
         val encoded = KeystoreCrypto.encrypt(key)
             ?: throw IllegalStateException("Не удалось зашифровать ключ базы данных (Keystore недоступен)")
-        if (!prefs.edit().putString(name, encoded).commit()) {
-            throw IllegalStateException("Не удалось сохранить ключ базы данных")
-        }
+        // Здесь важен именно результат записи, поэтому используется Editor, а не edit {} из KTX.
+        @SuppressLint("UseKtx")
+        val saved = prefs.edit().putString(name, encoded).commitSync()
+        if (!saved) throw IllegalStateException("Не удалось сохранить ключ базы данных")
     }
 
     private companion object {

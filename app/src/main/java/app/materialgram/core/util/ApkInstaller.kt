@@ -1,5 +1,7 @@
 package app.materialgram.core.util
 
+import androidx.core.net.toUri
+
 import app.materialgram.core.i18n.tr
 import android.content.Context
 import android.content.Intent
@@ -17,7 +19,7 @@ object ApkInstaller {
         if (!context.packageManager.canRequestPackageInstalls()) {
             android.widget.Toast.makeText(context, tr("Разрешите установку из этого приложения и нажмите на файл ещё раз"), android.widget.Toast.LENGTH_LONG).show()
             context.startActivity(
-                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri())
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
             return

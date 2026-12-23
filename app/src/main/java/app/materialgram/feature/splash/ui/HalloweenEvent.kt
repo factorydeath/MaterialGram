@@ -1,5 +1,7 @@
 package app.materialgram.feature.splash.ui
 
+import androidx.core.content.edit
+
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,13 +39,13 @@ object HalloweenEvent {
     fun setThemingEnabled(context: Context, enabled: Boolean) {
         themingEnabled = enabled
         context.getSharedPreferences(Prefs, Context.MODE_PRIVATE)
-            .edit().putBoolean(KeyEnabled, enabled).apply()
+            .edit { putBoolean(KeyEnabled, enabled) }
     }
 
     fun setParticlesEnabled(context: Context, enabled: Boolean) {
         particlesEnabled = enabled
         context.getSharedPreferences(Prefs, Context.MODE_PRIVATE)
-            .edit().putBoolean(KeyParticles, enabled).apply()
+            .edit { putBoolean(KeyParticles, enabled) }
     }
 
     /** Идёт ли ивент по датам (без учёта настройки). */

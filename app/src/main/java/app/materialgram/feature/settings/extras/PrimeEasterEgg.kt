@@ -1,5 +1,7 @@
 package app.materialgram.feature.settings.extras
 
+import android.annotation.SuppressLint
+
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -42,6 +44,7 @@ import app.materialgram.R
  * Если файла нет, показывается about_banner.
  */
 @Composable
+@SuppressLint("DiscouragedApi", "LocalContextResourcesRead")
 fun PrimeEasterEgg(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current

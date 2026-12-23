@@ -1,5 +1,7 @@
 package app.materialgram.feature.auth.data
 
+import android.annotation.SuppressLint
+
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -84,7 +86,8 @@ class PhoneAuthSettingsFactory(
         context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     /** Порт `LoginActivity.getUserPhoneNumbers`: номера SIM-карт, если их отдаёт система. */
-    @Suppress("DEPRECATION", "MissingPermission")
+    @SuppressLint("HardwareIds", "MissingPermission")
+    @Suppress("DEPRECATION")
     private fun userPhoneNumbers(): Set<String> {
         val numbers = HashSet<String>()
         try {

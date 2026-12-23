@@ -2,6 +2,8 @@
 
 package app.materialgram.feature.browser.ui
 
+import androidx.core.net.toUri
+
 import app.materialgram.core.i18n.tr
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
@@ -230,7 +232,7 @@ fun BrowserScreen(initialUrl: String, onClose: () -> Unit) {
     }
     BackHandler(enabled = canBack) { web.goBack() }
 
-    val host = remember(url) { runCatching { Uri.parse(url).host }.getOrNull().orEmpty() }
+    val host = remember(url) { runCatching { url.toUri().host }.getOrNull().orEmpty() }
     val secure = url.startsWith("https://", ignoreCase = true)
     val loading = progress in 1..99
     val scheme = MaterialTheme.colorScheme

@@ -1,5 +1,9 @@
 package app.materialgram.feature.miniapp.ui
 
+import androidx.core.net.toUri
+
+import android.annotation.SuppressLint
+
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -18,6 +22,7 @@ internal class MiniAppBridge(private val onEvent: (String, JSONObject) -> Unit) 
     private val main = Handler(Looper.getMainLooper())
 
     /** true — мост установлен; false — WebView не поддерживает безопасный WebMessageListener. */
+    @SuppressLint("RequiresFeature")
     fun attach(web: WebView, allowedOrigin: String): Boolean {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             Log.w(TAG, "WEB_MESSAGE_LISTENER is not supported by this WebView")
@@ -70,7 +75,7 @@ internal class MiniAppBridge(private val onEvent: (String, JSONObject) -> Unit) 
 
         /** Origin в виде scheme://host[:port]; null — URL не http(s). */
         fun originOf(url: String): String? = runCatching {
-            val uri = Uri.parse(url)
+            val uri = url.toUri()
             val scheme = uri.scheme?.lowercase() ?: return null
             if (scheme != "https" && scheme != "http") return null
             val host = uri.host?.lowercase() ?: return null

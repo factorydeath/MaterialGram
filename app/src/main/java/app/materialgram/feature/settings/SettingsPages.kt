@@ -150,7 +150,6 @@ fun SettingsPageContent(
         SettingsPage.Language -> LanguageScreen(contentPadding)
         SettingsPage.About -> AboutScreen(contentPadding, container.updater, container.telegram.client, container.accountManager, onNavigate)
         SettingsPage.Update -> UpdateScreen(container.updater, container.telegram.client, contentPadding)
-        SettingsPage.Assistant -> app.materialgram.feature.assistant.ui.AssistantScreen(container.assistant, container.settings, contentPadding, onNavigate, container.plugins)
         SettingsPage.Extras -> ExtrasScreen(container.settings, contentPadding, onNavigate)
         SettingsPage.Ghost -> GhostModeScreen(container.settings, contentPadding)
         SettingsPage.Spy -> SpyModeScreen(container.settings, container.spy, contentPadding)

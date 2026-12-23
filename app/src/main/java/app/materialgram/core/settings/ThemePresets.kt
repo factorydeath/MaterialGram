@@ -1,5 +1,7 @@
 package app.materialgram.core.settings
 
+import androidx.core.content.edit
+
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
@@ -185,7 +187,7 @@ class ThemeLibrary(context: Context) {
         list.forEach {
             arr.put(JSONObject().put("id", it.id).put("name", it.name).put("data", it.data).put("createdAt", it.createdAt))
         }
-        prefs.edit().putString(KEY, arr.toString()).apply()
+        prefs.edit { putString(KEY, arr.toString()) }
     }
 
     fun add(name: String, data: JSONObject): List<SavedTheme> {

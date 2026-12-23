@@ -129,7 +129,7 @@ import app.materialgram.feature.settings.component.SectionLabel
 import app.materialgram.feature.settings.component.SettingGroup
 import app.materialgram.feature.settings.component.SettingRow
 import app.materialgram.plugin.NativePluginManager
-import java.util.Locale
+import androidx.compose.ui.platform.LocalConfiguration
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -179,8 +179,7 @@ enum class SettingsPage(val title: String) {
     TelegramHub("Telegram"),
     CreateHub("Создать / Добавить"),
     SystemHub("Система"),
-    Update("Обновление"),
-    Assistant("ИИ-ассистент");
+    Update("Обновление");
 
     /** Страница, на которую ведёт «Назад». */
     val parent: SettingsPage
@@ -221,7 +220,8 @@ fun SettingsHomeScreen(
         onDismiss = viewModel::dismissError,
         title = tr("Не удалось выполнить действие"),
     )
-    val language = Locale.getDefault().let { it.getDisplayLanguage(it).replaceFirstChar { c -> c.uppercase() } }
+    val locale = LocalConfiguration.current.locales[0]
+    val language = locale.getDisplayLanguage(locale).replaceFirstChar { it.uppercase() }
 
     Column(
         Modifier
@@ -272,11 +272,6 @@ fun SettingsHomeScreen(
         app.materialgram.plugin.PluginSlot(app.materialgram.plugin.PluginUi.SETTINGS_HOME, layout = app.materialgram.plugin.PluginSlotLayout.Column)
 
         val pluginHidden = app.materialgram.plugin.rememberPluginHiddenSet()
-
-        SectionLabel("ИИ-ассистент")
-        SettingGroup {
-            item { SettingRow("ИИ-ассистент", subtitle = "Помощь по настройкам и приложению", icon = Icons.Filled.AutoAwesome, onClick = { onNavigate(SettingsPage.Assistant) }) }
-        }
 
         // «О приложении» и обновление — сразу под профилем, в одной группе.
         SectionLabel("Обновление")

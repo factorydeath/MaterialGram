@@ -1,5 +1,7 @@
 package app.materialgram.feature.chatlist.data
 
+import androidx.core.content.edit
+
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,7 +21,7 @@ class SupportBannerStore private constructor(context: Context) {
 
     fun dismiss() {
         if (_dismissed.value) return
-        prefs.edit().putBoolean(KEY_DISMISSED, true).apply()
+        prefs.edit { putBoolean(KEY_DISMISSED, true) }
         _dismissed.value = true
     }
 

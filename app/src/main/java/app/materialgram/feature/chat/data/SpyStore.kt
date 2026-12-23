@@ -1,5 +1,7 @@
 package app.materialgram.feature.chat.data
 
+import androidx.core.database.sqlite.transaction
+
 import app.materialgram.core.i18n.tr
 import android.content.ContentValues
 import android.content.Context
@@ -88,8 +90,7 @@ class SpyStore(context: Context) {
     /** Помечает сообщения удалёнными; возвращает id тех, что были в архиве (их можно показать). */
     fun markDeleted(chatId: Long, ids: List<Long>, at: Int): Set<Long> = db { d ->
         val kept = HashSet<Long>()
-        d.beginTransaction()
-        try {
+        d.transaction {
             for (id in ids) {
                 val values = ContentValues().apply { put("deleted_at", at) }
                 val rows = d.update(
@@ -98,9 +99,6 @@ class SpyStore(context: Context) {
                 )
                 if (rows > 0) kept += id
             }
-            d.setTransactionSuccessful()
-        } finally {
-            d.endTransaction()
         }
         kept
     }

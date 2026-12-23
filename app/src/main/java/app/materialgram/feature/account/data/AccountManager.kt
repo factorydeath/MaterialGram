@@ -1,10 +1,14 @@
 package app.materialgram.feature.account.data
 
+import androidx.core.content.edit
+
+
 import android.content.Context
 import app.materialgram.core.security.SecureValue
 import android.content.Intent
 import android.os.Process
 import app.materialgram.feature.notifications.ConnectionService
+import app.materialgram.core.util.commitSync
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlinx.coroutines.CoroutineScope
@@ -78,7 +82,7 @@ class AccountManager(context: Context) {
     fun switchAccount(id: String): Boolean {
         if (id == _activeAccountId.value || _accounts.value.none { it.id == id }) return false
         _activeAccountId.value = id
-        prefs.edit().putString(KEY_ACTIVE_ID, id).commit()
+        prefs.edit(commit = true) { putString(KEY_ACTIVE_ID, id) }
         return true
     }
 
@@ -88,7 +92,7 @@ class AccountManager(context: Context) {
      */
     fun addAccount(): String {
         val from = _accounts.value.firstOrNull { it.id == _activeAccountId.value }
-        if (from != null && !from.isBlank) prefs.edit().putString(KEY_PREVIOUS_ID, from.id).commit()
+        if (from != null && !from.isBlank) prefs.edit(commit = true) { putString(KEY_PREVIOUS_ID, from.id) }
         val existing = _accounts.value.firstOrNull { it.isBlank && it.id != _activeAccountId.value }
         if (existing != null) {
             switchAccount(existing.id)
@@ -120,7 +124,10 @@ class AccountManager(context: Context) {
         val blank = _accounts.value.firstOrNull { it.id == _activeAccountId.value && it.isBlank }
         if (_accounts.value.none { it.id == backTo }) return
         _activeAccountId.value = backTo
-        prefs.edit().putString(KEY_ACTIVE_ID, backTo).remove(KEY_PREVIOUS_ID).commit()
+        prefs.edit(commit = true) {
+            putString(KEY_ACTIVE_ID, backTo)
+            remove(KEY_PREVIOUS_ID)
+        }
         if (blank != null && blank.id != backTo) {
             updateAccounts { list -> list.filterNot { it.id == blank.id } }
             deleteData(blank.id)
@@ -185,7 +192,7 @@ class AccountManager(context: Context) {
             deleteData(current)
             val next = others.first().id
             _activeAccountId.value = next
-            prefs.edit().putString(KEY_ACTIVE_ID, next).commit()
+            prefs.edit(commit = true) { putString(KEY_ACTIVE_ID, next) }
         } else {
             updateAccounts { list ->
                 list.map { if (it.id == current) AccountEntry(id = current, name = "Новый аккаунт") else it }
@@ -306,7 +313,7 @@ class AccountManager(context: Context) {
                 },
             )
         }
-        prefs.edit().putString(KEY_ACCOUNTS_JSON, array.toString()).commit()
+        prefs.edit(commit = true) { putString(KEY_ACCOUNTS_JSON, array.toString()) }
     }
 
     companion object {

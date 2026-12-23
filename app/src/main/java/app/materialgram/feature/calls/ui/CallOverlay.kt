@@ -478,15 +478,17 @@ private fun CallContent(
                         targetState = statusKey,
                         transitionSpec = { fadeIn(tween(220)).togetherWith(fadeOut(tween(160))) },
                         label = "callStatus",
-                    ) {
-                        if (status.isNotEmpty()) {
+                    ) { key ->
+                        // Для активного звонка ключ — "timer": текст берём из живого статуса, чтобы он шёл каждую секунду.
+                        val text = if (key == "timer") status else key
+                        if (text.isNotEmpty()) {
                             Surface(
                                 shape = CircleShape,
                                 color = if (c.phase == CallPhase.ACTIVE) scheme.primaryContainer else scheme.secondaryContainer,
                                 contentColor = if (c.phase == CallPhase.ACTIVE) scheme.onPrimaryContainer else scheme.onSecondaryContainer,
                             ) {
                                 Text(
-                                    status,
+                                    text,
                                     style = MaterialTheme.typography.labelLargeEmphasized,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                                 )

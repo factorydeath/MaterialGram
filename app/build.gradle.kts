@@ -82,17 +82,6 @@ android {
 
         fun prop(name: String): String? = localProps.getProperty(name)?.trim()?.takeIf { it.isNotEmpty() }
 
-        // Облачная модель NVIDIA (OpenAI-совместимый API). Ключ зашит в код как значение по умолчанию;
-        // local.properties или переменная окружения NVIDIA_API_KEY переопределяют его.
-        val cloudBase = (prop("AI_CLOUD_BASE_URL") ?: "https://integrate.api.nvidia.com/v1").trimEnd('/')
-        val cloudModel = prop("AI_CLOUD_MODEL") ?: "nvidia/nemotron-3-ultra-550b-a55b"
-        val cloudKey = prop("NVIDIA_API_KEY")
-            ?: System.getenv("NVIDIA_API_KEY")?.trim()?.takeIf { it.isNotEmpty() }
-            ?: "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"
-        buildConfigField("String", "AI_CLOUD_BASE_URL", "\"$cloudBase\"")
-        buildConfigField("String", "AI_CLOUD_MODEL", "\"$cloudModel\"")
-        buildConfigField("String", "AI_CLOUD_API_KEY", "\"$cloudKey\"")
-
         buildConfigField(
             "String",
             "GOOGLE_FONTS_API_KEY",
@@ -176,7 +165,7 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material.icons.extended)
-    implementation("androidx.compose.ui:ui-text-google-fonts")
+    implementation(libs.androidx.compose.ui.text.google.fonts)
 
     implementation(libs.androidx.compose.material3)
 
@@ -193,15 +182,16 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.zxing.core)
     implementation(libs.androidx.webkit)
+    implementation(libs.androidx.exifinterface)
 
     implementation(libs.tdl.coroutines)
 
-    implementation("com.airbnb.android:lottie-compose:6.7.1")
+    implementation(libs.lottie.compose)
 
-    implementation("androidx.graphics:graphics-shapes:1.1.0")
+    implementation(libs.androidx.graphics.shapes)
 
     // JVM-тесты чистой логики (OTA-версии, сканер плагинов, ключи сообщений).
-    testImplementation("junit:junit:4.13.2")
+    testImplementation(libs.junit)
 }
 // Видео-рендерер из Telegram (org.webrtc.TextureViewRenderer) тянет их UI-классы LiteMode и VoIPService.
 // Видеозвонков в MaterialGram нет, поэтому файл не компилируем; сам исходник остаётся на месте и переживает повторное копирование.

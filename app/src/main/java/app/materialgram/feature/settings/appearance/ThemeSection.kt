@@ -2,6 +2,7 @@ package app.materialgram.feature.settings.appearance
 
 import app.materialgram.core.i18n.tr
 import android.content.Context
+import android.os.Build
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.widget.Toast
@@ -97,13 +98,16 @@ fun ThemeSection(settings: SettingsRepository) {
                     },
                 )
             }
-            item {
-                SwitchRow(
-                    title = "Цвета системы",
-                    checked = theme.dynamic,
-                    onChange = settings::setDynamicColor,
-                    subtitle = "Акцент берётся из обоев и настроек устройства",
-                )
+            // Системные цвета существуют только с Android 12; на старых версиях переключатель бесполезен.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                item {
+                    SwitchRow(
+                        title = "Цвета системы",
+                        checked = theme.dynamic,
+                        onChange = settings::setDynamicColor,
+                        subtitle = "Акцент берётся из обоев и настроек устройства",
+                    )
+                }
             }
             item {
                 SwitchRow(

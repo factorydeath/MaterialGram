@@ -2,6 +2,8 @@
 
 package app.materialgram.feature.profile.ui
 
+import androidx.core.net.toUri
+
 import app.materialgram.core.i18n.tr
 import android.Manifest
 import android.content.ActivityNotFoundException
@@ -980,7 +982,7 @@ private fun actionsFor(
             Toast.makeText(context, tr("Номер телефона скрыт"), Toast.LENGTH_SHORT).show()
         } else {
             try {
-                context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
+                context.startActivity(Intent(Intent.ACTION_DIAL, "tel:$phone".toUri()))
             } catch (_: ActivityNotFoundException) {
                 Toast.makeText(context, tr("Нет приложения для звонков"), Toast.LENGTH_SHORT).show()
             }
@@ -1870,7 +1872,7 @@ private fun copyText(context: Context, text: String) {
 private fun openUrl(context: Context, url: String) {
     val full = if (url.startsWith("http", ignoreCase = true)) url else "https://$url"
     try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(full)))
+        context.startActivity(Intent(Intent.ACTION_VIEW, full.toUri()))
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(context, tr("Нет приложения для открытия ссылки"), Toast.LENGTH_SHORT).show()
     }

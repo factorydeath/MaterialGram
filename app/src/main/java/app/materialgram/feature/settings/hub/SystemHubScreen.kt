@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.DataUsage
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import app.materialgram.core.bypass.BypassManager
@@ -18,13 +19,13 @@ import app.materialgram.feature.settings.component.SectionLabel
 import app.materialgram.feature.settings.component.SettingGroup
 import app.materialgram.feature.settings.component.SettingRow
 import app.materialgram.feature.settings.component.SettingsPageColumn
-import java.util.Locale
 
 /** Вкладка «Система»: данные и память, энергосбережение и язык. */
 @Composable
 fun SystemHubScreen(bypass: BypassManager, contentPadding: PaddingValues, onNavigate: (SettingsPage) -> Unit) {
     val bypassState by bypass.state.collectAsState()
-    val language = Locale.getDefault().let { it.getDisplayLanguage(it).replaceFirstChar { c -> c.uppercase() } }
+    val locale = LocalConfiguration.current.locales[0]
+    val language = locale.getDisplayLanguage(locale).replaceFirstChar { it.uppercase() }
     SettingsPageColumn(contentPadding) {
         SectionLabel("Данные и ресурсы")
         SettingGroup {

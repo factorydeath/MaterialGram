@@ -384,7 +384,6 @@ fun MainScreen(
         SettingsPage.Home, SettingsPage.Music, SettingsPage.Plugins, SettingsPage.PluginsNew,
         SettingsPage.PluginManager, SettingsPage.Update,
     )
-    val isAssistantPage = tab == MainTab.Settings && settingsPage == SettingsPage.Assistant
     val isUpdatePage = tab == MainTab.Settings && settingsPage == SettingsPage.Update
     // Магазин плагинов: поиск и категории живут в верхней панели, контент опускается ниже них.
     val storePage = tab == MainTab.Settings && settingsPage in PluginStorePages
@@ -394,8 +393,7 @@ fun MainScreen(
     val storeBar by animateDpAsState(storeBarTarget, label = "storeBar")
     // На экране ИИ-ассистента внизу своё поле ввода без навбара — мини-плеер там не показываем,
     // чтобы не наезжал на переписку.
-    val showMiniPlayer = !isAssistantPage
-    val musicMiniInset = rememberMusicMiniInset(showMiniPlayer)
+    val musicMiniInset = rememberMusicMiniInset(sectionVisible = true)
     val contentPadding = PaddingValues(
         top = topInset + TopBarContentHeight + 8.dp + storeBar,
         bottom = bottomInset + (when {
@@ -715,99 +713,87 @@ fun MainScreen(
             animationSpec = spring(dampingRatio = 0.9f, stiffness = 400f),
             label = "topbar-blur",
         )
-        val assistantOpen = tab == MainTab.Settings && settingsPage == SettingsPage.Assistant
-        if (assistantOpen) {
-            // Страница ИИ-ассистента: шапка как в обычном чате (аватарка, имя, статус).
-            app.materialgram.feature.assistant.ui.AssistantTopBar(
-                assistant = container.assistant,
-                backdrop = backdrop,
-                glass = glass,
-                topInset = topInset,
-                onBack = { goBack() },
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
-        } else
-            GlassTopBar(
-                title = when {
-                    tab == MainTab.Chats && archiveOpen -> "Архив"
-                    inSettingsSubpage -> settingsPage.title
-                    else -> tab.title
-                },
-                roundedTitle = tab == MainTab.Settings,
-                searching = searching,
-                searchHint = when (tab) {
-                    MainTab.Chats -> "Чаты, контакты, сообщения"
-                    MainTab.Contacts -> "Поиск контактов"
-                    MainTab.Calls -> "Поиск звонков"
-                    MainTab.Settings -> "Поиск по настройкам"
-                },
-                query = query,
-                onQueryChange = { query = it },
-                onCloseSearch = {
-                    searching = false
-                    query = ""
-                },
-                onBack = when {
-                    tab == MainTab.Chats && archiveOpen -> ({ archiveOpen = false })
-                    inSettingsSubpage -> ({ goBack() })
-                    else -> null
-                },
-                folders = if (showFolders) folders else emptyList(),
-                onFolderBarHeight = { folderBarHeight = it },
-                folderUnread = folderUnread,
-                selectionCount = if (selectionActive) selection.size else 0,
-                selectionAllMuted = selectedChats.isNotEmpty() && selectedChats.all { it.muted },
-                selectionAllPinned = selectedChats.isNotEmpty() && selectedChats.all { (folderId ?: 0) in it.pinnedLists },
-                selectionAllUnread = selectedChats.isNotEmpty() && selectedChats.all { it.unreadCount > 0 },
-                onClearSelection = chatListViewModel::clearSelection,
-                onMuteSelected = chatListViewModel::muteSelected,
-                onArchiveSelected = chatListViewModel::archiveSelected,
-                onDeleteSelected = { confirmDelete = true },
-                onPinSelected = chatListViewModel::pinSelected,
-                onToggleUnreadSelected = chatListViewModel::toggleUnreadSelected,
-                onHideSelected = {
-                    val ids = selection.toList()
-                    app.materialgram.feature.extras.HiddenChatsStore.get(plateContext).hide(ids)
-                    chatListViewModel.clearSelection()
-                },
-                plateAvailable = plateChatId != null,
-                plateHasImage = plateChatId != null && plateStamps.containsKey(plateChatId),
-                onPickPlate = {
-                    pendingPlateChatId = plateChatId
-                    platePicker.launch(
-                        androidx.activity.result.PickVisualMediaRequest(
-                            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
-                        ),
-                    )
-                },
-                onRemovePlate = {
-                    plateChatId?.let { plateStore.removeImage(it) }
-                    chatListViewModel.clearSelection()
-                },
-                canReadAll = tab == MainTab.Chats && allChats.any {
-                    it.id !in hiddenIds && it.unreadCount > 0 &&
-                        if (folderId == null) it.archiveOrder == 0L else (it.folderOrders[folderId] ?: 0L) != 0L
-                },
-                onReadAll = { chatListViewModel.markAllRead(hiddenIds) },
-                selectedFolder = folderId,
-                onSelectFolder = chatListViewModel::selectFolder,
-                stories = if (showStories) storyRefs else emptyList(),
-                onOpenStory = onOpenStories,
-                onAddStory = { storyComposerOpen = true },
-                searchOnTop = chatPrefs.searchOnTop,
-                onSearch = { searching = true },
-                storeBarHeight = storeBar,
-                storeContent = if (storePage) ({ PluginStoreTopBar() }) else null,
-                backdrop = backdrop,
-                glass = glass,
-                topInset = topInset,
-                progress = { barsProgress.value },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    // Пока открыт менеджер аккаунтов, верхняя панель размывается.
-                    .blur(topBarBlur, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle)
-                    .graphicsLayer { alpha = 1f - 0.35f * (topBarBlur.value / 20f) },
-            )
+        GlassTopBar(
+            title = when {
+                tab == MainTab.Chats && archiveOpen -> "Архив"
+                inSettingsSubpage -> settingsPage.title
+                else -> tab.title
+            },
+            roundedTitle = tab == MainTab.Settings,
+            searching = searching,
+            searchHint = when (tab) {
+                MainTab.Chats -> "Чаты, контакты, сообщения"
+                MainTab.Contacts -> "Поиск контактов"
+                MainTab.Calls -> "Поиск звонков"
+                MainTab.Settings -> "Поиск по настройкам"
+            },
+            query = query,
+            onQueryChange = { query = it },
+            onCloseSearch = {
+                searching = false
+                query = ""
+            },
+            onBack = when {
+                tab == MainTab.Chats && archiveOpen -> ({ archiveOpen = false })
+                inSettingsSubpage -> ({ goBack() })
+                else -> null
+            },
+            folders = if (showFolders) folders else emptyList(),
+            onFolderBarHeight = { folderBarHeight = it },
+            folderUnread = folderUnread,
+            selectionCount = if (selectionActive) selection.size else 0,
+            selectionAllMuted = selectedChats.isNotEmpty() && selectedChats.all { it.muted },
+            selectionAllPinned = selectedChats.isNotEmpty() && selectedChats.all { (folderId ?: 0) in it.pinnedLists },
+            selectionAllUnread = selectedChats.isNotEmpty() && selectedChats.all { it.unreadCount > 0 },
+            onClearSelection = chatListViewModel::clearSelection,
+            onMuteSelected = chatListViewModel::muteSelected,
+            onArchiveSelected = chatListViewModel::archiveSelected,
+            onDeleteSelected = { confirmDelete = true },
+            onPinSelected = chatListViewModel::pinSelected,
+            onToggleUnreadSelected = chatListViewModel::toggleUnreadSelected,
+            onHideSelected = {
+                val ids = selection.toList()
+                app.materialgram.feature.extras.HiddenChatsStore.get(plateContext).hide(ids)
+                chatListViewModel.clearSelection()
+            },
+            plateAvailable = plateChatId != null,
+            plateHasImage = plateChatId != null && plateStamps.containsKey(plateChatId),
+            onPickPlate = {
+                pendingPlateChatId = plateChatId
+                platePicker.launch(
+                    androidx.activity.result.PickVisualMediaRequest(
+                        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
+                    ),
+                )
+            },
+            onRemovePlate = {
+                plateChatId?.let { plateStore.removeImage(it) }
+                chatListViewModel.clearSelection()
+            },
+            canReadAll = tab == MainTab.Chats && allChats.any {
+                it.id !in hiddenIds && it.unreadCount > 0 &&
+                    if (folderId == null) it.archiveOrder == 0L else (it.folderOrders[folderId] ?: 0L) != 0L
+            },
+            onReadAll = { chatListViewModel.markAllRead(hiddenIds) },
+            selectedFolder = folderId,
+            onSelectFolder = chatListViewModel::selectFolder,
+            stories = if (showStories) storyRefs else emptyList(),
+            onOpenStory = onOpenStories,
+            onAddStory = { storyComposerOpen = true },
+            searchOnTop = chatPrefs.searchOnTop,
+            onSearch = { searching = true },
+            storeBarHeight = storeBar,
+            storeContent = if (storePage) ({ PluginStoreTopBar() }) else null,
+            backdrop = backdrop,
+            glass = glass,
+            topInset = topInset,
+            progress = { barsProgress.value },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                // Пока открыт менеджер аккаунтов, верхняя панель размывается.
+                .blur(topBarBlur, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle)
+                .graphicsLayer { alpha = 1f - 0.35f * (topBarBlur.value / 20f) },
+        )
 
         if (confirmDelete) {
             var revokeAll by remember { mutableStateOf(true) }
@@ -960,7 +946,7 @@ fun MainScreen(
         // Плеер: мини-версия над нижней панелью раздела «Музыка» и полноэкранная версия поверх всего.
         MusicPlayerHost(
             state = musicPlayer,
-            sectionVisible = showMiniPlayer && !detailShowsSettings,
+            sectionVisible = !detailShowsSettings,
             backdrop = backdrop,
             glass = glass,
             bottomOffset = bottomInset,

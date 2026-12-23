@@ -1,5 +1,7 @@
 package app.materialgram.core.settings
 
+import androidx.core.content.edit
+
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -70,7 +72,7 @@ class PlateRepository(context: Context) {
     fun set(area: PlateArea, value: Float) {
         val v = value.coerceIn(0f, 1f)
         _plates.update { it.with(area, v) }
-        prefs.edit().putFloat(area.key, v).apply()
+        prefs.edit { putFloat(area.key, v) }
     }
 
     fun reset() {

@@ -1,5 +1,7 @@
 package app.materialgram.feature.update
 
+import androidx.core.content.edit
+
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -43,6 +45,6 @@ object UpdateNotifier {
                 .setAutoCancel(true)
                 .build(),
         )
-        prefs.edit().putString("notified", info.versionName).apply()
+        prefs.edit { putString("notified", info.versionName) }
     }
 }

@@ -1,5 +1,7 @@
 package app.materialgram.feature.auth.ui
 
+import androidx.core.graphics.createBitmap
+
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.AdaptiveIconDrawable
@@ -66,7 +68,7 @@ fun AuthLogo(modifier: Modifier = Modifier, logoSize: Dp = 92.dp) {
         if (d is AdaptiveIconDrawable) {
             // Слои рисуем сами, без системной маски: иначе по углам остаются прозрачные «выкусы» (видна тень под плиткой).
             val size = 432
-            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val bmp = createBitmap(size, size)
             val canvas = Canvas(bmp)
             d.background?.apply { setBounds(0, 0, size, size); draw(canvas) }
             d.foreground?.apply { setBounds(0, 0, size, size); draw(canvas) }

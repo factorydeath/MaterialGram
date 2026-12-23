@@ -1,5 +1,7 @@
 package app.materialgram.feature.extras
 
+import androidx.core.content.edit
+
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +22,7 @@ class HiddenChatsStore private constructor(context: Context) {
         prefs.getStringSet(KEY, emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
 
     private fun write(set: Set<Long>) {
-        prefs.edit().putStringSet(KEY, set.map { it.toString() }.toSet()).apply()
+        prefs.edit { putStringSet(KEY, set.map { it.toString() }.toSet()) }
         _ids.value = set
     }
 

@@ -1,5 +1,7 @@
 package app.materialgram.feature.settings.player
 
+import androidx.core.content.edit
+
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,11 +50,11 @@ object MusicHistory {
             if (!legacy.getBoolean(KEY_MIGRATED, false) &&
                 (legacy.contains(KEY_LISTENED) || legacy.contains(KEY_VIEWED))
             ) {
-                p.edit()
-                    .putString(KEY_LISTENED, legacy.getString(KEY_LISTENED, "[]"))
-                    .putString(KEY_VIEWED, legacy.getString(KEY_VIEWED, "[]"))
-                    .apply()
-                legacy.edit().putBoolean(KEY_MIGRATED, true).apply()
+                p.edit(false) {
+                    putString(KEY_LISTENED, legacy.getString(KEY_LISTENED, "[]"))
+                    putString(KEY_VIEWED, legacy.getString(KEY_VIEWED, "[]"))
+                }
+                legacy.edit { putBoolean(KEY_MIGRATED, true) }
             }
         }
         _listened.value = runCatching {
@@ -100,12 +102,12 @@ object MusicHistory {
     private fun saveListened() {
         val arr = JSONArray()
         _listened.value.forEach { arr.put(JSONObject().put("key", it.key).put("title", it.title).put("artist", it.artist)) }
-        appContext?.getSharedPreferences(prefsName(), Context.MODE_PRIVATE)?.edit()?.putString(KEY_LISTENED, arr.toString())?.apply()
+        appContext?.getSharedPreferences(prefsName(), Context.MODE_PRIVATE)?.edit { putString(KEY_LISTENED, arr.toString()) }
     }
 
     private fun saveViewed() {
         val arr = JSONArray()
         _viewed.value.forEach { arr.put(JSONObject().put("kind", it.kind.name).put("id", it.id).put("name", it.name)) }
-        appContext?.getSharedPreferences(prefsName(), Context.MODE_PRIVATE)?.edit()?.putString(KEY_VIEWED, arr.toString())?.apply()
+        appContext?.getSharedPreferences(prefsName(), Context.MODE_PRIVATE)?.edit { putString(KEY_VIEWED, arr.toString()) }
     }
 }

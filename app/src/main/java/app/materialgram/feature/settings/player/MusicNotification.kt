@@ -1,5 +1,9 @@
 package app.materialgram.feature.settings.player
 
+import androidx.core.net.toUri
+
+import android.annotation.SuppressLint
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -41,10 +45,12 @@ import kotlin.math.abs
  * медиакнопки. Уведомление не постится напрямую — его забирает [MusicPlaybackService] и показывает
  * через `startForeground`, поэтому воспроизведение и управление живут, пока приложение в фоне.
  */
+@SuppressLint("StaticFieldLeak")
 object MusicNotification {
     internal const val CHANNEL = "materialgram_music"
     internal const val NOTIFY_ID = 7411
 
+    // Всегда applicationContext: объект живёт весь процесс, утечки Activity здесь нет.
     private lateinit var ctx: Context
     private var session: MediaSession? = null
     private var jobScope: CoroutineScope? = null
@@ -290,7 +296,7 @@ object MusicNotification {
                 MusicSource.DEVICE -> t.uri?.let { uri ->
                     val r = MediaMetadataRetriever()
                     try {
-                        r.setDataSource(ctx, Uri.parse(uri))
+                        r.setDataSource(ctx, uri.toUri())
                         r.embeddedPicture?.let { decodeBytes(it) }
                     } finally {
                         runCatching { r.release() }

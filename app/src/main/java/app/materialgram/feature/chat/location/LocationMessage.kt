@@ -1,5 +1,7 @@
 package app.materialgram.feature.chat.location
 
+import androidx.core.net.toUri
+
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -32,7 +34,7 @@ private fun openMap(context: Context, item: LocationItem) {
     val lat = item.latitude
     val lon = item.longitude
     val label = item.title.takeIf { it.isNotBlank() }?.let { "(" + Uri.encode(it) + ")" }.orEmpty()
-    val geo = Uri.parse("geo:$lat,$lon?q=$lat,$lon$label")
+    val geo = "geo:$lat,$lon?q=$lat,$lon$label".toUri()
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, geo).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: ActivityNotFoundException) {

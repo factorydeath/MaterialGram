@@ -2,6 +2,7 @@ package app.materialgram.feature.chat.ui
 
 import android.content.Context
 import android.media.MediaRecorder
+import android.os.Build
 import java.io.File
 import kotlin.math.sqrt
 
@@ -23,7 +24,9 @@ class VoiceRecorder(private val context: Context) {
     fun start(): Boolean {
         if (recorder != null) return true
         val target = File(context.cacheDir, "voice_${System.currentTimeMillis()}.ogg")
-        val r = MediaRecorder(context)
+        // Конструктор с контекстом появился в Android 12; до него используется пустой.
+        @Suppress("DEPRECATION")
+        val r = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else MediaRecorder()
         return try {
             r.setAudioSource(MediaRecorder.AudioSource.MIC)
             r.setOutputFormat(MediaRecorder.OutputFormat.OGG)

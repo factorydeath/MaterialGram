@@ -1,5 +1,7 @@
 package app.materialgram.core.telegram
 
+import androidx.core.net.toUri
+
 import android.net.Uri
 import dev.g000sha256.tdl.TdlClient
 import dev.g000sha256.tdl.TdlResult
@@ -27,7 +29,7 @@ internal fun <T> TdlResult<T>.okOrNull(): T? = (this as? TdlResult.Success<T>)?.
 suspend fun TdlClient.resolveInternalLink(rawUrl: String): TgLinkResult {
     val url = rawUrl.trim()
     // tg://user?id=12345 — открываем личный чат/профиль пользователя напрямую.
-    val parsed = runCatching { Uri.parse(url) }.getOrNull()
+    val parsed = runCatching { url.toUri() }.getOrNull()
     if (parsed != null && parsed.scheme.equals("tg", ignoreCase = true) && parsed.host.equals("user", ignoreCase = true)) {
         val uid = parsed.getQueryParameter("id")?.toLongOrNull()
         if (uid != null && uid > 0L) {
@@ -98,7 +100,7 @@ suspend fun TdlClient.resolveInternalLink(rawUrl: String): TgLinkResult {
 }
 
 private suspend fun TdlClient.fallbackPublicChat(url: String): TgLinkResult {
-    val parsed = runCatching { Uri.parse(url) }.getOrNull() ?: return TgLinkResult.Failed
+    val parsed = runCatching { url.toUri() }.getOrNull() ?: return TgLinkResult.Failed
     // t.me/nft/<slug>
     val segs = parsed.pathSegments.orEmpty()
     if (segs.size >= 2 && segs[0].equals("nft", ignoreCase = true) && segs[1].isNotBlank()) {

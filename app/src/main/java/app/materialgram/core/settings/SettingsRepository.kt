@@ -1,9 +1,12 @@
 package app.materialgram.core.settings
 
+import androidx.core.content.edit
+
 import android.content.Context
 import app.materialgram.core.security.SecureValue
 import app.materialgram.core.ui.OwnContactMask
 import app.materialgram.feature.badge.data.MaterialGramBanner
+import app.materialgram.core.util.commitSync
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -344,7 +347,7 @@ class SettingsRepository(private val context: Context) {
     private fun encryptExistingSecret(key: String) {
         val raw = prefs.getString(key, null) ?: return
         if (raw.isEmpty() || SecureValue.isEncrypted(raw)) return
-        SecureValue.encode(raw)?.let { prefs.edit().putString(key, it).apply() }
+        SecureValue.encode(raw)?.let { prefs.edit { putString(key, it) } }
     }
 
     private fun encryptStoredProxyPasswords() {
@@ -362,7 +365,7 @@ class SettingsRepository(private val context: Context) {
             }
             if (changed) array.toString() else null
         }.getOrNull() ?: return
-        prefs.edit().putString("proxy_list", updated).apply()
+        prefs.edit { putString("proxy_list", updated) }
     }
 
     private val _glass = MutableStateFlow(
@@ -376,17 +379,17 @@ class SettingsRepository(private val context: Context) {
 
     fun setBlur(value: Float) {
         _glass.update { it.copy(blurRadius = value) }
-        prefs.edit().putFloat(KEY_BLUR, value).apply()
+        prefs.edit { putFloat(KEY_BLUR, value) }
     }
 
     fun setBlurType(type: BlurType) {
         _glass.update { it.copy(blurType = type) }
-        prefs.edit().putString(KEY_BLUR_TYPE, type.key).apply()
+        prefs.edit { putString(KEY_BLUR_TYPE, type.key) }
     }
 
     fun setOpacity(value: Float) {
         _glass.update { it.copy(opacity = value) }
-        prefs.edit().putFloat(KEY_OPACITY, value).apply()
+        prefs.edit { putFloat(KEY_OPACITY, value) }
     }
 
     private val _theme = MutableStateFlow(
@@ -409,25 +412,28 @@ class SettingsRepository(private val context: Context) {
 
     fun setThemeMode(mode: ThemeMode) {
         _theme.update { it.copy(mode = mode) }
-        prefs.edit().putInt(KEY_MODE, mode.ordinal).apply()
+        prefs.edit { putInt(KEY_MODE, mode.ordinal) }
     }
 
     fun setDynamicColor(enabled: Boolean) {
         _theme.update { it.copy(dynamic = enabled) }
-        prefs.edit().putBoolean(KEY_DYNAMIC, enabled).apply()
+        prefs.edit { putBoolean(KEY_DYNAMIC, enabled) }
     }
 
     /** Выбор готового акцента сбрасывает свой цвет. */
     fun setAccent(index: Int) {
         _theme.update { it.copy(accent = index, customAccent = 0) }
-        prefs.edit().putInt(KEY_ACCENT, index).putInt(KEY_CUSTOM_ACCENT, 0).apply()
+        prefs.edit {
+            putInt(KEY_ACCENT, index)
+            putInt(KEY_CUSTOM_ACCENT, 0)
+        }
     }
 
     /** Свой акцентный цвет из палитры; [argb] — непрозрачный цвет. */
     fun setCustomAccent(argb: Int) {
         val value = argb or (0xFF shl 24)
         _theme.update { it.copy(customAccent = value) }
-        prefs.edit().putInt(KEY_CUSTOM_ACCENT, value).apply()
+        prefs.edit { putInt(KEY_CUSTOM_ACCENT, value) }
     }
 
     /** Свой шрифт для всего приложения; [path] = null возвращает системный. */
@@ -439,11 +445,11 @@ class SettingsRepository(private val context: Context) {
                 googleFont = if (path != null) null else it.googleFont,
             )
         }
-        val editor = prefs.edit()
-            .putString(KEY_FONT_PATH, path)
-            .putString(KEY_FONT_NAME, if (path == null) null else name)
-        if (path != null) editor.remove(KEY_GOOGLE_FONT)
-        editor.apply()
+        prefs.edit {
+            putString(KEY_FONT_PATH, path)
+            putString(KEY_FONT_NAME, if (path == null) null else name)
+            if (path != null) remove(KEY_GOOGLE_FONT)
+        }
     }
 
     /** Шрифт из Google Fonts для всего приложения; [name] = null снимает его. Выбор заменяет шрифт из файла. */
@@ -453,13 +459,13 @@ class SettingsRepository(private val context: Context) {
             if (value == null) it.copy(googleFont = null)
             else it.copy(googleFont = value, fontPath = null, fontName = null)
         }
-        val editor = prefs.edit()
-        if (value == null) {
-            editor.remove(KEY_GOOGLE_FONT)
-        } else {
-            editor.putString(KEY_GOOGLE_FONT, value).remove(KEY_FONT_PATH).remove(KEY_FONT_NAME)
+        prefs.edit {
+            if (value == null) {
+                remove(KEY_GOOGLE_FONT)
+            } else {
+                putString(KEY_GOOGLE_FONT, value).remove(KEY_FONT_PATH).remove(KEY_FONT_NAME)
+            }
         }
-        editor.apply()
     }
 
     /** Шрифт отдельного элемента экрана; пустой [RoleFont] возвращает «как у приложения». */
@@ -469,7 +475,7 @@ class SettingsRepository(private val context: Context) {
             if (font.isDefault) next.remove(role) else next[role] = font
             it.copy(roleFonts = next)
         }
-        prefs.edit().putString(KEY_ROLE_FONTS, serializeRoleFonts(_theme.value.roleFonts)).apply()
+        prefs.edit { putString(KEY_ROLE_FONTS, serializeRoleFonts(_theme.value.roleFonts)) }
     }
 
     private fun serializeRoleFonts(map: Map<app.materialgram.core.ui.theme.FontRole, app.materialgram.core.ui.theme.RoleFont>): String {
@@ -505,24 +511,24 @@ class SettingsRepository(private val context: Context) {
     fun setFontWeightShift(shift: Int) {
         val v = shift.coerceIn(-200, 200)
         _theme.update { it.copy(fontWeightShift = v) }
-        prefs.edit().putInt(KEY_FONT_WEIGHT_SHIFT, v).apply()
+        prefs.edit { putInt(KEY_FONT_WEIGHT_SHIFT, v) }
     }
 
     fun setFontRoundness(value: Int) {
         val v = value.coerceIn(0, 100)
         _theme.update { it.copy(fontRoundness = v) }
-        prefs.edit().putInt(KEY_FONT_ROUNDNESS, v).apply()
+        prefs.edit { putInt(KEY_FONT_ROUNDNESS, v) }
     }
 
     fun setFontItalic(value: Boolean) {
         _theme.update { it.copy(fontItalic = value) }
-        prefs.edit().putBoolean(KEY_FONT_ITALIC, value).apply()
+        prefs.edit { putBoolean(KEY_FONT_ITALIC, value) }
     }
 
     fun setCornerScale(scale: Float) {
         val v = scale.coerceIn(0f, 1.5f)
         _theme.update { it.copy(cornerScale = v) }
-        prefs.edit().putFloat(KEY_CORNER_SCALE, v).apply()
+        prefs.edit { putFloat(KEY_CORNER_SCALE, v) }
     }
 
     /** Раскладка вкладок главного экрана настроек (JSON, см. HomeLayout); null — по умолчанию. */
@@ -531,7 +537,7 @@ class SettingsRepository(private val context: Context) {
 
     fun setHomeLayout(json: String?) {
         _homeLayout.value = json
-        prefs.edit().putString(KEY_HOME_LAYOUT, json).apply()
+        prefs.edit { putString(KEY_HOME_LAYOUT, json) }
     }
 
     /** Порядок вкладок нижней панели: имена MainTab через запятую; null — по умолчанию. */
@@ -540,7 +546,7 @@ class SettingsRepository(private val context: Context) {
 
     fun setNavOrder(value: String?) {
         _navOrder.value = value
-        prefs.edit().putString(KEY_NAV_ORDER, value).apply()
+        prefs.edit { putString(KEY_NAV_ORDER, value) }
     }
 
     fun resetGlass() {
@@ -579,28 +585,28 @@ class SettingsRepository(private val context: Context) {
     fun updateNotifications(transform: (NotificationPrefs) -> NotificationPrefs) {
         val n = transform(_notifications.value)
         _notifications.value = n
-        prefs.edit()
-            .putBoolean("n_private", n.privateChats)
-            .putBoolean("n_groups", n.groups)
-            .putBoolean("n_channels", n.channels)
-            .putBoolean("n_stories", n.stories)
-            .putBoolean("n_reactions", n.reactions)
-            .putInt("n_call_vibration", n.callVibration)
-            .putInt("n_ringtone", n.ringtone)
-            .putBoolean("n_show_counter", n.showCounter)
-            .putBoolean("n_count_muted", n.countMuted)
-            .putBoolean("n_count_messages", n.countMessages)
-            .putBoolean("n_preview", n.preview)
-            .putBoolean("n_sound", n.sound)
-            .putBoolean("n_vibration", n.vibration)
-            .putBoolean("n_chat_sound", n.chatSound)
-            .putBoolean("n_popups", n.popups)
-            .putBoolean("n_contact_joined", n.contactJoined)
-            .putBoolean("n_pinned", n.pinnedMessages)
-            .putBoolean("n_restart", n.restartOnClose)
-            .putBoolean("n_background", n.backgroundConnection)
-            .putInt("n_repeat", n.repeatMinutes)
-            .apply()
+        prefs.edit(false) {
+            putBoolean("n_private", n.privateChats)
+            putBoolean("n_groups", n.groups)
+            putBoolean("n_channels", n.channels)
+            putBoolean("n_stories", n.stories)
+            putBoolean("n_reactions", n.reactions)
+            putInt("n_call_vibration", n.callVibration)
+            putInt("n_ringtone", n.ringtone)
+            putBoolean("n_show_counter", n.showCounter)
+            putBoolean("n_count_muted", n.countMuted)
+            putBoolean("n_count_messages", n.countMessages)
+            putBoolean("n_preview", n.preview)
+            putBoolean("n_sound", n.sound)
+            putBoolean("n_vibration", n.vibration)
+            putBoolean("n_chat_sound", n.chatSound)
+            putBoolean("n_popups", n.popups)
+            putBoolean("n_contact_joined", n.contactJoined)
+            putBoolean("n_pinned", n.pinnedMessages)
+            putBoolean("n_restart", n.restartOnClose)
+            putBoolean("n_background", n.backgroundConnection)
+            putInt("n_repeat", n.repeatMinutes)
+        }
     }
 
     fun resetNotifications() = updateNotifications { NotificationPrefs() }
@@ -617,11 +623,11 @@ class SettingsRepository(private val context: Context) {
     fun updateBypass(transform: (BypassPrefs) -> BypassPrefs) {
         val b = transform(_bypass.value)
         _bypass.value = b
-        prefs.edit()
-            .putBoolean("bypass_enabled", b.enabled)
-            .putBoolean("bypass_pause_vpn", b.pauseOnVpn)
-            .putBoolean("bypass_cloudflare", b.cloudflare)
-            .apply()
+        prefs.edit(false) {
+            putBoolean("bypass_enabled", b.enabled)
+            putBoolean("bypass_pause_vpn", b.pauseOnVpn)
+            putBoolean("bypass_cloudflare", b.cloudflare)
+        }
     }
 
     /** Секрет локального прокси (32 hex-символа): создаётся при первом запуске и хранится в Keystore. */
@@ -631,7 +637,7 @@ class SettingsRepository(private val context: Context) {
         if (stored != null && stored.length == 32 && stored.all { it in '0'..'9' || it in 'a'..'f' }) return stored
         val bytes = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
         val fresh = bytes.joinToString("") { "%02x".format(it) }
-        prefs.edit().putString("bypass_secret", SecureValue.encode(fresh) ?: fresh).apply()
+        prefs.edit { putString("bypass_secret", SecureValue.encode(fresh) ?: fresh) }
         return fresh
     }
 
@@ -640,17 +646,20 @@ class SettingsRepository(private val context: Context) {
     // закончился падением, и размытие под сообщениями выключается, чтобы приложение не падало снова.
     init {
         if (prefs.getBoolean(KEY_CHAT_GUARD, false)) {
-            prefs.edit().putBoolean("c_bubble_blur", false).putBoolean(KEY_CHAT_GUARD, false).commit()
+            prefs.edit(commit = true) {
+            putBoolean("c_bubble_blur", false)
+            putBoolean(KEY_CHAT_GUARD, false)
+        }
         }
     }
 
     /** Ставит метку синхронно: при падении процесса запись apply() могла бы не успеть на диск. */
     fun armChatGuard() {
-        prefs.edit().putBoolean(KEY_CHAT_GUARD, true).commit()
+        prefs.edit(commit = true) { putBoolean(KEY_CHAT_GUARD, true) }
     }
 
     fun disarmChatGuard() {
-        if (prefs.getBoolean(KEY_CHAT_GUARD, false)) prefs.edit().putBoolean(KEY_CHAT_GUARD, false).apply()
+        if (prefs.getBoolean(KEY_CHAT_GUARD, false)) prefs.edit { putBoolean(KEY_CHAT_GUARD, false) }
     }
 
     // Настройки чатов.
@@ -710,45 +719,45 @@ class SettingsRepository(private val context: Context) {
         if (_inAppBrowser.value != c.inAppBrowser) {
             _inAppBrowser.value = c.inAppBrowser
         }
-        prefs.edit()
-            .putBoolean("in_app_browser", c.inAppBrowser)
-            .putInt("c_text_size", c.textSize)
-            .putInt("c_bubble_radius", c.bubbleRadius)
-            .putInt("c_name_color", c.nameColor)
-            .putLong("c_wallpaper", c.wallpaper)
-            .putInt("c_list_lines", c.listLines)
-            .putInt("c_list_avatar_size", c.chatListAvatarSize)
-            .putInt("c_chat_avatar_size", c.chatAvatarSize)
-            .putInt("c_bubble_width_pct", c.bubbleMaxWidthPercent)
-            .putBoolean("c_search_top", c.searchOnTop)
-            .putBoolean("c_hide_stories", c.hideStories)
-            .putBoolean("c_auto_scroll_new", c.autoScrollNew)
-            .putInt("c_swipe", c.swipeAction.ordinal)
-            .putBoolean("c_night_auto", c.nightAuto)
-            .putBoolean("c_in_app_browser", c.inAppBrowser)
-            .putBoolean("c_media_tap_flip", c.mediaTapFlip)
-            .putBoolean("c_raise_listen", c.raiseToListen)
-            .putBoolean("c_raise_speak", c.raiseToSpeak)
-            .putBoolean("c_pause_record", c.pauseMusicOnRecord)
-            .putBoolean("c_pause_media", c.pauseMusicOnMedia)
-            .putInt("c_mic", c.microphone.ordinal)
-            .putBoolean("c_direct_share", c.directShare)
-            .putBoolean("c_sensitive", c.showSensitive)
-            .putBoolean("c_enter_send", c.enterToSend)
-            .putBoolean("c_haptics", c.haptics)
-            .putInt("c_haptics_intensity", c.hapticsIntensity)
-            .putInt("c_distance", c.distanceUnit.ordinal)
-            .putInt("c_bubble_opacity", c.bubbleOpacity)
-            .putBoolean("c_bubble_blur", c.bubbleBlur)
-            .putLong("c_bubble_own_color", c.ownBubbleColor)
-            .putLong("c_bubble_other_color", c.otherBubbleColor)
-            .putInt("c_ui_scale", c.uiScale)
-            .putBoolean("c_show_time_seconds", c.showTimeSeconds)
-            .putBoolean("c_show_profile_ids", c.showProfileIds)
-            .putBoolean("c_confirm_calls", c.confirmCalls)
-            .putBoolean("c_double_tap_react", c.doubleTapReact)
-            .putBoolean("c_hide_kb_scroll", c.hideKeyboardOnScroll)
-            .apply()
+        prefs.edit(false) {
+            putBoolean("in_app_browser", c.inAppBrowser)
+            putInt("c_text_size", c.textSize)
+            putInt("c_bubble_radius", c.bubbleRadius)
+            putInt("c_name_color", c.nameColor)
+            putLong("c_wallpaper", c.wallpaper)
+            putInt("c_list_lines", c.listLines)
+            putInt("c_list_avatar_size", c.chatListAvatarSize)
+            putInt("c_chat_avatar_size", c.chatAvatarSize)
+            putInt("c_bubble_width_pct", c.bubbleMaxWidthPercent)
+            putBoolean("c_search_top", c.searchOnTop)
+            putBoolean("c_hide_stories", c.hideStories)
+            putBoolean("c_auto_scroll_new", c.autoScrollNew)
+            putInt("c_swipe", c.swipeAction.ordinal)
+            putBoolean("c_night_auto", c.nightAuto)
+            putBoolean("c_in_app_browser", c.inAppBrowser)
+            putBoolean("c_media_tap_flip", c.mediaTapFlip)
+            putBoolean("c_raise_listen", c.raiseToListen)
+            putBoolean("c_raise_speak", c.raiseToSpeak)
+            putBoolean("c_pause_record", c.pauseMusicOnRecord)
+            putBoolean("c_pause_media", c.pauseMusicOnMedia)
+            putInt("c_mic", c.microphone.ordinal)
+            putBoolean("c_direct_share", c.directShare)
+            putBoolean("c_sensitive", c.showSensitive)
+            putBoolean("c_enter_send", c.enterToSend)
+            putBoolean("c_haptics", c.haptics)
+            putInt("c_haptics_intensity", c.hapticsIntensity)
+            putInt("c_distance", c.distanceUnit.ordinal)
+            putInt("c_bubble_opacity", c.bubbleOpacity)
+            putBoolean("c_bubble_blur", c.bubbleBlur)
+            putLong("c_bubble_own_color", c.ownBubbleColor)
+            putLong("c_bubble_other_color", c.otherBubbleColor)
+            putInt("c_ui_scale", c.uiScale)
+            putBoolean("c_show_time_seconds", c.showTimeSeconds)
+            putBoolean("c_show_profile_ids", c.showProfileIds)
+            putBoolean("c_confirm_calls", c.confirmCalls)
+            putBoolean("c_double_tap_react", c.doubleTapReact)
+            putBoolean("c_hide_kb_scroll", c.hideKeyboardOnScroll)
+        }
     }
 
     // Контакты и секретные чаты.
@@ -770,13 +779,13 @@ class SettingsRepository(private val context: Context) {
     fun updatePrivacyPrefs(transform: (PrivacyPrefs) -> PrivacyPrefs) {
         val p = transform(_privacyPrefs.value)
         _privacyPrefs.value = p
-        prefs.edit()
-            .putBoolean("p_sync_contacts", p.syncContacts)
-            .putInt("p_map_preview", p.mapPreview.ordinal)
-            .putBoolean("p_link_preview", p.linkPreview)
-            .putBoolean("p_hide_own", p.hideOwnContacts)
-            .putBoolean("p_hide_own_rec", p.hideOwnContactsOnRecord)
-            .apply()
+        prefs.edit(false) {
+            putBoolean("p_sync_contacts", p.syncContacts)
+            putInt("p_map_preview", p.mapPreview.ordinal)
+            putBoolean("p_link_preview", p.linkPreview)
+            putBoolean("p_hide_own", p.hideOwnContacts)
+            putBoolean("p_hide_own_rec", p.hideOwnContactsOnRecord)
+        }
         OwnContactMask.set(p.hideOwnContacts, p.hideOwnContactsOnRecord)
     }
 
@@ -808,25 +817,25 @@ class SettingsRepository(private val context: Context) {
         val d = transform(_dataPrefs.value)
         _dataPrefs.value = d
         val passEncoded = if (d.proxyPass.isEmpty()) "" else SecureValue.encode(d.proxyPass) ?: prefs.getString("d_proxy_pass", "").orEmpty()
-        prefs.edit()
-            .putBoolean("d_auto_mobile", d.autoMobile)
-            .putBoolean("d_auto_wifi", d.autoWifi)
-            .putBoolean("d_auto_roaming", d.autoRoaming)
-            .putLong("d_storage_warn", d.storageWarnBytes)
-            .putLong("d_storage_cap", d.autoDownloadCapBytes)
-            .putBoolean("d_gallery_private", d.saveToGalleryPrivate)
-            .putBoolean("d_gallery_groups", d.saveToGalleryGroups)
-            .putBoolean("d_gallery_channels", d.saveToGalleryChannels)
-            .putBoolean("d_stream_media", d.streamMedia)
-            .putBoolean("d_stream_mkv", d.streamMkv)
-            .putBoolean("d_stream_all", d.streamAll)
-            .putInt("d_calls_saving", d.callsDataSaving)
-            .putString("d_proxy_server", d.proxyServer)
-            .putString("d_proxy_port", d.proxyPort)
-            .putString("d_proxy_user", d.proxyUser)
-            .putString("d_proxy_pass", passEncoded)
-            .putString("d_proxy_type", d.proxyType)
-            .apply()
+        prefs.edit(false) {
+            putBoolean("d_auto_mobile", d.autoMobile)
+            putBoolean("d_auto_wifi", d.autoWifi)
+            putBoolean("d_auto_roaming", d.autoRoaming)
+            putLong("d_storage_warn", d.storageWarnBytes)
+            putLong("d_storage_cap", d.autoDownloadCapBytes)
+            putBoolean("d_gallery_private", d.saveToGalleryPrivate)
+            putBoolean("d_gallery_groups", d.saveToGalleryGroups)
+            putBoolean("d_gallery_channels", d.saveToGalleryChannels)
+            putBoolean("d_stream_media", d.streamMedia)
+            putBoolean("d_stream_mkv", d.streamMkv)
+            putBoolean("d_stream_all", d.streamAll)
+            putInt("d_calls_saving", d.callsDataSaving)
+            putString("d_proxy_server", d.proxyServer)
+            putString("d_proxy_port", d.proxyPort)
+            putString("d_proxy_user", d.proxyUser)
+            putString("d_proxy_pass", passEncoded)
+            putString("d_proxy_type", d.proxyType)
+        }
     }
 
 
@@ -869,7 +878,10 @@ class SettingsRepository(private val context: Context) {
             user = prefs.getString("d_proxy_user", "").orEmpty(),
             pass = SecureValue.decode(prefs.getString("d_proxy_pass", "")).orEmpty(),
         )
-        prefs.edit().putString("proxy_list", proxiesToJson(listOf(migrated))).putString("proxy_active", migrated.id).apply()
+        prefs.edit {
+            putString("proxy_list", proxiesToJson(listOf(migrated)))
+            putString("proxy_active", migrated.id)
+        }
         return listOf(migrated)
     }
 
@@ -902,10 +914,10 @@ class SettingsRepository(private val context: Context) {
 
     private fun persistProxies() {
         val prev = prefs.getString("proxy_list", null)
-        prefs.edit()
-            .putString("proxy_list", proxiesToJson(_proxies.value, prev))
-            .putString("proxy_active", _activeProxyId.value)
-            .apply()
+        prefs.edit(false) {
+            putString("proxy_list", proxiesToJson(_proxies.value, prev))
+            putString("proxy_active", _activeProxyId.value)
+        }
     }
 
     /** Переносит активный прокси (или его отсутствие) в DataPrefs, откуда его берёт TDLib. */
@@ -952,7 +964,7 @@ class SettingsRepository(private val context: Context) {
     fun setEnhancedUi(enabled: Boolean) {
         _enhancedUi.value = enabled
         app.materialgram.core.ui.DeviceProfile.enhanced = enabled
-        prefs.edit().putBoolean(KEY_ENHANCED_UI, enabled).apply()
+        prefs.edit { putBoolean(KEY_ENHANCED_UI, enabled) }
     }
 
     // Энергосбережение: выключает размытие панелей и запоминает прежнее значение.
@@ -962,13 +974,13 @@ class SettingsRepository(private val context: Context) {
     fun setPowerSaving(enabled: Boolean) {
         if (enabled == _powerSaving.value) return
         if (enabled) {
-            prefs.edit().putFloat(KEY_POWER_PREV_BLUR, _glass.value.blurRadius).apply()
+            prefs.edit { putFloat(KEY_POWER_PREV_BLUR, _glass.value.blurRadius) }
             setBlur(0f)
         } else {
             setBlur(prefs.getFloat(KEY_POWER_PREV_BLUR, GlassSettings.DEFAULT_BLUR))
         }
         _powerSaving.value = enabled
-        prefs.edit().putBoolean(KEY_POWER, enabled).apply()
+        prefs.edit { putBoolean(KEY_POWER, enabled) }
     }
 
     private val _camera = MutableStateFlow(
@@ -987,15 +999,15 @@ class SettingsRepository(private val context: Context) {
     fun updateCamera(transform: (CameraPrefs) -> CameraPrefs) {
         val c = transform(_camera.value)
         _camera.value = c
-        prefs.edit()
-            .putBoolean("cam_advanced", c.advanced)
-            .putInt("cam_api", c.cameraApi.ordinal)
-            .putInt("cam_video", c.videoCamera.ordinal)
-            .putBoolean("cam_remember", c.rememberLast)
-            .putBoolean("cam_zoom_slider", c.zoomSlider)
-            .putBoolean("cam_static_zoom", c.staticZoom)
-            .putBoolean("cam_last_front", c.lastFront)
-            .apply()
+        prefs.edit(false) {
+            putBoolean("cam_advanced", c.advanced)
+            putInt("cam_api", c.cameraApi.ordinal)
+            putInt("cam_video", c.videoCamera.ordinal)
+            putBoolean("cam_remember", c.rememberLast)
+            putBoolean("cam_zoom_slider", c.zoomSlider)
+            putBoolean("cam_static_zoom", c.staticZoom)
+            putBoolean("cam_last_front", c.lastFront)
+        }
     }
 
     // Режим призрака.
@@ -1010,10 +1022,10 @@ class SettingsRepository(private val context: Context) {
     fun updateGhost(transform: (GhostPrefs) -> GhostPrefs) {
         val g = transform(_ghost.value)
         _ghost.value = g
-        prefs.edit()
-            .putBoolean("g_enabled", g.enabled)
-            .putBoolean("g_read_on_action", g.readOnAction)
-            .apply()
+        prefs.edit(false) {
+            putBoolean("g_enabled", g.enabled)
+            putBoolean("g_read_on_action", g.readOnAction)
+        }
     }
 
     // Режим шпиона.
@@ -1036,17 +1048,17 @@ class SettingsRepository(private val context: Context) {
     fun updateSpy(transform: (SpyPrefs) -> SpyPrefs) {
         val s = transform(_spy.value)
         _spy.value = s
-        prefs.edit()
-            .putBoolean("s_deleted", s.saveDeleted)
-            .putBoolean("s_edits", s.saveEdits)
-            .putBoolean("s_bots", s.saveInBots)
-            .putBoolean("s_read_date", s.saveReadDate)
-            .putBoolean("s_last_online", s.saveLastOnline)
-            .putBoolean("s_attachments", s.saveAttachments)
-            .putBoolean("s_attachments_channels", s.attachmentsChannels)
-            .putString("s_folder", s.folderName)
-            .putInt("s_max_folder", s.maxFolderIndex)
-            .apply()
+        prefs.edit(false) {
+            putBoolean("s_deleted", s.saveDeleted)
+            putBoolean("s_edits", s.saveEdits)
+            putBoolean("s_bots", s.saveInBots)
+            putBoolean("s_read_date", s.saveReadDate)
+            putBoolean("s_last_online", s.saveLastOnline)
+            putBoolean("s_attachments", s.saveAttachments)
+            putBoolean("s_attachments_channels", s.attachmentsChannels)
+            putString("s_folder", s.folderName)
+            putInt("s_max_folder", s.maxFolderIndex)
+        }
     }
 
     // Статус набора.
@@ -1062,11 +1074,11 @@ class SettingsRepository(private val context: Context) {
     fun updateTypingWatch(transform: (TypingWatchPrefs) -> TypingWatchPrefs) {
         val t = transform(_typingWatch.value)
         _typingWatch.value = t
-        prefs.edit()
-            .putBoolean("tw_enabled", t.enabled)
-            .putBoolean("tw_private", t.inPrivate)
-            .putStringSet("tw_watched", t.watched)
-            .apply()
+        prefs.edit(false) {
+            putBoolean("tw_enabled", t.enabled)
+            putBoolean("tw_private", t.inPrivate)
+            putStringSet("tw_watched", t.watched)
+        }
     }
 
     /** Добавляет/убирает человека из списка слежки в группе; при добавлении включает функцию. */
@@ -1108,13 +1120,13 @@ class SettingsRepository(private val context: Context) {
         _filters.value = f
         val bannedJson = JSONArray()
         f.shadowBanned.forEach { bannedJson.put(JSONObject().put("id", it.userId).put("name", it.name)) }
-        prefs.edit()
-            .putBoolean("f_enabled", f.enabled)
-            .putBoolean("f_shared", f.sharedInChats)
-            .putBoolean("f_hide_blocked", f.hideBlocked)
-            .putString("f_patterns", JSONArray(f.patterns).toString())
-            .putString("f_banned", bannedJson.toString())
-            .apply()
+        prefs.edit(false) {
+            putBoolean("f_enabled", f.enabled)
+            putBoolean("f_shared", f.sharedInChats)
+            putBoolean("f_hide_blocked", f.hideBlocked)
+            putString("f_patterns", JSONArray(f.patterns).toString())
+            putString("f_banned", bannedJson.toString())
+        }
     }
 
     fun addPattern(pattern: String) {
@@ -1142,7 +1154,7 @@ class SettingsRepository(private val context: Context) {
 
     fun setLocalPremium(enabled: Boolean) {
         _localPremium.value = enabled
-        prefs.edit().putBoolean(KEY_LOCAL_PREMIUM, enabled).apply()
+        prefs.edit { putBoolean(KEY_LOCAL_PREMIUM, enabled) }
     }
 
     private companion object {
@@ -1175,7 +1187,7 @@ class SettingsRepository(private val context: Context) {
 
     fun setBadge(value: Boolean) {
         _badge.value = value
-        prefs.edit().putBoolean("materialgram_badge", value).apply()
+        prefs.edit { putBoolean("materialgram_badge", value) }
     }
 
     private val _badgeStyle = MutableStateFlow(prefs.getInt("materialgram_badge_style", 0).let { if (it in 4..9) it else 0 })
@@ -1185,7 +1197,7 @@ class SettingsRepository(private val context: Context) {
     fun setBadgeStyle(value: Int) {
         val v = if (value in 4..9) value else 0
         _badgeStyle.value = v
-        prefs.edit().putInt("materialgram_badge_style", v).apply()
+        prefs.edit { putInt("materialgram_badge_style", v) }
     }
 
     private val _banner = MutableStateFlow(
@@ -1199,7 +1211,7 @@ class SettingsRepository(private val context: Context) {
     fun setBanner(value: MaterialGramBanner?) {
         _banner.value = value
         val packed = value?.let { (it.palette and 15) or ((it.pattern and 15) shl 4) or ((it.shape and 15) shl 8) } ?: -1
-        prefs.edit().putInt("materialgram_banner", packed).apply()
+        prefs.edit { putInt("materialgram_banner", packed) }
     }
 
     private val _customBanner = MutableStateFlow(prefs.getLong("materialgram_banner_custom", 0L))
@@ -1208,7 +1220,7 @@ class SettingsRepository(private val context: Context) {
 
     fun setCustomBanner(version: Long) {
         _customBanner.value = version
-        prefs.edit().putLong("materialgram_banner_custom", version).apply()
+        prefs.edit { putLong("materialgram_banner_custom", version) }
     }
 
     private val _inAppBrowser = MutableStateFlow(
@@ -1220,10 +1232,10 @@ class SettingsRepository(private val context: Context) {
     fun setInAppBrowser(value: Boolean) {
         _inAppBrowser.value = value
         _chatPrefs.update { it.copy(inAppBrowser = value) }
-        prefs.edit()
-            .putBoolean("in_app_browser", value)
-            .putBoolean("c_in_app_browser", value)
-            .apply()
+        prefs.edit(false) {
+            putBoolean("in_app_browser", value)
+            putBoolean("c_in_app_browser", value)
+        }
     }
 
     fun getCustomApiCredentials(): Pair<Int, String> =
@@ -1233,9 +1245,9 @@ class SettingsRepository(private val context: Context) {
     fun saveCustomApiCredentials(apiId: Int, apiHash: String) {
         val hash = apiHash.trim()
         val encodedHash = if (hash.isEmpty()) "" else SecureValue.encode(hash) ?: prefs.getString("custom_tg_api_hash", "").orEmpty()
-        prefs.edit()
-            .putInt("custom_tg_api_id", apiId)
-            .putString("custom_tg_api_hash", encodedHash)
-            .apply()
+        prefs.edit(false) {
+            putInt("custom_tg_api_id", apiId)
+            putString("custom_tg_api_hash", encodedHash)
+        }
     }
 }

@@ -1,5 +1,11 @@
 package app.materialgram
 
+import androidx.core.net.toUri
+
+import androidx.core.content.edit
+
+import android.annotation.SuppressLint
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -162,7 +168,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     // Спрашиваем один раз: повторный запрос при каждом запуске раздражает,
                     // а после отказа система всё равно не покажет диалог.
-                    misc.edit().putBoolean("notification_prompted", true).apply()
+                    misc.edit { putBoolean("notification_prompted", true) }
                     notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
                 if (notifPrefs.backgroundConnection) {
@@ -247,16 +253,18 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Без исключения из оптимизации батареи система усыпляет сеть, и сообщения приходят с большой задержкой. Спрашиваем один раз. */
+    // MaterialGram ставится из GitHub и живёт в фоне (звонки, сообщения) — запрос оправдан вне Play.
+    @SuppressLint("BatteryLife")
     private fun askIgnoreBatteryOptimizations() {
         val pm = getSystemService(android.os.PowerManager::class.java) ?: return
         val misc = getSharedPreferences("materialgram_misc", MODE_PRIVATE)
         if (pm.isIgnoringBatteryOptimizations(packageName) || misc.getBoolean("battery_prompted", false)) return
-        misc.edit().putBoolean("battery_prompted", true).apply()
+        misc.edit { putBoolean("battery_prompted", true) }
         runCatching {
             startActivity(
                 Intent(
                     android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                    android.net.Uri.parse("package:$packageName"),
+                    "package:$packageName".toUri(),
                 ),
             )
         }

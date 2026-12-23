@@ -1,5 +1,7 @@
 package app.materialgram.feature.badge.ui
 
+import android.annotation.SuppressLint
+
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -27,6 +29,7 @@ fun badgeStyleName(style: Int): String = when (style) {
 
 private fun badgeStyleRes(style: Int): String = if (style in 4..9) "ic_badge_pin${style - 3}" else ""
 
+@SuppressLint("DiscouragedApi", "LocalContextResourcesRead")
 @Composable
 fun BadgeStyleIcon(style: Int, modifier: Modifier = Modifier) {
     val context = LocalContext.current

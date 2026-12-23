@@ -3,6 +3,7 @@ package app.materialgram.core.ui.glass
 import android.graphics.RenderEffect as PlatformRenderEffect
 import android.graphics.RuntimeShader
 import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.TileMode
@@ -48,6 +49,7 @@ half4 main(float2 c) {
 }
 """
 
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun pass(agsl: String, maxX: Float, maxY: Float, setup: RuntimeShader.() -> Unit): PlatformRenderEffect {
     val shader = RuntimeShader(agsl)
     shader.setFloatUniform("maxXY", maxX, maxY)
@@ -56,6 +58,7 @@ private fun pass(agsl: String, maxX: Float, maxY: Float, setup: RuntimeShader.()
 }
 
 /** Применяет [next] поверх уже собранной цепочки [prev] (prev исполняется первой). */
+@RequiresApi(Build.VERSION_CODES.S)
 private fun chain(prev: PlatformRenderEffect?, next: PlatformRenderEffect): PlatformRenderEffect =
     if (prev == null) next else PlatformRenderEffect.createChainEffect(next, prev)
 
@@ -79,6 +82,7 @@ private fun kawasePasses(radiusPx: Float): Int {
     return KAWASE_MAX_PASSES
 }
 
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun kawase(radiusPx: Float, maxX: Float, maxY: Float): RenderEffect {
     var e: PlatformRenderEffect? = null
     for (o in kawaseOffsets(kawasePasses(radiusPx))) {

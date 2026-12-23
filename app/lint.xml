@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!--
+        Осознанные исключения. Всё, что можно исправить в нашем коде, исправлено;
+        здесь остались проверки, которые дают ложные срабатывания или требуют
+        решений, проверяемых только на устройстве.
+    -->
+
+    <!-- Ресурсы ищутся по имени в рантайме: стили бейджей, наборы иконок, баннеры событий (getIdentifier). -->
+    <issue id="UnusedResources" severity="ignore" />
+
+    <!-- Версии зависимостей зафиксированы: обновление проверяется сборкой и прогоном на устройстве. -->
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+    <issue id="UseTomlInstead" severity="ignore" />
+
+    <!-- targetSdk 36 выбран намеренно: compileSdk 37 нужен только Material3 1.5.0-beta01. -->
+    <issue id="OldTargetApi" severity="ignore" />
+
+    <!-- Нативных библиотек под x86_64 нет: :voip и :plugin-host собираются под ARM. -->
+    <issue id="ChromeOsAbiSupport" severity="ignore" />
+
+    <!-- Константы новых API подставляются компилятором по значению, на старых версиях они не исполняются. -->
+    <issue id="InlinedApi" severity="ignore" />
+
+    <!-- В сборку попадают только ARM-библиотеки (abiFilters arm64-v8a/armeabi-v7a): x86_64-часть
+         сторонних AAR не упаковывается, поэтому требование 16 КБ-выравнивания к ней не относится. -->
+    <issue id="Aligned16KB" severity="ignore" />
+
+    <!-- Адаптивная иконка (mipmap-anydpi/ic_launcher.xml) и её растровые версии для старых лаунчеров
+         живут под одним именем — это штатная схема Android. -->
+    <issue id="IconXmlAndPng" severity="ignore" />
+
+    <!-- Совпадающие по содержимому иконки используются разными стилями бейджей. -->
+    <issue id="IconDuplicates" severity="ignore" />
+
+    <!-- Порядок параметров в этих composable выбран ради читаемости вызовов: modifier идёт сразу
+         после обязательных данных, а обработчики — в конце. -->
+    <issue id="ModifierParameter" severity="ignore" />
+
+    <!-- Раскладка считается по фактической ширине панели, а не по WindowSizeClass: нужен точный
+         split-view на планшетах и в multi-window. -->
+    <issue id="ConfigurationScreenWidthHeight" severity="ignore" />
+
+    <!-- Вендорный код WebRTC и Telegram: чужие исходники, правим только при обновлении из апстрима. -->
+    <issue id="ObsoleteSdkInt">
+        <ignore path="**/org/webrtc/**" />
+        <ignore path="**/org/telegram/**" />
+    </issue>
+    <issue id="StaticFieldLeak">
+        <ignore path="**/org/webrtc/**" />
+        <ignore path="**/org/telegram/**" />
+    </issue>
+    <issue id="MissingPermission">
+        <ignore path="**/org/webrtc/**" />
+        <ignore path="**/org/telegram/**" />
+    </issue>
+    <issue id="UseKtx">
+        <ignore path="**/org/webrtc/**" />
+        <ignore path="**/org/telegram/**" />
+    </issue>
+    <issue id="NewApi">
+        <ignore path="**/org/webrtc/**" />
+        <ignore path="**/org/telegram/**" />
+    </issue>
+    <issue id="UseRequiresApi">
+        <ignore path="**/org/webrtc/**" />
+        <ignore path="**/org/telegram/**" />
+    </issue>
+</lint>

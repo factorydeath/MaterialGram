@@ -1,5 +1,7 @@
 package app.materialgram.feature.auth.data
 
+import androidx.core.content.edit
+
 import android.content.Context
 import app.materialgram.core.security.SecureValue
 import org.json.JSONArray
@@ -24,7 +26,7 @@ class AuthTokenStore(context: Context) {
         // Старые токены лежали открытым текстом — перешифровываем при первом чтении после обновления.
         val raw = prefs.getString(KEY_TOKENS, null)
         if (raw != null && !SecureValue.isEncrypted(raw)) {
-            SecureValue.encode(raw)?.let { prefs.edit().putString(KEY_TOKENS, it).apply() }
+            SecureValue.encode(raw)?.let { prefs.edit { putString(KEY_TOKENS, it) } }
         }
     }
 
@@ -40,7 +42,7 @@ class AuthTokenStore(context: Context) {
         }
     }
 
-    fun clear() = synchronized(lock) { prefs.edit().remove(KEY_TOKENS).apply() }
+    fun clear() = synchronized(lock) { prefs.edit { remove(KEY_TOKENS) } }
 
     private fun read(): List<String> = runCatching {
         val stored = SecureValue.decode(prefs.getString(KEY_TOKENS, null)) ?: "[]"
@@ -56,7 +58,7 @@ class AuthTokenStore(context: Context) {
             android.util.Log.w("MaterialGramAuth", "AuthTokenStore: Keystore unavailable, skipping plaintext write")
             return
         }
-        prefs.edit().putString(KEY_TOKENS, encoded).apply()
+        prefs.edit { putString(KEY_TOKENS, encoded) }
     }
 
     private companion object {

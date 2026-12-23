@@ -1,5 +1,7 @@
 package app.materialgram.feature.extras
 
+import androidx.core.content.edit
+
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,19 +32,19 @@ class AutoReplyStore private constructor(context: Context) {
 
     fun update(block: (AutoReplyPrefs) -> AutoReplyPrefs) {
         val v = block(_state.value)
-        prefs.edit()
-            .putBoolean("enabled", v.enabled)
-            .putString("text", v.text)
-            .putInt("cooldown", v.cooldownMinutes)
-            .putBoolean("skipMuted", v.skipMuted)
-            .apply()
+        prefs.edit(false) {
+            putBoolean("enabled", v.enabled)
+            putString("text", v.text)
+            putInt("cooldown", v.cooldownMinutes)
+            putBoolean("skipMuted", v.skipMuted)
+        }
         _state.value = v
     }
 
     fun lastReplyAt(chatId: Long): Long = prefs.getLong("last_$chatId", 0L)
 
     fun markReplied(chatId: Long, at: Long = System.currentTimeMillis()) {
-        prefs.edit().putLong("last_$chatId", at).apply()
+        prefs.edit { putLong("last_$chatId", at) }
     }
 
     companion object {

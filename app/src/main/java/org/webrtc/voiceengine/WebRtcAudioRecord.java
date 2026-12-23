@@ -10,6 +10,8 @@
 
 package org.webrtc.voiceengine;
 
+import android.annotation.SuppressLint;
+
 import android.annotation.TargetApi;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
@@ -273,6 +275,7 @@ public class WebRtcAudioRecord {
     return effects.setNS(enable);
   }
 
+  @SuppressLint("MissingPermission")
   private int initRecording(int sampleRate, int channels) {
     if (captureType == 1 && Build.VERSION.SDK_INT < 29) {
       return -1;
@@ -360,6 +363,7 @@ public class WebRtcAudioRecord {
   }
 
   @TargetApi(29)
+  @SuppressLint("MissingPermission")
   public void initDeviceAudioRecord(MediaProjection mediaProjection) {
     if (Build.VERSION.SDK_INT < 29) {
       return;

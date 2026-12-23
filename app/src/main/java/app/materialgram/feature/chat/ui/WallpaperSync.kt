@@ -1,5 +1,7 @@
 package app.materialgram.feature.chat.data
 
+import androidx.core.content.edit
+
 import android.content.Context
 import android.content.res.Configuration
 import android.net.Uri
@@ -84,7 +86,7 @@ class WallpaperSync(
 
     private fun setSyncedId(dark: Boolean, id: Long) {
         shownId = id
-        prefs.edit().putLong(if (dark) "id_dark" else "id_light", id).apply()
+        prefs.edit { putLong(if (dark) "id_dark" else "id_light", id) }
     }
 
     fun start() {

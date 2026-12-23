@@ -1,5 +1,9 @@
 package app.materialgram.feature.security.data
 
+import androidx.core.content.edit
+
+import app.materialgram.core.util.commitSync
+
 import android.content.Context
 import android.hardware.biometrics.BiometricManager
 import android.os.Build
@@ -131,13 +135,15 @@ class AppLock(context: Context) {
         withContext(Dispatchers.Default) {
             val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
             val hash = hash(type, secret, salt)
-            prefs.edit()
-                .putInt(KEY_TYPE, type.ordinal)
-                .putString(KEY_SALT, Base64.getEncoder().encodeToString(salt))
-                .putString(KEY_HASH, Base64.getEncoder().encodeToString(hash))
-                .putInt(KEY_FAILED, 0)
-                .remove(KEY_LOCKOUT_START).remove(KEY_LOCKOUT_DELAY).remove(KEY_LOCKOUT_WALL)
-                .commit()
+            prefs.edit(commit = true) {
+                putInt(KEY_TYPE, type.ordinal)
+                putString(KEY_SALT, Base64.getEncoder().encodeToString(salt))
+                putString(KEY_HASH, Base64.getEncoder().encodeToString(hash))
+                putInt(KEY_FAILED, 0)
+                remove(KEY_LOCKOUT_START)
+                remove(KEY_LOCKOUT_DELAY)
+                remove(KEY_LOCKOUT_WALL)
+            }
         }
         _lockoutUntil.value = 0L
         _settings.update { it.copy(type = type) }
@@ -166,12 +172,12 @@ class AppLock(context: Context) {
     }
 
     private fun clearFailures() {
-        prefs.edit()
-            .putInt(KEY_FAILED, 0)
-            .remove(KEY_LOCKOUT_START)
-            .remove(KEY_LOCKOUT_DELAY)
-            .remove(KEY_LOCKOUT_WALL)
-            .commit()
+        prefs.edit(commit = true) {
+            putInt(KEY_FAILED, 0)
+            remove(KEY_LOCKOUT_START)
+            remove(KEY_LOCKOUT_DELAY)
+            remove(KEY_LOCKOUT_WALL)
+        }
         _lockoutUntil.value = 0L
     }
 
@@ -180,7 +186,7 @@ class AppLock(context: Context) {
         val failed = prefs.getInt(KEY_FAILED, 0) + 1
         val editor = prefs.edit().putInt(KEY_FAILED, failed)
         if (failed % 5 != 0) {
-            editor.commit()
+            editor.commitSync()
             return VerifyResult.Wrong
         }
         val step = (failed / 5 - 1).coerceAtMost(7)
@@ -189,19 +195,24 @@ class AppLock(context: Context) {
             .putLong(KEY_LOCKOUT_START, now)
             .putLong(KEY_LOCKOUT_DELAY, delayMs)
             .putLong(KEY_LOCKOUT_WALL, System.currentTimeMillis() + delayMs)
-            .commit()
+            .commitSync()
         _lockoutUntil.value = now + delayMs
         return VerifyResult.LockedOut(delayMs)
     }
 
     /** Полностью отключает блокировку и удаляет ключи. */
     fun disable() {
-        prefs.edit()
-            .remove(KEY_TYPE).remove(KEY_SALT).remove(KEY_HASH)
-            .remove(KEY_BIOMETRIC).remove(KEY_BIOMETRIC_WEAK)
-            .putInt(KEY_FAILED, 0)
-            .remove(KEY_LOCKOUT_START).remove(KEY_LOCKOUT_DELAY).remove(KEY_LOCKOUT_WALL)
-            .commit()
+        prefs.edit(commit = true) {
+            remove(KEY_TYPE)
+            remove(KEY_SALT)
+            remove(KEY_HASH)
+            remove(KEY_BIOMETRIC)
+            remove(KEY_BIOMETRIC_WEAK)
+            putInt(KEY_FAILED, 0)
+            remove(KEY_LOCKOUT_START)
+            remove(KEY_LOCKOUT_DELAY)
+            remove(KEY_LOCKOUT_WALL)
+        }
         deleteBiometricKey()
         _lockoutUntil.value = 0L
         _locked.value = false
@@ -212,18 +223,21 @@ class AppLock(context: Context) {
     // --- Параметры ---
 
     fun setAutoLockSeconds(seconds: Int) {
-        prefs.edit().putInt(KEY_AUTO_LOCK, seconds).apply()
+        prefs.edit { putInt(KEY_AUTO_LOCK, seconds) }
         _settings.update { it.copy(autoLockSeconds = seconds) }
     }
 
     fun setSecureScreen(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_SECURE, enabled).apply()
+        prefs.edit { putBoolean(KEY_SECURE, enabled) }
         _settings.update { it.copy(secureScreen = enabled) }
     }
 
     fun setBiometric(enabled: Boolean, weak: Boolean = false) {
         val w = enabled && weak
-        prefs.edit().putBoolean(KEY_BIOMETRIC, enabled).putBoolean(KEY_BIOMETRIC_WEAK, w).commit()
+        prefs.edit(commit = true) {
+            putBoolean(KEY_BIOMETRIC, enabled)
+            putBoolean(KEY_BIOMETRIC_WEAK, w)
+        }
         if (!enabled) deleteBiometricKey()
         _settings.update { it.copy(biometric = enabled, biometricWeak = w) }
     }

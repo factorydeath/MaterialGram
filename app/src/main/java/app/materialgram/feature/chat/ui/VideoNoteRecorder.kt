@@ -6,6 +6,7 @@ import android.hardware.camera2.CaptureRequest
 import android.media.MediaMetadataRetriever
 import android.util.Rational
 import androidx.camera.camera2.interop.Camera2Interop
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
@@ -110,6 +111,7 @@ import kotlinx.coroutines.withContext
 
 private const val MAX_SECONDS = 60
 
+@androidx.annotation.OptIn(markerClass = [ExperimentalCamera2Interop::class])
 private fun buildVideoNotePreview(view: PreviewView, useCamera2: Boolean): Preview {
     val builder = Preview.Builder()
     if (useCamera2) {
@@ -417,6 +419,13 @@ fun VideoNoteRecorderOverlay(
         if (capture == null) { handle.pendingStart = true; return }
         handle.pendingStart = false
         if (handle.recording != null) return
+        // prepareRecording требует разрешений на камеру и микрофон: без них вызов бросает SecurityException.
+        val cameraGranted = ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!cameraGranted) {
+            android.widget.Toast.makeText(context, tr("Нет доступа к камере"), android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         val file = File(context.cacheDir, "round_${System.currentTimeMillis()}.mp4")
         if (handle.segments.isEmpty()) handle.startedAt = System.currentTimeMillis()
         // prepareRecording/withAudioEnabled бросают IllegalStateException (камера ещё перепривязывается,

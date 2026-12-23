@@ -10,6 +10,8 @@
 
 package org.webrtc.audio;
 
+import android.annotation.SuppressLint;
+
 import android.annotation.TargetApi;
 import android.content.Context;
 import android.media.AudioAttributes;
@@ -492,6 +494,7 @@ class WebRtcAudioTrack {
   // prevent effects (such as AEC) from working. Assuming AEC is working, the delay changes
   // that happen in low-latency mode during the call will cause the AEC to perform worse.
   // The behavior of the low-latency mode may be device dependent, use at your own risk.
+  @SuppressLint("Range")
   @TargetApi(Build.VERSION_CODES.O)
   private static AudioTrack createAudioTrackOnOreoOrHigher(int sampleRateInHz, int channelConfig,
       int bufferSizeInBytes, @Nullable AudioAttributes overrideAttributes) {
@@ -506,7 +509,8 @@ class WebRtcAudioTrack {
                             .setSampleRate(sampleRateInHz)
                             .setChannelMask(channelConfig)
                             .build())
-        .setBufferSizeInBytes(bufferSizeInBytes)
+        // getMinBufferSize может вернуть отрицательное значение при ошибке: AudioTrack требует >= 1.
+        .setBufferSizeInBytes(Math.max(1, bufferSizeInBytes))
         .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
         .setTransferMode(AudioTrack.MODE_STREAM)
         .setSessionId(AudioManager.AUDIO_SESSION_ID_GENERATE)

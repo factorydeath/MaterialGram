@@ -1,5 +1,7 @@
 package app.materialgram.plugin
 
+import androidx.core.content.edit
+
 import app.materialgram.core.i18n.tr
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -180,7 +182,7 @@ class PluginApi(
             "storage_get" -> storage(pid).getString(a.getString("key"), null)
             "storage_set" -> storageSet(pid, a.getString("key"), a.getString("value"))
             "storage_delete" -> {
-                storage(pid).edit().remove(a.getString("key")).apply()
+                storage(pid).edit { remove(a.getString("key")) }
                 true
             }
             "storage_keys" -> {
@@ -188,7 +190,7 @@ class PluginApi(
                 storage(pid).all.keys.filter { it.startsWith(prefix) }.sorted()
             }
             "storage_clear" -> {
-                storage(pid).edit().clear().apply()
+                storage(pid).edit { clear() }
                 true
             }
             "settings_get" -> manager.settings.get(manifestOf(pid), a.getString("key"))
@@ -632,7 +634,7 @@ class PluginApi(
         require(value.length <= MAX_STORAGE_VALUE) { tr("Значение слишком большое") }
         val prefs = storage(pid)
         if (!prefs.contains(key)) check(prefs.all.size < MAX_STORAGE_KEYS) { tr("Слишком много ключей") }
-        prefs.edit().putString(key, value).apply()
+        prefs.edit { putString(key, value) }
         return true
     }
 }

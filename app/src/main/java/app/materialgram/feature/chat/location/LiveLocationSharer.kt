@@ -60,12 +60,14 @@ internal fun startLocationUpdates(
  * Обновляет координаты своих активных трансляций геопозиции (их регистрирует [track] при разборе сообщений).
  * Работает, пока приложение открыто; сама отключается, когда активных трансляций не осталось.
  */
+@SuppressLint("StaticFieldLeak")
 object LiveLocationSharer {
     private class Tracked(val livePeriod: Int, val liveUntil: Long)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val tracked = ConcurrentHashMap<Pair<Long, Long>, Tracked>()
     private var stopUpdates: (() -> Unit)? = null
+    // Всегда applicationContext: объект живёт весь процесс, утечки Activity здесь нет.
     private var appContext: Context? = null
     private var repo: ChatRepository? = null
 

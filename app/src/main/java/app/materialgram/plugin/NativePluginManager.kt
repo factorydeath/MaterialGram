@@ -1,5 +1,7 @@
 package app.materialgram.plugin
 
+import androidx.core.content.edit
+
 import app.materialgram.core.i18n.tr
 import android.content.Context
 import android.os.Build
@@ -356,7 +358,7 @@ class NativePluginManager(private val context: Context) {
     private fun setDisabled(id: String, disabled: Boolean) {
         val set = disabledIds().toMutableSet()
         if (disabled) set += id else set -= id
-        prefs.edit().putStringSet("disabled", set).apply()
+        prefs.edit { putStringSet("disabled", set) }
     }
 
     private fun refresh() {

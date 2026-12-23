@@ -1,5 +1,7 @@
 package app.materialgram.feature.chat.data
 
+import androidx.core.content.edit
+
 import android.content.Context
 import android.content.SharedPreferences
 import java.io.File
@@ -41,7 +43,7 @@ internal class MediaPathStore(context: Context, accountDir: String) {
             paths.keys.take(paths.size - MAX_ENTRIES).forEach { paths.remove(it) }
             persist()
         } else {
-            prefs.edit().putString(fileId.toString(), path).apply()
+            prefs.edit { putString(fileId.toString(), path) }
         }
     }
 
@@ -54,14 +56,15 @@ internal class MediaPathStore(context: Context, accountDir: String) {
 
     fun clear() {
         paths.clear()
-        prefs.edit().clear().apply()
+        prefs.edit { clear() }
     }
 
     @Synchronized
     private fun persist() {
-        val editor = prefs.edit().clear()
-        paths.forEach { (id, path) -> editor.putString(id.toString(), path) }
-        editor.apply()
+        prefs.edit {
+            clear()
+            paths.forEach { (id, path) -> putString(id.toString(), path) }
+        }
     }
 
     private companion object {

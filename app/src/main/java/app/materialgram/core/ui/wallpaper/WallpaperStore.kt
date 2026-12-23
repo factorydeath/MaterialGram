@@ -1,5 +1,7 @@
 package app.materialgram.core.ui.wallpaper
 
+import androidx.core.content.edit
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -95,7 +97,7 @@ class WallpaperStore private constructor(private val appContext: Context) {
 
     fun setAdaptAccent(value: Boolean) {
         _adaptAccent.value = value
-        prefs.edit().putBoolean("adapt_accent", value).apply()
+        prefs.edit { putBoolean("adapt_accent", value) }
     }
 
     fun config(scope: WallpaperScope): StateFlow<WallpaperConfig> = if (scope == WallpaperScope.App) appConfig else config
@@ -140,23 +142,23 @@ class WallpaperStore private constructor(private val appContext: Context) {
     }
 
     private fun persist(prefix: String, next: WallpaperConfig) {
-        prefs.edit()
-            .putString(prefix + "kind", next.kind.name)
-            .putString(prefix + "preset", next.presetId)
-            .putString(prefix + "pattern", next.pattern.name)
-            .putFloat(prefix + "intensity", next.patternIntensity)
-            .putLong(prefix + "stamp", next.photoStamp)
-            .putFloat(prefix + "dim", next.photoDim)
-            .putFloat(prefix + "blur", next.photoBlur)
-            .putString(prefix + "customColors", next.customColors.joinToString(",") { (it.toLong() and 0xFFFFFFFFL).toString(16) })
-            .putString(prefix + "gradType", next.gradientType.name)
-            .putFloat(prefix + "gradAngle", next.gradientAngle)
-            .putFloat(prefix + "saturation", next.saturation)
-            .putFloat(prefix + "brightness", next.brightness)
-            .putFloat(prefix + "photoScale", next.photoScale)
-            .putFloat(prefix + "photoOffsetX", next.photoOffsetX)
-            .putFloat(prefix + "photoOffsetY", next.photoOffsetY)
-            .apply()
+        prefs.edit(false) {
+            putString(prefix + "kind", next.kind.name)
+            putString(prefix + "preset", next.presetId)
+            putString(prefix + "pattern", next.pattern.name)
+            putFloat(prefix + "intensity", next.patternIntensity)
+            putLong(prefix + "stamp", next.photoStamp)
+            putFloat(prefix + "dim", next.photoDim)
+            putFloat(prefix + "blur", next.photoBlur)
+            putString(prefix + "customColors", next.customColors.joinToString(",") { (it.toLong() and 0xFFFFFFFFL).toString(16) })
+            putString(prefix + "gradType", next.gradientType.name)
+            putFloat(prefix + "gradAngle", next.gradientAngle)
+            putFloat(prefix + "saturation", next.saturation)
+            putFloat(prefix + "brightness", next.brightness)
+            putFloat(prefix + "photoScale", next.photoScale)
+            putFloat(prefix + "photoOffsetX", next.photoOffsetX)
+            putFloat(prefix + "photoOffsetY", next.photoOffsetY)
+        }
     }
 
     /** Копирует выбранное фото в приложение (уменьшив до ~1600 px, с учётом EXIF-поворота) и включает его как обои. */

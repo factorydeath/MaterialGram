@@ -1,5 +1,7 @@
 package app.materialgram.feature.browser.instantview
 
+import androidx.core.net.toUri
+
 import android.net.Uri
 
 enum class IvStyle { Bold, Italic, Underline, Strike, Fixed, Marked, Link }
@@ -49,6 +51,6 @@ data class InstantViewPage(val url: String, val title: String, val blocks: List<
 
 /** Сайты, где Instant View запрашиваем из сети; для остальных берём только уже закэшированный в TDLib. */
 fun isInstantViewHost(url: String): Boolean {
-    val host = runCatching { Uri.parse(url).host }.getOrNull()?.lowercase() ?: return false
+    val host = runCatching { url.toUri().host }.getOrNull()?.lowercase() ?: return false
     return host == "telegra.ph" || host == "graph.org" || host == "te.legra.ph"
 }

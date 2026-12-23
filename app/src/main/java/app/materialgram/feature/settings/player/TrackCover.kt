@@ -1,5 +1,7 @@
 package app.materialgram.feature.settings.player
 
+import androidx.core.net.toUri
+
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -62,7 +64,7 @@ internal object EmbeddedCovers {
         val bmp = runCatching {
             val r = MediaMetadataRetriever()
             try {
-                r.setDataSource(context, Uri.parse(uri))
+                r.setDataSource(context, uri.toUri())
                 val bytes = r.embeddedPicture ?: return@runCatching null
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)

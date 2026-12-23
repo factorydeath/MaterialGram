@@ -1,5 +1,6 @@
 package app.materialgram.core.ui.theme
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -125,7 +126,8 @@ fun MaterialGramTheme(settings: ThemeSettings, content: @Composable () -> Unit) 
     // Пока идёт ивент и оформление под ивенты включено, акцент фиксированный (хэллоуинский оранжевый),
     // а системные цвета не применяются.
     val event = HalloweenEvent.isActive()
-    val dynamicColors = settings.dynamic && !event
+    // Системные цвета появились в Android 12 (API 31): на более старых версиях остаётся акцент.
+    val dynamicColors = settings.dynamic && !event && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val base = if (dynamicColors) {
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {

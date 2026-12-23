@@ -1,5 +1,12 @@
 package app.materialgram.core.util
 
+import androidx.core.graphics.createBitmap
+
+import androidx.core.graphics.scale
+
+import androidx.core.content.edit
+
+
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -45,12 +52,12 @@ object CustomAppIcon {
     }
 
     fun save(context: Context, style: Style) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putInt("bg", style.background)
-            .putInt("shape", style.shape)
-            .putInt("glyph", style.glyph)
-            .putBoolean("photo", style.usePhoto)
-            .apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit(false) {
+            putInt("bg", style.background)
+            putInt("shape", style.shape)
+            putInt("glyph", style.glyph)
+            putBoolean("photo", style.usePhoto)
+        }
     }
 
     /** Сохраняет фото из [uri] как квадрат 512×512 (по центру). Выполнять не на главном потоке. */
@@ -62,7 +69,7 @@ object CustomAppIcon {
         }
         val side = minOf(decoded.width, decoded.height)
         val square = Bitmap.createBitmap(decoded, (decoded.width - side) / 2, (decoded.height - side) / 2, side, side)
-        val scaled = Bitmap.createScaledBitmap(square, 512, 512, true)
+        val scaled = square.scale(512, 512)
         photoFile(context).outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 92, it) }
         true
     }.getOrDefault(false)
@@ -72,7 +79,7 @@ object CustomAppIcon {
      * Фото вписывается ровно в видимую область, чтобы лаунчер ничего не обрезал.
      */
     fun render(context: Context, style: Style, size: Int): Bitmap {
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(size, size)
         val canvas = Canvas(bitmap)
         val photo = if (style.usePhoto) photoFile(context).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) } else null
         if (photo != null) {

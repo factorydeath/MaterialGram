@@ -2,6 +2,8 @@
 
 package app.materialgram.feature.miniapp.ui
 
+import androidx.core.graphics.toColorInt
+
 import android.annotation.SuppressLint
 import android.content.ClipboardManager
 import android.content.Context
@@ -124,7 +126,7 @@ private data class PopupSpec(val title: String?, val message: String, val button
 
 private fun parseHex(s: String?): Color? {
     if (s.isNullOrBlank()) return null
-    return runCatching { Color(android.graphics.Color.parseColor(s)) }.getOrNull()
+    return runCatching { Color(s.toColorInt()) }.getOrNull()
 }
 
 private fun JSONObject.toBtn() = BottomBtn(
@@ -141,7 +143,7 @@ private fun JSONObject.toBtn() = BottomBtn(
  * Мини-приложение в стиле Material 3: панель со скруглёнными верхними углами, TopAppBar, кнопки приложения
  * как M3-кнопки «connected group», диалоги — M3 AlertDialog. Тема передаётся из текущей схемы цветов.
  */
-@SuppressLint("SetJavaScriptEnabled")
+@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
 fun MiniAppScreen(
     request: MiniAppRequest,

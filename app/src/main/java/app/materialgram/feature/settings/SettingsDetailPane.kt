@@ -65,12 +65,10 @@ fun SettingsDetailPane(
     val backdrop = rememberBackdropState()
     val glass by container.settings.glass.collectAsState()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val isAssistant = page == SettingsPage.Assistant
     val isPluginStore = page == SettingsPage.Plugins || page == SettingsPage.PluginsNew
     val isPluginBar = isPluginStore || page == SettingsPage.PluginManager
     val isUpdate = page == SettingsPage.Update
-    val showMiniPlayer = !isAssistant
-    val musicMiniInset = rememberMusicMiniInset(showMiniPlayer)
+    val musicMiniInset = rememberMusicMiniInset(sectionVisible = true)
     val musicPlayer = rememberSaveable(saver = MusicPlayerSheetState.Saver) { MusicPlayerSheetState() }
     androidx.compose.runtime.LaunchedEffect(page) {
         if (page != SettingsPage.Music) app.materialgram.feature.settings.player.MusicUi.reset()
@@ -81,53 +79,42 @@ fun SettingsDetailPane(
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
-            if (isAssistant) {
-                app.materialgram.feature.assistant.ui.AssistantTopBar(
-                    assistant = container.assistant,
-                    backdrop = backdrop,
-                    glass = glass,
-                    topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
-                    onBack = onBack,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                Column(
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(app.materialgram.core.ui.glass.TopBarShape)
+                    .background(app.materialgram.core.ui.glass.barTint()),
+            ) {
+                Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(app.materialgram.core.ui.glass.TopBarShape)
-                        .background(app.materialgram.core.ui.glass.barTint()),
+                        .statusBarsPadding()
+                        .heightIn(min = 56.dp)
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .heightIn(min = 56.dp)
-                            .padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (canGoBack) {
-                            IconButton(onClick = onBack) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Назад"))
-                            }
-                        } else {
-                            Box(Modifier.padding(start = 12.dp))
+                    if (canGoBack) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Назад"))
                         }
-                        Text(
-                            page.title,
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (page == SettingsPage.Plugins) {
-                            IconButton(onClick = { onNavigate(SettingsPage.PluginManager) }) {
-                                Icon(Icons.Filled.Extension, contentDescription = tr("Менеджер плагинов"))
-                            }
+                    } else {
+                        Box(Modifier.padding(start = 12.dp))
+                    }
+                    Text(
+                        page.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (page == SettingsPage.Plugins) {
+                        IconButton(onClick = { onNavigate(SettingsPage.PluginManager) }) {
+                            Icon(Icons.Filled.Extension, contentDescription = tr("Менеджер плагинов"))
                         }
                     }
-                    if (isPluginStore) {
-                        PluginStoreTopBar()
-                    }
+                }
+                if (isPluginStore) {
+                    PluginStoreTopBar()
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth().backdropSource(backdrop)) {
@@ -151,7 +138,7 @@ fun SettingsDetailPane(
         }
         MusicPlayerHost(
             state = musicPlayer,
-            sectionVisible = showMiniPlayer,
+            sectionVisible = true,
             backdrop = backdrop,
             glass = glass,
             bottomOffset = navBottom,

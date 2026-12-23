@@ -63,21 +63,6 @@ MaterialGram — самостоятельный клиент Telegram для And
 - Аудио- и видеозвонки через нативный VoIP-движок на C++/JNI (`:voip`).
 - Нативные плагины (`:plugin-host`) с проверкой манифеста и прав.
 - Встроенный браузер, Instant View и обновления через GitHub Releases (`:ota`).
-- ИИ-ассистент по настройкам приложения на облачной модели NVIDIA Nemotron.
-
-## ИИ-ассистент
-
-В приложении используется одна модель — облачная **NVIDIA Nemotron 3 Ultra 550B** (`nvidia/nemotron-3-ultra-550b-a55b`) через OpenAI-совместимый API. Локальные модели не скачиваются и не используются.
-
-Параметры задаются в `local.properties`:
-
-```properties
-AI_CLOUD_BASE_URL=https://integrate.api.nvidia.com/v1
-AI_CLOUD_MODEL=nvidia/nemotron-3-ultra-550b-a55b
-NVIDIA_API_KEY=
-```
-
-`NVIDIA_API_KEY` встраивается в `BuildConfig` на этапе сборки; значение по умолчанию зашито в `app/build.gradle.kts`, `local.properties` и переменная окружения его переопределяют. Ключ находится внутри APK, поэтому для публичных сборок используйте отдельный ключ с ограниченной квотой: полностью скрыть клиентский ключ без собственного прокси-сервера нельзя.
 
 ## Технологии
 
@@ -123,7 +108,6 @@ cp local.properties.example local.properties
 
 - `sdk.dir` — путь к Android SDK;
 - при необходимости `ndk.dir` — путь к NDK;
-- `NVIDIA_API_KEY` — ключ NVIDIA для ИИ-ассистента (необязательно для сборки);
 - `GOOGLE_FONTS_API_KEY` — ключ Google Fonts для каталога шрифтов (необязательно).
 
 `TG_API_ID` и `TG_API_HASH` уже встроены в сборку. При необходимости их можно переопределить в `local.properties`; свои значения выдаются в [my.telegram.org](https://my.telegram.org) → API development tools.

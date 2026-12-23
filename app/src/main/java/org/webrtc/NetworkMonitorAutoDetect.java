@@ -474,6 +474,7 @@ public class NetworkMonitorAutoDetect extends BroadcastReceiver implements Netwo
     // connected.
     @Nullable private NetworkInformation wifiP2pNetworkInfo;
 
+    @SuppressLint("MissingPermission")
     WifiDirectManagerDelegate(NetworkChangeDetector.Observer observer, Context context) {
       this.context = context;
       this.observer = observer;

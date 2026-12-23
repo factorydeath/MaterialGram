@@ -1,5 +1,7 @@
 package app.materialgram.feature.calls.data
 
+import android.annotation.SuppressLint
+
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
@@ -20,9 +22,11 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Пишет лог звонков в Загрузки/call_log.txt (дописывает в конец, права не нужны). */
+@SuppressLint("StaticFieldLeak")
 object CallLog {
     private const val FILE = "call_log.txt"
 
+    // Всегда applicationContext: объект живёт весь процесс, утечки Activity здесь нет.
     @Volatile private var ctx: Context? = null
     @Volatile private var uri: Uri? = null
     private val queue = ConcurrentLinkedQueue<String>()

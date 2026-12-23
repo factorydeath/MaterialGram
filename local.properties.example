@@ -6,7 +6,3 @@ TG_API_ID=
 TG_API_HASH=
 GOOGLE_FONTS_API_KEY=
 
-# Облачная модель NVIDIA Nemotron. Ключ не хранится в Git.
-AI_CLOUD_BASE_URL=https://integrate.api.nvidia.com/v1
-AI_CLOUD_MODEL=nvidia/nemotron-3-ultra-550b-a55b
-NVIDIA_API_KEY=

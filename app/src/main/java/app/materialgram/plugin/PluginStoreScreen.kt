@@ -2,6 +2,8 @@
 
 package app.materialgram.feature.settings.extras
 
+import androidx.core.graphics.get
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -627,7 +629,7 @@ internal fun isMonochromeIcon(bmp: android.graphics.Bitmap): Boolean {
     while (y < h) {
         var x = 0
         while (x < w) {
-            val c = bmp.getPixel(x, y)
+            val c = bmp[x, y]
             if (android.graphics.Color.alpha(c) > 128) {
                 seen++
                 val r = android.graphics.Color.red(c)

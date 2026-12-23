@@ -254,9 +254,10 @@ private fun SecurityFlow(
     onNext: (Mode) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val lockSettings by appLock.settings.collectAsState()
     val type = when (mode) {
         is Mode.Setup -> mode.type
-        is Mode.Verify -> appLock.settings.value.type
+        is Mode.Verify -> lockSettings.type
     }
     var input by remember(mode) { mutableStateOf("") }
     var first by remember(mode) { mutableStateOf<String?>(null) }

@@ -1,5 +1,7 @@
 package app.materialgram.plugin
 
+import androidx.core.content.edit
+
 import android.content.Context
 import java.net.HttpURLConnection
 import java.net.URI
@@ -47,7 +49,7 @@ object PluginFeedback {
         val prefs = context.applicationContext.getSharedPreferences("plugin_feedback", Context.MODE_PRIVATE)
         prefs.getString("device", null)?.takeIf { it.length == 32 }?.let { return it }
         val id = UUID.randomUUID().toString().replace("-", "")
-        prefs.edit().putString("device", id).apply()
+        prefs.edit { putString("device", id) }
         return id
     }
 

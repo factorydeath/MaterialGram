@@ -1,5 +1,7 @@
 package app.materialgram.core.ui.chatplate
 
+import androidx.core.content.edit
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -46,7 +48,7 @@ class ChatPlateStore private constructor(private val appContext: Context) {
             fileFor(chatId).outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
             bitmap.recycle()
             val stamp = System.currentTimeMillis()
-            prefs.edit().putLong(chatId.toString(), stamp).apply()
+            prefs.edit { putLong(chatId.toString(), stamp) }
             _stamps.value = _stamps.value + (chatId to stamp)
             true
         } catch (e: Exception) {
@@ -56,7 +58,7 @@ class ChatPlateStore private constructor(private val appContext: Context) {
 
     fun removeImage(chatId: Long) {
         runCatching { fileFor(chatId).delete() }
-        prefs.edit().remove(chatId.toString()).apply()
+        prefs.edit { remove(chatId.toString()) }
         _stamps.value = _stamps.value - chatId
     }
 

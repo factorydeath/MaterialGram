@@ -1,7 +1,6 @@
 package app.materialgram.feature.chat.ui
 
 import app.materialgram.core.i18n.tr
-import android.annotation.SuppressLint
 import android.content.Context
 import android.location.Location
 import android.location.LocationManager

@@ -10,6 +10,8 @@
 
 package org.webrtc.audio;
 
+import android.annotation.SuppressLint;
+
 import static android.media.AudioManager.MODE_IN_CALL;
 import static android.media.AudioManager.MODE_IN_COMMUNICATION;
 import static android.media.AudioManager.MODE_NORMAL;
@@ -229,6 +231,7 @@ final class WebRtcAudioUtils {
     }
   }
 
+  @SuppressLint("WrongConstant")
   private static void logAudioDeviceInfo(String tag, AudioManager audioManager) {
     if (Build.VERSION.SDK_INT < 23) {
       return;

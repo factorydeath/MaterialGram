@@ -2,6 +2,7 @@
 
 package app.materialgram.feature.settings.player
 
+import android.annotation.SuppressLint
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
@@ -100,7 +101,10 @@ internal class MusicPlayerSheetState(initial: Float = 0f) {
 @Composable
 internal fun rememberHasTrack(): Boolean {
     val flow = remember { MusicPlayer.current.map { it != null }.distinctUntilChanged() }
-    val has by flow.collectAsState(MusicPlayer.current.value != null)
+    // Начальное значение читаем из состояния один раз: подписка ниже дальше обновляет его сама.
+    @SuppressLint("StateFlowValueCalledInComposition")
+    val initial = MusicPlayer.current.value != null
+    val has by flow.collectAsState(initial)
     return has
 }
 

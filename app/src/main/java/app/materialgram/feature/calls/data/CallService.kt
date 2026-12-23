@@ -1,5 +1,7 @@
 package app.materialgram.feature.calls.data
 
+import android.annotation.SuppressLint
+
 import app.materialgram.core.i18n.tr
 import android.Manifest
 import android.app.Notification
@@ -228,7 +230,11 @@ class CallService : Service() {
             getSystemService(Vibrator::class.java)
         }
 
-    /** Экран гаснет, когда телефон у уха (только обычный разговор через разговорный динамик). */
+    /**
+     * Экран гаснет, когда телефон у уха (только обычный разговор через разговорный динамик).
+     * PROXIMITY_SCREEN_OFF держится весь звонок и снимается в [onDestroy] вместе с сервисом.
+     */
+    @SuppressLint("Wakelock", "WakelockTimeout")
     private fun setProximity(enabled: Boolean) {
         val pm = getSystemService(PowerManager::class.java)
         if (enabled) {

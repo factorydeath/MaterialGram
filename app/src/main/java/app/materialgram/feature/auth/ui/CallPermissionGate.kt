@@ -1,5 +1,7 @@
 package app.materialgram.feature.auth.ui
 
+import androidx.core.content.edit
+
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -51,7 +53,7 @@ class CallPermissionGate internal constructor(
         val activity = context.findActivity()
         val shouldExplain = activity != null && missing.any { activity.shouldShowRequestPermissionRationale(it) }
         if (firstTime || shouldExplain) {
-            prefs.edit().putBoolean(KEY_FIRST_LOGIN, false).apply()
+            prefs.edit { putBoolean(KEY_FIRST_LOGIN, false) }
             setPending(phone)
             setExplaining(true)
         } else {

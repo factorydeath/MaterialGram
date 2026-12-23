@@ -629,7 +629,7 @@ class GiftRepository(
                 val p = res.price
                 val label = when (p) {
                     is GiftResalePriceStar -> "${formatStars(p.starCount)} ⭐"
-                    is GiftResalePriceTon -> String.format("%.2f TON", p.toncoinCentCount / 100.0)
+                    is GiftResalePriceTon -> String.format(java.util.Locale.US, "%.2f TON", p.toncoinCentCount / 100.0)
                 }
                 error(tr("Цена изменилась ({0}). Обновите карточку подарка и попробуйте снова.", label))
             }

@@ -3,7 +3,7 @@
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
-    android:viewportHeight="108">
+    android:viewportHeight="108" xmlns:tools="http://schemas.android.com/tools" tools:ignore="VectorPath">
     <path
         android:fillColor="#000000"
         android:fillAlpha="0.263"

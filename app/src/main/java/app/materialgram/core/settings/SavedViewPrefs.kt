@@ -1,5 +1,7 @@
 package app.materialgram.core.settings
 
+import androidx.core.content.edit
+
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +22,7 @@ object SavedViewPrefs {
     fun state(context: Context): StateFlow<Boolean> = mutable(context)
 
     fun set(context: Context, enabled: Boolean) {
-        context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY, enabled).apply()
+        context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit { putBoolean(KEY, enabled) }
         mutable(context).value = enabled
     }
 }

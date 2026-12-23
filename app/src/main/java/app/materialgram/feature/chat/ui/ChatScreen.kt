@@ -705,20 +705,21 @@ fun ChatScreen(
             roundPermissions.launch(needed)
         }
     }
+    val roundDensity = LocalDensity.current.density
     val onRoundHoldDrag = { dx: Float, dy: Float ->
         when (roundHold) {
             HOLD_ACTIVE -> when {
-                dy < -(48 * context.resources.displayMetrics.density) -> {
+                dy < -(48 * roundDensity) -> {
                     roundHold = HOLD_LOCKED
                     haptics(Haptics.Kind.Confirm)
                 }
-                dx < -(96 * context.resources.displayMetrics.density) -> {
+                dx < -(96 * roundDensity) -> {
                     roundHold = HOLD_CANCELLED
                     haptics(Haptics.Kind.Reject)
                 }
             }
             // Пока палец на экране, отмену можно «развернуть» обратно к записи.
-            HOLD_CANCELLED -> if (dx > -(48 * context.resources.displayMetrics.density)) {
+            HOLD_CANCELLED -> if (dx > -(48 * roundDensity)) {
                 roundHold = HOLD_ACTIVE
                 haptics(Haptics.Kind.Tick)
             }
@@ -2476,6 +2477,7 @@ private fun MessageList(
 
                     MessageRow(
                         entry = entry,
+                        isGroup = state.isGroup,
                         showSender = state.isGroup && !m.isOutgoing && !groupedWithOlder,
                         sender = m.senderKey?.let { senders[it] },
                         forwardSender = m.forward?.key?.let { senders[it] },
@@ -2539,6 +2541,7 @@ private fun MessageList(
 @Composable
 private fun MessageRow(
     entry: ChatEntry,
+    isGroup: Boolean,
     showSender: Boolean,
     sender: app.materialgram.feature.chat.data.SenderInfo?,
     forwardSender: app.materialgram.feature.chat.data.SenderInfo?,
@@ -2728,12 +2731,12 @@ private fun MessageRow(
                 )
             }
             Spacer(Modifier.size(8.dp))
-        } else if (!mine && viewModel.state.value.isGroup) {
+        } else if (!mine && isGroup) {
             Spacer(Modifier.size((chatAvatarSize + 8).dp))
         }
 
         val containerWidthDp = if (paneWidthDp > 0f) paneWidthDp else androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
-        val groupReserve = if (!mine && viewModel.state.value.isGroup) chatAvatarSize + 14 else 0
+        val groupReserve = if (!mine && isGroup) chatAvatarSize + 14 else 0
         // Кружок при просмотре увеличивается — ему нужна вся доступная ширина, а не лимит пузыря.
         val roundOnly = bareMedia && m.media?.kind == MediaKind.VIDEO_NOTE
         val maxBubbleWidth = if (roundOnly) (containerWidthDp - groupReserve - 16f).coerceAtLeast(220f).dp
@@ -3069,7 +3072,7 @@ private fun MessageRow(
                         ) {
                             if (m.reactions.isNotEmpty()) {
                                 Box(Modifier.weight(1f)) {
-                                    ReactionsRow(m, viewModel, onReact, contentColor = content, chosenColor = scheme.primary)
+                                    ReactionsRow(m, viewModel, senders, onReact, contentColor = content, chosenColor = scheme.primary)
                                 }
                             } else {
                                 Spacer(Modifier.weight(1f))
@@ -3258,6 +3261,7 @@ private fun ReplyQuote(
 private fun ReactionsRow(
     m: MessageItem,
     viewModel: ChatViewModel,
+    senders: Map<Long, app.materialgram.feature.chat.data.SenderInfo>,
     onReact: (String) -> Unit,
     contentColor: Color,
     chosenColor: Color,
@@ -3278,7 +3282,7 @@ private fun ReactionsRow(
                     .combinedClickable(
                         onClick = { onReact(r.emoji) },
                         onLongClick = {
-                            people = r.recentSenderKeys.mapNotNull { viewModel.senders.value[it]?.name }
+                            people = r.recentSenderKeys.mapNotNull { senders[it]?.name }
                         },
                     )
                     .padding(horizontal = 8.dp, vertical = 3.dp),
@@ -3298,7 +3302,7 @@ private fun ReactionsRow(
                     }
                 }
                 r.recentSenderKeys.take(3).forEach { key ->
-                    val sender = viewModel.senders.value[key]
+                    val sender = senders[key]
                     if (sender != null) {
                         FileAvatar(
                             title = sender.name,
@@ -4243,7 +4247,7 @@ private fun VoiceRecordingBar(
                         tint = accent.copy(alpha = 0.9f),
                         modifier = Modifier
                             .size(15.dp)
-                            .offset(y = (if (reduceMotion) 0f else bob).dp),
+                            .offset { androidx.compose.ui.unit.IntOffset(0, if (reduceMotion) 0 else bob.dp.roundToPx()) },
                     )
                     Spacer(Modifier.size(4.dp))
                 }

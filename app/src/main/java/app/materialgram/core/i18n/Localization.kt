@@ -1,5 +1,7 @@
 package app.materialgram.core.i18n
 
+import androidx.core.content.edit
+
 import android.content.Context
 import android.net.Uri
 import androidx.compose.runtime.getValue
@@ -30,6 +32,9 @@ fun tr(text: String, vararg args: Any?): String {
 
 object Localization {
     const val SOURCE = "ru"
+
+    /** Язык подстраховки для непереведённых строк встроенных локализаций. */
+    private const val FALLBACK = "en"
     private const val PREFS = "materialgram_i18n"
     private const val MAX_FILE = 5_000_000
 
@@ -105,7 +110,7 @@ object Localization {
     }
 
     fun select(code: String) {
-        appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("code", code).apply()
+        appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("code", code) }
         apply(code)
     }
 
@@ -135,12 +140,20 @@ object Localization {
         File(customDir(), "$code.json").writeText(o.toString(2))
     }
 
-    /** Итоговая таблица: перевод базового языка, поверх него собственные строки. */
+    /**
+     * Итоговая таблица: перевод базового языка, поверх него собственные строки.
+     * Встроенные языки без явной базы подкладывают английский, иначе непереведённая строка
+     * показывалась бы по-русски — для немецкого или испанского интерфейса это хуже английской.
+     */
     private fun resolve(code: String, depth: Int): Map<String, String> {
         if (code == SOURCE || depth > 5) return emptyMap()
         val o = read(code) ?: return emptyMap()
         val result = HashMap<String, String>()
-        o.optString("base").takeIf { it.isNotEmpty() }?.let { result.putAll(resolve(it, depth + 1)) }
+        val base = o.optString("base").takeIf { it.isNotEmpty() }
+        when {
+            base != null -> result.putAll(resolve(base, depth + 1))
+            code != FALLBACK -> result.putAll(resolve(FALLBACK, depth + 1))
+        }
         o.optJSONObject("strings")?.let { s -> s.keys().forEach { k -> result[k] = s.optString(k) } }
         return result
     }

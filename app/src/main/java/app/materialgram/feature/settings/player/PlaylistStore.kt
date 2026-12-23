@@ -1,5 +1,7 @@
 package app.materialgram.feature.settings.player
 
+import androidx.core.content.edit
+
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,8 +39,8 @@ object PlaylistStore {
             val legacy = app.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
             val legacyVal = legacy.getString(KEY, null)
             if (!legacyVal.isNullOrEmpty() && !legacy.getBoolean(KEY_MIGRATED, false)) {
-                target.edit().putString(KEY, legacyVal).apply()
-                legacy.edit().putBoolean(KEY_MIGRATED, true).apply()
+                target.edit { putString(KEY, legacyVal) }
+                legacy.edit { putBoolean(KEY_MIGRATED, true) }
             }
         }
         _playlists.value = runCatching {
@@ -89,6 +91,6 @@ object PlaylistStore {
             p.entries.forEach { tracks.put(JSONObject().put("key", it.key).put("title", it.title).put("artist", it.artist)) }
             arr.put(JSONObject().put("id", p.id).put("name", p.name).put("tracks", tracks))
         }
-        appContext?.getSharedPreferences(prefsName(), Context.MODE_PRIVATE)?.edit()?.putString(KEY, arr.toString())?.apply()
+        appContext?.getSharedPreferences(prefsName(), Context.MODE_PRIVATE)?.edit { putString(KEY, arr.toString()) }
     }
 }
