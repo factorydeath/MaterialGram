@@ -1,8 +1,8 @@
 # TDLib API coverage — MaterialGram
 
 - TDLib-методов в `tdl-coroutines 13.0.0`: **1001**
-- Используется в коде: **273** (27.3%)
-- Не используется: **729**
+- Используется в коде: **277** (27.7%)
+- Не используется: **724**
 - Потоков обновлений: **183**, используется **38**
 
 Универсальный вызов любого метода доступен плагинам через `PluginApi`: `tdlib_raw_call` (разрешение `tdlib.raw`) → `TdlClient.sendCustomRequest(method, parameters)`. Он использует JSON-имена TDLib и работает для всех 1001 методов, включая перечисленные ниже.
@@ -74,6 +74,7 @@
 - `forwardMessages`
 - `getAccountTtl`
 - `getActiveSessions`
+- `getArchiveChatListSettings`
 - `getArchivedStickerSets`
 - `getAuthorizationState`
 - `getAvailableGifts`
@@ -118,6 +119,7 @@
 - `getMainWebApp`
 - `getMe`
 - `getMessage`
+- `getMessageAddedReactions`
 - `getMessageAvailableReactions`
 - `getMessageEffect`
 - `getMessageLink`
@@ -167,7 +169,6 @@
 - `getWebAppLinkUrl`
 - `getWebPageInstantView`
 - `importContacts`
-- `joinByInvite`
 - `joinChat`
 - `leaveChat`
 - `loadActiveStories`
@@ -226,6 +227,7 @@
 - `sendWebAppData`
 - `setAccentColor`
 - `setAccountTtl`
+- `setArchiveChatListSettings`
 - `setAuthenticationPhoneNumber`
 - `setBio`
 - `setBirthdate`
@@ -236,6 +238,7 @@
 - `setChatMemberStatus`
 - `setChatMessageAutoDeleteTime`
 - `setChatNotificationSettings`
+- `setChatPaidMessageStarCount`
 - `setChatPermissions`
 - `setChatPhoto`
 - `setChatProfileAccentColor`
@@ -276,6 +279,7 @@
 - `toggleForumTopicIsPinned`
 - `toggleGiftIsSaved`
 - `toggleSavedMessagesTopicIsPinned`
+- `toggleSupergroupIsForum`
 - `toggleSupergroupUsernameIsActive`
 - `toggleUsernameIsActive`
 - `transferGift`
@@ -470,7 +474,6 @@
 - `getAnimatedEmoji`
 - `getApplicationConfig`
 - `getApplicationDownloadLink`
-- `getArchiveChatListSettings`
 - `getAttachedStickerSets`
 - `getAttachmentMenuBot`
 - `getAuthenticationPasskeyParameters`
@@ -601,7 +604,6 @@
 - `getMapThumbnailFile`
 - `getMarkdownText`
 - `getMenuButton`
-- `getMessageAddedReactions`
 - `getMessageAuthor`
 - `getMessageEmbeddingCode`
 - `getMessageFileType`
@@ -850,7 +852,6 @@
 - `sendTextMessageDraft`
 - `setAlarm`
 - `setApplicationVerificationToken`
-- `setArchiveChatListSettings`
 - `setAuthenticationEmailAddress`
 - `setAuthenticationPremiumPurchaseTransaction`
 - `setAutoDownloadSettings`
@@ -882,7 +883,6 @@
 - `setChatLocation`
 - `setChatMemberTag`
 - `setChatMessageSender`
-- `setChatPaidMessageStarCount`
 - `setChatPinnedStories`
 - `setChatTheme`
 - `setCloseFriends`
@@ -997,7 +997,6 @@
 - `toggleSupergroupHasHiddenMembers`
 - `toggleSupergroupIsAllHistoryAvailable`
 - `toggleSupergroupIsBroadcastGroup`
-- `toggleSupergroupIsForum`
 - `toggleSupergroupJoinByRequest`
 - `toggleSupergroupJoinToSendMessages`
 - `toggleSupergroupSignMessages`

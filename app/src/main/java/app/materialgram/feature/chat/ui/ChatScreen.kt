@@ -313,6 +313,7 @@ fun ChatScreen(
     val inlineQuery by viewModel.inlineQuery.collectAsState()
     val publicForwards by viewModel.publicForwards.collectAsState()
     val giveawayInfo by viewModel.giveawayInfo.collectAsState()
+    val reactionPeople by viewModel.reactionPeople.collectAsState()
     val messageStats by viewModel.messageStats.collectAsState()
     // Секретный чат: пока он открыт, окна приложения защищены от скриншотов и записи экрана.
     val secretChat = state.isSecret
@@ -1891,6 +1892,15 @@ fun ChatScreen(
 
     messageStats?.let { stats ->
         MessageStatsDialog(state = stats, onDismiss = viewModel::dismissMessageStatistics)
+    }
+
+    reactionPeople?.let { people ->
+        ReactionPeopleDialog(
+            state = people,
+            fileState = viewModel::fileState,
+            onLoadMore = viewModel::loadMoreReactionPeople,
+            onDismiss = viewModel::dismissReactionPeople,
+        )
     }
 
     forwardForIds?.let { ids ->

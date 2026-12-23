@@ -135,7 +135,6 @@ import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.AlertDialog
 import app.materialgram.core.ui.component.ExpressiveCheckbox
 import androidx.compose.material3.Surface
 import androidx.compose.material3.DropdownMenu
@@ -228,7 +227,6 @@ import app.materialgram.core.ui.component.LoadingIndicator
 import app.materialgram.core.ui.component.LocalOpenLink
 import app.materialgram.core.ui.component.LocalOpenUsername
 import app.materialgram.core.ui.component.ReportErrorEffect
-import app.materialgram.core.ui.component.TextButton
 import app.materialgram.core.ui.format.formatStars
 import app.materialgram.core.ui.component.openExternally
 import app.materialgram.feature.badge.ui.MaterialGramBadge
@@ -1001,7 +999,6 @@ internal fun ReactionsRow(
     chosenColor: Color,
 ) {
     val tier = rememberDeviceTier()
-    var people by remember { mutableStateOf<List<String>?>(null) }
     androidx.compose.foundation.layout.FlowRow(
         Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1015,9 +1012,7 @@ internal fun ReactionsRow(
                     .clip(CircleShape).background(bg)
                     .combinedClickable(
                         onClick = { onReact(r.emoji) },
-                        onLongClick = {
-                            people = r.recentSenderKeys.mapNotNull { senders[it]?.name }
-                        },
+                        onLongClick = { viewModel.openReactionPeople(m.id, if (r.paidStars > 0L) "paid" else r.emoji) },
                     )
                     .padding(horizontal = 8.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1064,18 +1059,6 @@ internal fun ReactionsRow(
                 }
             }
         }
-    }
-    people?.let { names ->
-        AlertDialog(
-            onDismissRequest = { people = null },
-            title = { Text(tr("Кто поставил реакцию")) },
-            text = {
-                Text(
-                    names.ifEmpty { listOf(tr("Список отправителей недоступен")) }.joinToString("\n"),
-                )
-            },
-            confirmButton = { TextButton(onClick = { people = null }) { Text(tr("Закрыть")) } },
-        )
     }
 }
 

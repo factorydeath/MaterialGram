@@ -138,6 +138,7 @@ fun GroupAdminScreen(
     var showAdd by remember { mutableStateOf(false) }
     var showDiscussion by remember { mutableStateOf(false) }
     var showReactions by remember { mutableStateOf(false) }
+    var showPaidPrice by remember { mutableStateOf(false) }
     var selectedMember by remember { mutableStateOf<GroupMemberItem?>(null) }
     var promoteTarget by remember { mutableStateOf<GroupMemberItem?>(null) }
     var banTarget by remember { mutableStateOf<GroupMemberItem?>(null) }
@@ -250,9 +251,64 @@ fun GroupAdminScreen(
                     reactionsLoaded = state.reactionsLoaded,
                     reactionsEmojis = state.reactionsEmojis,
                     onPickReactions = { showReactions = true },
+                    paidPriceLoaded = state.paidPriceLoaded,
+                    paidPrice = state.paidPrice,
+                    paidPriceEditable = state.paidPriceEditable,
+                    onPickPaidPrice = { showPaidPrice = true },
+                    forumLoaded = state.forumLoaded,
+                    isForum = state.isForum,
+                    onToggleForum = viewModel::setForum,
                 )
             }
         }
+    }
+
+    if (showPaidPrice) {
+        var priceText by remember { mutableStateOf(state.paidPrice.toString()) }
+        val price = priceText.toLongOrNull()
+        val valid = price != null && price in 0..10_000L
+        AlertDialog(
+            onDismissRequest = { showPaidPrice = false },
+            title = { Text("Платные сообщения") },
+            text = {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Сколько звёзд должен заплатить отправитель за каждое сообщение. 0 — выключить.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = priceText,
+                        onValueChange = { v -> priceText = v.filter { it.isDigit() }.take(5) },
+                        label = { Text("Звёзд за сообщение") },
+                        singleLine = true,
+                        isError = priceText.isNotEmpty() && !valid,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (priceText.isNotEmpty() && !valid) {
+                        Text(
+                            "Введите число от 0 до 10000",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = valid,
+                    onClick = {
+                        val value = price ?: return@TextButton
+                        showPaidPrice = false
+                        viewModel.setPaidPrice(value)
+                    },
+                ) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { showPaidPrice = false }) { Text("Отмена") } },
+        )
     }
 
     if (showReactions) {
@@ -1590,6 +1646,13 @@ private fun SlowModeTab(
     reactionsLoaded: Boolean = false,
     reactionsEmojis: List<String>? = null,
     onPickReactions: () -> Unit = {},
+    paidPriceLoaded: Boolean = false,
+    paidPrice: Long = 0L,
+    paidPriceEditable: Boolean = false,
+    onPickPaidPrice: () -> Unit = {},
+    forumLoaded: Boolean = false,
+    isForum: Boolean? = null,
+    onToggleForum: (Boolean) -> Unit = {},
 ) {
     if (!loaded) {
         Centered { LoadingIndicator(contained = true) }
@@ -1674,6 +1737,38 @@ private fun SlowModeTab(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Button(onClick = onPickReactions) { Text("Настроить") }
+                    }
+                }
+            }
+            if (paidPriceLoaded && (paidPriceEditable || paidPrice > 0L)) {
+                add {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Платные сообщения", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (paidPrice > 0L) {
+                                tr("Отправка сообщения стоит ⭐ {0}.", paidPrice)
+                            } else {
+                                tr("Платные сообщения выключены.")
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (paidPriceEditable) {
+                            Button(onClick = onPickPaidPrice) { Text("Изменить") }
+                        }
+                    }
+                }
+            }
+            if (forumLoaded && isForum != null) {
+                add {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Форум", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Сообщения группы группируются по темам, как в канале.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        RightSwitch("Режим форума", isForum == true, onToggleForum)
                     }
                 }
             }

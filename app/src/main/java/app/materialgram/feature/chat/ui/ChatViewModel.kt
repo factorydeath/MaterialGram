@@ -1656,6 +1656,68 @@ class ChatViewModel(
         _messageStats.value = null
     }
 
+    private val _reactionPeople = MutableStateFlow<ReactionPeopleUi?>(null)
+    /** Открытый список поставивших реакцию; null — диалог закрыт. */
+    val reactionPeople: StateFlow<ReactionPeopleUi?> = _reactionPeople.asStateFlow()
+    private var reactionPeopleJob: Job? = null
+
+    fun openReactionPeople(messageId: Long, emoji: String) {
+        reactionPeopleJob?.cancel()
+        _reactionPeople.value = ReactionPeopleUi(messageId = messageId, emoji = emoji, loading = true)
+        reactionPeopleJob = viewModelScope.launch {
+            try {
+                val page = repository.addedReactions(chatId, messageId, emoji)
+                _reactionPeople.value = ReactionPeopleUi(
+                    messageId = messageId,
+                    emoji = emoji,
+                    loading = false,
+                    total = page.totalCount,
+                    items = page.items,
+                    nextOffset = page.nextOffset,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _reactionPeople.update {
+                    it?.copy(loading = false, error = e.message ?: tr("Не удалось загрузить реакции"))
+                }
+            }
+        }
+    }
+
+    fun loadMoreReactionPeople() {
+        val current = _reactionPeople.value ?: return
+        if (current.loading || current.loadingMore || current.nextOffset.isEmpty()) return
+        val messageId = current.messageId
+        val emoji = current.emoji
+        _reactionPeople.update { it?.copy(loadingMore = true) }
+        viewModelScope.launch {
+            try {
+                val page = repository.addedReactions(chatId, messageId, emoji, offset = current.nextOffset)
+                _reactionPeople.update { state ->
+                    state?.copy(
+                        loadingMore = false,
+                        total = page.totalCount,
+                        items = state.items + page.items,
+                        nextOffset = page.nextOffset,
+                        error = null,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _reactionPeople.update {
+                    it?.copy(loadingMore = false, error = e.message ?: tr("Не удалось загрузить ещё"))
+                }
+            }
+        }
+    }
+
+    fun dismissReactionPeople() {
+        reactionPeopleJob?.cancel()
+        _reactionPeople.value = null
+    }
+
     /** Отправляет платную реакцию (звёзды) на сообщение. */
     fun sendPaidReaction(messageId: Long, starCount: Long, anonymous: Boolean) {
         if (starCount <= 0) return

@@ -227,6 +227,9 @@ import dev.g000sha256.tdl.dto.PublicForwardStory
 import dev.g000sha256.tdl.dto.Story
 import dev.g000sha256.tdl.dto.ReactionTypeCustomEmoji
 import dev.g000sha256.tdl.dto.ReactionTypeEmoji
+import dev.g000sha256.tdl.dto.ArchiveChatListSettings
+import dev.g000sha256.tdl.dto.ReactionTypePaid
+import dev.g000sha256.tdl.dto.ReactionType
 import dev.g000sha256.tdl.dto.SearchMessagesFilterAudio
 import dev.g000sha256.tdl.dto.SearchMessagesFilterEmpty
 import dev.g000sha256.tdl.dto.SearchMessagesFilterPinned
@@ -5703,6 +5706,46 @@ class ChatRepository(
     }
 
     // ---------- Акцентные цвета, эффекты сообщений, платные реакции, розыгрыши и статистика ----------
+
+    /** Список поставивших реакцию [emoji] на сообщение (getMessageAddedReactions). */
+    suspend fun addedReactions(
+        chatId: Long,
+        messageId: Long,
+        emoji: String,
+        offset: String = "",
+        limit: Int = 50,
+    ): ReactionPeoplePage = coroutineScope {
+        val type: ReactionType = when {
+            emoji.startsWith("ce:") -> ReactionTypeCustomEmoji(emoji.removePrefix("ce:").toLongOrNull() ?: 0L)
+            emoji == "paid" -> ReactionTypePaid()
+            else -> ReactionTypeEmoji(emoji)
+        }
+        val res = client.getMessageAddedReactions(
+            chatId = chatId,
+            messageId = messageId,
+            reactionType = type,
+            offset = offset,
+            limit = limit,
+        ).getOrThrow()
+        val items = res.reactions.orEmpty().filterNotNull().map { r ->
+            val key = senderKey(r.senderId)
+            val info = runCatching { sender(key) }.getOrNull()
+            ReactionPerson(
+                name = info?.name ?: tr("Пользователь"),
+                avatarFileId = info?.avatarFileId,
+                isOutgoing = r.isOutgoing,
+                date = r.date,
+            )
+        }
+        ReactionPeoplePage(res.totalCount, items, res.nextOffset)
+    }
+
+    /** Настройки архива чатов. */
+    suspend fun archiveSettings(): ArchiveChatListSettings = client.getArchiveChatListSettings().getOrThrow()
+
+    suspend fun setArchiveSettings(settings: ArchiveChatListSettings) {
+        client.setArchiveChatListSettings(settings).getOrThrow()
+    }
 
     /** Добавляет пользователя в контакты (без обмена номером телефона). */
     suspend fun addContact(userId: Long) {

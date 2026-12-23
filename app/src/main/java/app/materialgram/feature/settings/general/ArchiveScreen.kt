@@ -21,6 +21,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,7 +31,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.materialgram.core.ui.component.Avatar
 import app.materialgram.feature.chat.data.ChatRepository
+import dev.g000sha256.tdl.dto.ArchiveChatListSettings
+import app.materialgram.feature.settings.component.CheckSwitch
 import app.materialgram.feature.settings.component.SectionLabel
+import app.materialgram.feature.settings.component.SettingRow
 import app.materialgram.feature.settings.component.SettingGroup
 import app.materialgram.feature.settings.component.SettingsFootnote
 import app.materialgram.feature.settings.component.SettingsPageColumn
@@ -43,6 +49,7 @@ fun ArchiveScreen(
 ) {
     val archived by chats.archivedChats.collectAsState()
     val scope = rememberCoroutineScope()
+    var settings by remember { mutableStateOf<ArchiveChatListSettings?>(null) }
 
     // Подгружаем весь архив порциями, пока TDLib не скажет, что чатов больше нет.
     LaunchedEffect(Unit) {
@@ -51,8 +58,77 @@ fun ArchiveScreen(
             if (!more) return@LaunchedEffect
         }
     }
+    LaunchedEffect(Unit) {
+        settings = runCatching { chats.archiveSettings() }.getOrNull()
+    }
+
+    fun update(transform: (ArchiveChatListSettings) -> ArchiveChatListSettings) {
+        val current = settings ?: return
+        val next = transform(current)
+        settings = next
+        scope.launch {
+            runCatching { chats.setArchiveSettings(next) }
+                .onFailure { settings = current }
+        }
+    }
 
     SettingsPageColumn(contentPadding) {
+        settings?.let { s ->
+            SectionLabel(tr("Настройки архива"))
+            SettingGroup {
+                item {
+                    SettingRow(
+                        title = "Оставлять архивными чаты с уведомлениями",
+                        subtitle = "Чаты с включёнными уведомлениями не будут возвращаться из архива при новых сообщениях.",
+                        trailing = {
+                            CheckSwitch(s.keepUnmutedChatsArchived) { v ->
+                                update {
+                                    ArchiveChatListSettings(
+                                        archiveAndMuteNewChatsFromUnknownUsers = it.archiveAndMuteNewChatsFromUnknownUsers,
+                                        keepUnmutedChatsArchived = v,
+                                        keepChatsFromFoldersArchived = it.keepChatsFromFoldersArchived,
+                                    )
+                                }
+                            }
+                        },
+                    )
+                }
+                item {
+                    SettingRow(
+                        title = "Оставлять архивными чаты из папок",
+                        subtitle = "Чаты, добавленные в папки, остаются в архиве при новых сообщениях.",
+                        trailing = {
+                            CheckSwitch(s.keepChatsFromFoldersArchived) { v ->
+                                update {
+                                    ArchiveChatListSettings(
+                                        archiveAndMuteNewChatsFromUnknownUsers = it.archiveAndMuteNewChatsFromUnknownUsers,
+                                        keepUnmutedChatsArchived = it.keepUnmutedChatsArchived,
+                                        keepChatsFromFoldersArchived = v,
+                                    )
+                                }
+                            }
+                        },
+                    )
+                }
+                item {
+                    SettingRow(
+                        title = "Архивировать неизвестные чаты",
+                        subtitle = "Новые чаты от неизвестных пользователей сразу попадают в архив без уведомлений.",
+                        trailing = {
+                            CheckSwitch(s.archiveAndMuteNewChatsFromUnknownUsers) { v ->
+                                update {
+                                    ArchiveChatListSettings(
+                                        archiveAndMuteNewChatsFromUnknownUsers = v,
+                                        keepUnmutedChatsArchived = it.keepUnmutedChatsArchived,
+                                        keepChatsFromFoldersArchived = it.keepChatsFromFoldersArchived,
+                                    )
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+        }
         if (archived.isEmpty()) {
             SettingsFootnote("Архив пуст. Чат можно отправить в архив долгим нажатием в списке чатов.")
         } else {

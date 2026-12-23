@@ -233,6 +233,20 @@ MaterialGram — клиент, а не бот-платформа.
   sharePhoneNumber = false)`; имя и фамилия берутся из `getUser`, номер не передаётся.
   Признак «уже в контактах» — `User.isContact`.
 
+### Дополнительно: список реакций, платные сообщения, форум, архив
+
+- **Список поставивших реакцию.** `getMessageAddedReactions(chatId, messageId, reactionType, offset, limit)`
+  с `ReactionTypeEmoji` / `ReactionTypeCustomEmoji` / `ReactionTypePaid`; страницы по 50,
+  догрузка по `nextOffset`. Имена и аватары берутся через `sender(key)`.
+- **Платные сообщения.** Цена читается из `Supergroup.paidMessageStarCount`, право менять —
+  `SupergroupFullInfo.canEnablePaidMessages`; запись — `setChatPaidMessageStarCount(chatId, stars)`,
+  0 выключает. Максимум по умолчанию — 10000 (`paid_message_star_count_max`).
+- **Форум.** `Supergroup.isForum`; переключение — `toggleSupergroupIsForum(supergroupId, isForum,
+  hasForumTabs)` (в tdl-coroutines 13.0.0 три аргумента), `hasForumTabs = isForum`.
+- **Настройки архива.** `getArchiveChatListSettings` / `setArchiveChatListSettings` с тремя
+  флагами: `keepUnmutedChatsArchived`, `keepChatsFromFoldersArchived`,
+  `archiveAndMuteNewChatsFromUnknownUsers`. DTO не имеет `copy`, поэтому создаётся заново.
+
 ## Порядок добавления метода
 
 1. Найти сигнатуру в `td_api.tl` и проверить DTO в `tdl-coroutines-api`.

@@ -460,6 +460,21 @@ data class ForumTopicItem(
 /** Тег сохранённого сообщения (реакция-тег) с подписью и числом сообщений. */
 data class SavedTagItem(val emoji: String, val label: String, val count: Int)
 
+/** Человек, поставивший реакцию на сообщение (getMessageAddedReactions). */
+data class ReactionPerson(
+    val name: String,
+    val avatarFileId: Int?,
+    val isOutgoing: Boolean,
+    val date: Int,
+)
+
+/** Страница списка поставивших реакцию. */
+data class ReactionPeoplePage(
+    val totalCount: Int,
+    val items: List<ReactionPerson>,
+    val nextOffset: String,
+)
+
 enum class SavedTopicKind { NOTES, HIDDEN, CHAT }
 
 /** Тема «Избранного»: заметки без источника, скрытый автор или чат-источник пересылки. */

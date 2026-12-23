@@ -138,3 +138,14 @@
   - «Добавить в контакты» в профиле пользователя (addContact, без обмена номером).
 - Допущения: в режиме правки отключены отложенная отправка и эффекты; для медиа-альбомов и платных медиа правка подписи скрыта; «Все реакции» использует текущий maxReactionCount чата (1–11).
 - Риски / не проверено на устройстве: новые методы компилируются, но не проверены на живом TDLib; sendChatAction вызывается без ограничения по настройкам приватности (TDLib сам учитывает права).
+
+### Дополнительно — 2026-12-23 (список реакций, платные сообщения, форум, архив)
+- Файлы (новые): `feature/chat/ui/ReactionPeopleDialog.kt`
+- Файлы (изменены): `feature/chat/data/ChatModels.kt` (ReactionPerson, ReactionPeoplePage), `feature/chat/data/ChatRepository.kt` (addedReactions, archiveSettings, setArchiveSettings), `feature/chat/ui/ChatUiState.kt` (ReactionPeopleUi), `feature/chat/ui/ChatViewModel.kt`, `feature/chat/ui/ChatMessageRow.kt`, `feature/chat/ui/ChatScreen.kt`, `feature/groupadmin/data/GroupAdminRepository.kt` (paidMessagePrice, setPaidMessagePrice, forumState, setForum), `feature/groupadmin/ui/GroupAdminViewModel.kt`, `feature/groupadmin/ui/GroupAdminScreen.kt`, `feature/settings/general/ArchiveScreen.kt`.
+- Что делает:
+  - долгое нажатие на реакцию открывает полный список поставивших её (getMessageAddedReactions) с аватарами, именами и догрузкой страниц по nextOffset; поддерживаются обычные, кастомные и платные реакции;
+  - в управлении чатом (вкладка «Режим») — карточка «Платные сообщения»: текущая цена и изменение через setChatPaidMessageStarCount (0–10000, 0 — выключить), если SupergroupFullInfo.canEnablePaidMessages;
+  - там же — переключатель «Режим форума» для супергрупп (toggleSupergroupIsForum, с вкладками тем);
+  - в настройках архива — три переключателя ArchiveChatListSettings (оставлять архивными чаты с уведомлениями, чаты из папок, архивировать неизвестные чаты).
+- Допущения: список реакций грузится страницами по 50; для платных реакций используется ReactionTypePaid, для кастомных — ReactionTypeCustomEmoji; при смене режима форума hasForumTabs = isForum.
+- Риски / не проверено на устройстве: новые методы компилируются, но не проверены на живом TDLib.

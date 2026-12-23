@@ -688,6 +688,34 @@ class GroupAdminRepository(private val telegram: TelegramClient) {
         client.setChatDiscussionGroup(chatId = chatId, discussionChatId = discussionChatId).getOrThrow()
     }
 
+    // ── Платные сообщения и форум ────────────────────────────────────────────────────────────────
+
+    /** Цена платного сообщения в супергруппе/канале (0 — выключено) и можно ли её менять. */
+    suspend fun paidMessagePrice(chatId: Long): Pair<Long, Boolean> {
+        val type = client.getChat(chatId = chatId).getOrThrow().type as? ChatTypeSupergroup ?: return 0L to false
+        val sg = client.getSupergroup(supergroupId = type.supergroupId).getOrThrow()
+        val full = runCatching { client.getSupergroupFullInfo(supergroupId = type.supergroupId).getOrThrow() }.getOrNull()
+        return sg.paidMessageStarCount to (full?.canEnablePaidMessages == true)
+    }
+
+    /** Меняет цену платного сообщения; 0 — выключить. */
+    suspend fun setPaidMessagePrice(chatId: Long, stars: Long) {
+        client.setChatPaidMessageStarCount(chatId = chatId, paidMessageStarCount = stars).getOrThrow()
+    }
+
+    /** Состояние форума супергруппы: null — не супергруппа или канал. */
+    suspend fun forumState(chatId: Long): Boolean? {
+        val type = client.getChat(chatId = chatId).getOrThrow().type as? ChatTypeSupergroup ?: return null
+        if (type.isChannel) return null
+        return client.getSupergroup(supergroupId = type.supergroupId).getOrThrow().isForum
+    }
+
+    /** Включает или выключает режим форума (темы) в супергруппе. */
+    suspend fun setForum(chatId: Long, enabled: Boolean) {
+        val type = client.getChat(chatId = chatId).getOrThrow().type as? ChatTypeSupergroup ?: return
+        client.toggleSupergroupIsForum(type.supergroupId, enabled, enabled).getOrThrow()
+    }
+
     // ── Реакции чата ──────────────────────────────────────────────────────────────────────────────
 
     /** Текущие настройки реакций: null в списке — разрешены все реакции; иначе только перечисленные эмодзи. */

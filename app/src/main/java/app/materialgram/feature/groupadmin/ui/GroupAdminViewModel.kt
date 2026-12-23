@@ -1,6 +1,7 @@
 package app.materialgram.feature.groupadmin.ui
 
 import androidx.lifecycle.ViewModel
+import app.materialgram.core.i18n.tr
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -79,6 +80,13 @@ data class GroupAdminState(
     val reactionsEmojis: List<String>? = null,
     val reactionsMax: Int = 3,
     val reactionsLoaded: Boolean = false,
+    /** Цена платного сообщения (0 — выключено) и можно ли её менять. */
+    val paidPrice: Long = 0L,
+    val paidPriceEditable: Boolean = false,
+    val paidPriceLoaded: Boolean = false,
+    /** Режим форума: null — недоступен (канал или обычная группа). */
+    val isForum: Boolean? = null,
+    val forumLoaded: Boolean = false,
     val stats: ChatStatsResult? = null,
     val statsLoaded: Boolean = false,
     val statsError: String? = null,
@@ -156,6 +164,8 @@ class GroupAdminViewModel(
                 if (!_state.value.slowModeLoaded) loadSlowMode()
                 if (!_state.value.discussionLoaded) loadDiscussion()
                 if (!_state.value.reactionsLoaded) loadReactions()
+                if (!_state.value.paidPriceLoaded) loadPaidPrice()
+                if (!_state.value.forumLoaded) loadForum()
             }
         }
     }
@@ -372,6 +382,48 @@ class GroupAdminViewModel(
         }
     }
 
+    // ── Платные сообщения и форум ──
+
+    private fun loadPaidPrice() = viewModelScope.launch {
+        safeCall { repository.paidMessagePrice(chatId) }
+            .onSuccess { (price, editable) ->
+                _state.update { it.copy(paidPrice = price, paidPriceEditable = editable, paidPriceLoaded = true) }
+            }
+            .onFailure { _state.update { it.copy(paidPriceLoaded = true) } }
+    }
+
+    /** Меняет цену платного сообщения; 0 — выключить. */
+    fun setPaidPrice(stars: Long) = viewModelScope.launch {
+        val before = _state.value.paidPrice
+        _state.update { it.copy(paidPrice = stars) }
+        safeCall { repository.setPaidMessagePrice(chatId, stars) }
+            .onSuccess {
+                _state.update {
+                    it.copy(notice = tr(if (stars == 0L) "Платные сообщения выключены" else "Цена платного сообщения изменена"))
+                }
+            }
+            .onFailure { e -> _state.update { it.copy(paidPrice = before, error = e.message) } }
+    }
+
+    private fun loadForum() = viewModelScope.launch {
+        safeCall { repository.forumState(chatId) }
+            .onSuccess { forum -> _state.update { it.copy(isForum = forum, forumLoaded = true) } }
+            .onFailure { _state.update { it.copy(forumLoaded = true) } }
+    }
+
+    /** Включает или выключает режим форума (темы). */
+    fun setForum(enabled: Boolean) = viewModelScope.launch {
+        val before = _state.value.isForum
+        _state.update { it.copy(isForum = enabled) }
+        safeCall { repository.setForum(chatId, enabled) }
+            .onSuccess {
+                _state.update {
+                    it.copy(notice = tr(if (enabled) "Режим форума включён" else "Режим форума выключен"))
+                }
+            }
+            .onFailure { e -> _state.update { it.copy(isForum = before, error = e.message) } }
+    }
+
     // ── Реакции чата ──
 
     private fun loadReactions() = viewModelScope.launch {
@@ -387,7 +439,7 @@ class GroupAdminViewModel(
         val before = _state.value.reactionsEmojis
         _state.update { it.copy(reactionsEmojis = emojis) }
         safeCall { repository.setChatReactions(chatId, emojis, _state.value.reactionsMax) }
-            .onSuccess { _state.update { it.copy(notice = "Настройки реакций сохранены") } }
+            .onSuccess { _state.update { it.copy(notice = tr("Настройки реакций сохранены")) } }
             .onFailure { e -> _state.update { it.copy(reactionsEmojis = before, error = e.message) } }
     }
 
@@ -400,7 +452,7 @@ class GroupAdminViewModel(
         safeCall { repository.setDiscussionGroup(chatId, discussionChatId) }
             .onSuccess {
                 _state.update {
-                    it.copy(notice = if (discussionChatId == 0L) "Группа обсуждения отвязана" else "Группа обсуждения изменена")
+                    it.copy(notice = tr(if (discussionChatId == 0L) "Группа обсуждения отвязана" else "Группа обсуждения изменена"))
                 }
             }
             .onFailure { e ->

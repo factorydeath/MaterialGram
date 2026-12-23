@@ -6,6 +6,7 @@ import app.materialgram.feature.chat.data.EditRecord
 import app.materialgram.feature.chat.data.MessageItem
 import app.materialgram.feature.chat.data.PinnedItem
 import app.materialgram.feature.chat.data.PublicForwardItem
+import app.materialgram.feature.chat.data.ReactionPerson
 
 data class ChatUiState(
     val title: String = "",
@@ -57,6 +58,18 @@ data class ChatUiState(
     val translations: Map<Long, String> = emptyMap(),
     /** Сообщения, для которых перевод сейчас выполняется. */
     val translatingIds: Set<Long> = emptySet(),
+)
+
+/** Список поставивших реакцию: состояние диалога. */
+data class ReactionPeopleUi(
+    val messageId: Long = 0L,
+    val emoji: String = "",
+    val loading: Boolean = true,
+    val total: Int = 0,
+    val items: List<ReactionPerson> = emptyList(),
+    val nextOffset: String = "",
+    val loadingMore: Boolean = false,
+    val error: String? = null,
 )
 
 /** Состояние листа «Публикации»: куда разошёлся пост канала. */
