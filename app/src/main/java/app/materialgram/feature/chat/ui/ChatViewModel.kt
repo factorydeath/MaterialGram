@@ -1023,17 +1023,25 @@ class ChatViewModel(
         }
     }
 
-    /** Возвращает true только после успешной правки: при ошибке текст остаётся в композере. */
+    /**
+     * Возвращает true только после успешной правки: при ошибке текст остаётся в композере.
+     * [caption] = true — правится подпись к медиа (пустая подпись допустима и удаляет её).
+     */
     suspend fun editAwait(
         messageId: Long,
         text: String,
         customEmojis: List<app.materialgram.core.ui.component.CustomEmojiSpan> = emptyList(),
+        caption: Boolean = false,
     ): Boolean {
         val trimmed = text.trim()
-        if (trimmed.isEmpty()) return false
+        if (trimmed.isEmpty() && !caption) return false
         val shiftedEmojis = shiftCustomEmojis(text, trimmed, customEmojis)
         return try {
-            repository.editText(chatId, messageId, trimmed, customEmojis = shiftedEmojis)
+            if (caption) {
+                repository.editCaption(chatId, messageId, trimmed, customEmojis = shiftedEmojis)
+            } else {
+                repository.editText(chatId, messageId, trimmed, customEmojis = shiftedEmojis)
+            }
             true
         } catch (e: CancellationException) {
             throw e
@@ -1047,8 +1055,20 @@ class ChatViewModel(
         messageId: Long,
         text: String,
         customEmojis: List<app.materialgram.core.ui.component.CustomEmojiSpan> = emptyList(),
+        caption: Boolean = false,
     ) {
-        viewModelScope.launch { editAwait(messageId, text, customEmojis) }
+        viewModelScope.launch { editAwait(messageId, text, customEmojis, caption) }
+    }
+
+    private var lastTypingAt = 0L
+
+    /** Сообщает собеседнику, что пользователь печатает; не чаще раза в 4 секунды. */
+    fun notifyTyping() {
+        if (!_state.value.canSendMessages) return
+        val now = System.currentTimeMillis()
+        if (now - lastTypingAt < 4_000L) return
+        lastTypingAt = now
+        viewModelScope.launch { repository.sendTyping(chatId) }
     }
 
     /** Удаление с анимацией: сперва пузырь плавно растворяется, затем сообщение уходит и список сдвигается. */
@@ -1543,10 +1563,12 @@ class ChatViewModel(
     private val _giveawayInfo = MutableStateFlow<GiveawayInfoUi?>(null)
     /** Открытая информация о розыгрыше; null — диалог закрыт. */
     val giveawayInfo: StateFlow<GiveawayInfoUi?> = _giveawayInfo.asStateFlow()
+    private var giveawayJob: Job? = null
 
     fun openGiveawayInfo(messageId: Long) {
+        giveawayJob?.cancel()
         _giveawayInfo.value = GiveawayInfoUi(messageId = messageId, loading = true)
-        viewModelScope.launch {
+        giveawayJob = viewModelScope.launch {
             try {
                 val info = repository.giveawayInfo(chatId, messageId)
                 _giveawayInfo.value = when (info) {
@@ -1575,7 +1597,6 @@ class ChatViewModel(
                             is GiveawayParticipantStatusAlreadyWasMember -> tr("Вы уже были участником")
                             is GiveawayParticipantStatusAdministrator -> tr("Администраторы не участвуют")
                             is GiveawayParticipantStatusDisallowedCountry -> tr("Розыгрыш недоступен в вашей стране")
-                            else -> null
                         },
                     )
                     else -> GiveawayInfoUi(
@@ -1595,16 +1616,19 @@ class ChatViewModel(
     }
 
     fun dismissGiveawayInfo() {
+        giveawayJob?.cancel()
         _giveawayInfo.value = null
     }
 
     private val _messageStats = MutableStateFlow<MessageStatsUi?>(null)
     /** Открытая статистика поста; null — диалог закрыт. */
     val messageStats: StateFlow<MessageStatsUi?> = _messageStats.asStateFlow()
+    private var statsJob: Job? = null
 
     fun openMessageStatistics(messageId: Long) {
+        statsJob?.cancel()
         _messageStats.value = MessageStatsUi(messageId = messageId, loading = true)
-        viewModelScope.launch {
+        statsJob = viewModelScope.launch {
             try {
                 val stats = repository.messageStatistics(chatId, messageId)
                 _messageStats.value = if (stats == null) {
@@ -1628,6 +1652,7 @@ class ChatViewModel(
     }
 
     fun dismissMessageStatistics() {
+        statsJob?.cancel()
         _messageStats.value = null
     }
 

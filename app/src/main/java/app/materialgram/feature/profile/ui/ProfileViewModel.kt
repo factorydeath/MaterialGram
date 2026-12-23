@@ -375,6 +375,21 @@ class ProfileViewModel(
         }
     }
 
+    /** Добавляет пользователя в контакты и обновляет профиль. */
+    fun addContact() {
+        val userId = _state.value.details?.id ?: return
+        viewModelScope.launch {
+            try {
+                repository.addContact(userId)
+                reload()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
     /** Меняет акцентный цвет профиля (цвет имени и фона). */
     fun setProfileAccentColor(colorId: Int) {
         viewModelScope.launch {
@@ -404,8 +419,14 @@ class ProfileViewModel(
         if (_state.value.publicChatsLoading) return
         _state.update { it.copy(publicChatsLoading = true) }
         viewModelScope.launch {
-            val chats = runCatching { repository.createdPublicChats() }.getOrDefault(emptyList())
-            _state.update { it.copy(publicChats = chats, publicChatsLoading = false) }
+            try {
+                val chats = repository.createdPublicChats()
+                _state.update { it.copy(publicChats = chats, publicChatsLoading = false) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(publicChats = emptyList(), publicChatsLoading = false, error = e.message) }
+            }
         }
     }
 

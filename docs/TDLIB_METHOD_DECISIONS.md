@@ -9,7 +9,7 @@
 - **неприменимо** — метод не нужен клиенту; причина указана в группе.
 - Любой метод можно вызвать из плагина через raw-мост `tdlib.raw` (`sendCustomRequest`).
 
-Всего методов: 1001; используется: 251; реализовано в этапах 8–14: 11; не используется: 751 (включая 11 реализованных в этапах 8–14).
+Всего методов: 1001; используется: 251; реализовано в этапах 8–14: 22; не используется: 751 (включая 22 реализованных в этапах 8–14).
 
 ## неприменимо: Telegram Passport (8)
 
@@ -172,7 +172,7 @@ Telegram Passport требует шифрования и защищённого 
 | `toggleGroupCallParticipantIsMuted` | неприменимо: групповые звонки |
 | `toggleGroupCallScreenSharingIsPaused` | неприменимо: групповые звонки |
 
-## неприменимо: не поддерживается в MaterialGram (408)
+## неприменимо: не поддерживается в MaterialGram (397)
 
 Функция не входит в сценарии MaterialGram; при необходимости вызывается через raw-мост tdlib.raw.
 
@@ -182,7 +182,6 @@ Telegram Passport требует шифрования и защищённого 
 | `acceptTermsOfService` | неприменимо: не поддерживается в MaterialGram |
 | `activateStoryStealthMode` | неприменимо: не поддерживается в MaterialGram |
 | `addChecklistTasks` | неприменимо: не поддерживается в MaterialGram |
-| `addContact` | неприменимо: не поддерживается в MaterialGram |
 | `addFavoriteSticker` | неприменимо: не поддерживается в MaterialGram |
 | `addFileToDownloads` | неприменимо: не поддерживается в MaterialGram |
 | `addGiftCollectionGifts` | неприменимо: не поддерживается в MaterialGram |
@@ -239,7 +238,6 @@ Telegram Passport требует шифрования и защищённого 
 | `connectAffiliateProgram` | неприменимо: не поддерживается в MaterialGram |
 | `craftGift` | неприменимо: не поддерживается в MaterialGram |
 | `createBasicGroupChat` | неприменимо: не поддерживается в MaterialGram |
-| `createForumTopic` | неприменимо: не поддерживается в MaterialGram |
 | `createGiftCollection` | неприменимо: не поддерживается в MaterialGram |
 | `createInvoiceLink` | неприменимо: не поддерживается в MaterialGram |
 | `createSecretChat` | неприменимо: не поддерживается в MaterialGram |
@@ -260,7 +258,6 @@ Telegram Passport требует шифрования и защищённого 
 | `deleteDirectMessagesChatTopicHistory` | неприменимо: не поддерживается в MaterialGram |
 | `deleteDirectMessagesChatTopicMessagesByDate` | неприменимо: не поддерживается в MaterialGram |
 | `deleteFile` | неприменимо: не поддерживается в MaterialGram |
-| `deleteForumTopic` | неприменимо: не поддерживается в MaterialGram |
 | `deleteGiftCollection` | неприменимо: не поддерживается в MaterialGram |
 | `deleteMessageReactionsFromSender` | неприменимо: не поддерживается в MaterialGram |
 | `deletePollOption` | неприменимо: не поддерживается в MaterialGram |
@@ -275,13 +272,11 @@ Telegram Passport требует шифрования и защищённого 
 | `disconnectAffiliateProgram` | неприменимо: не поддерживается в MaterialGram |
 | `dropGiftOriginalDetails` | неприменимо: не поддерживается в MaterialGram |
 | `editChatInviteLink` | неприменимо: не поддерживается в MaterialGram |
-| `editForumTopic` | неприменимо: не поддерживается в MaterialGram |
 | `editInlineMessageCaption` | неприменимо: не поддерживается в MaterialGram |
 | `editInlineMessageLiveLocation` | неприменимо: не поддерживается в MaterialGram |
 | `editInlineMessageMedia` | неприменимо: не поддерживается в MaterialGram |
 | `editInlineMessageReplyMarkup` | неприменимо: не поддерживается в MaterialGram |
 | `editInlineMessageText` | неприменимо: не поддерживается в MaterialGram |
-| `editMessageCaption` | неприменимо: не поддерживается в MaterialGram |
 | `editMessageChecklist` | неприменимо: не поддерживается в MaterialGram |
 | `editMessageMedia` | неприменимо: не поддерживается в MaterialGram |
 | `editMessageReplyMarkup` | неприменимо: не поддерживается в MaterialGram |
@@ -421,7 +416,6 @@ Telegram Passport требует шифрования и защищённого 
 | `removeInstalledBackground` | неприменимо: не поддерживается в MaterialGram |
 | `removeNotification` | неприменимо: не поддерживается в MaterialGram |
 | `removePendingLiveStoryReactions` | неприменимо: не поддерживается в MaterialGram |
-| `removePendingPaidMessageReactions` | неприменимо: не поддерживается в MaterialGram |
 | `removeStoryAlbumStories` | неприменимо: не поддерживается в MaterialGram |
 | `removeTextCompositionStyle` | неприменимо: не поддерживается в MaterialGram |
 | `removeWebBrowserSettingsException` | неприменимо: не поддерживается в MaterialGram |
@@ -475,7 +469,6 @@ Telegram Passport требует шифрования и защищённого 
 | `sendCallDebugInformation` | неприменимо: не поддерживается в MaterialGram |
 | `sendCallLog` | неприменимо: не поддерживается в MaterialGram |
 | `sendCallRating` | неприменимо: не поддерживается в MaterialGram |
-| `sendChatAction` | неприменимо: не поддерживается в MaterialGram |
 | `sendCustomRequest` | неприменимо: не поддерживается в MaterialGram |
 | `sendEmailAddressVerificationCode` | неприменимо: не поддерживается в MaterialGram |
 | `sendGiftPurchaseOffer` | неприменимо: не поддерживается в MaterialGram |
@@ -494,7 +487,6 @@ Telegram Passport требует шифрования и защищённого 
 | `setChatAccentColor` | неприменимо: не поддерживается в MaterialGram |
 | `setChatActiveStoriesList` | неприменимо: не поддерживается в MaterialGram |
 | `setChatAffiliateProgram` | неприменимо: не поддерживается в MaterialGram |
-| `setChatAvailableReactions` | неприменимо: не поддерживается в MaterialGram |
 | `setChatBackground` | неприменимо: не поддерживается в MaterialGram |
 | `setChatClientData` | неприменимо: не поддерживается в MaterialGram |
 | `setChatDirectMessagesGroup` | неприменимо: не поддерживается в MaterialGram |
@@ -530,7 +522,6 @@ Telegram Passport требует шифрования и защищённого 
 | `setReactionNotificationSettings` | неприменимо: не поддерживается в MaterialGram |
 | `setReadDatePrivacySettings` | неприменимо: не поддерживается в MaterialGram |
 | `setRecoveryEmailAddress` | неприменимо: не поддерживается в MaterialGram |
-| `setSavedMessagesTagLabel` | неприменимо: не поддерживается в MaterialGram |
 | `setStoryAlbumName` | неприменимо: не поддерживается в MaterialGram |
 | `setStoryPrivacySettings` | неприменимо: не поддерживается в MaterialGram |
 | `setSupergroupCustomEmojiStickerSet` | неприменимо: не поддерживается в MaterialGram |
@@ -558,8 +549,6 @@ Telegram Passport требует шифрования и защищённого 
 | `toggleChatViewAsTopics` | неприменимо: не поддерживается в MaterialGram |
 | `toggleDirectMessagesChatTopicCanSendUnpaidMessages` | неприменимо: не поддерживается в MaterialGram |
 | `toggleDownloadIsPaused` | неприменимо: не поддерживается в MaterialGram |
-| `toggleForumTopicIsClosed` | неприменимо: не поддерживается в MaterialGram |
-| `toggleForumTopicIsPinned` | неприменимо: не поддерживается в MaterialGram |
 | `toggleGeneralForumTopicIsHidden` | неприменимо: не поддерживается в MaterialGram |
 | `toggleHasSponsoredMessagesEnabled` | неприменимо: не поддерживается в MaterialGram |
 | `toggleSessionCanAcceptCalls` | неприменимо: не поддерживается в MaterialGram |
@@ -800,21 +789,32 @@ Telegram Passport требует шифрования и защищённого 
 | `testUseUpdate` | неприменимо: служебное и тестовое |
 | `uploadStickerFile` | неприменимо: служебное и тестовое |
 
-## реализовано (11)
+## реализовано (22)
 
 Метод реализован в MaterialGram (этапы 8–14).
 
 | Метод | Решение |
 |---|---|
+| `addContact` | реализовано |
 | `addPendingPaidMessageReaction` | реализовано |
 | `commitPendingPaidMessageReactions` | реализовано |
+| `createForumTopic` | реализовано |
+| `deleteForumTopic` | реализовано |
+| `editForumTopic` | реализовано |
+| `editMessageCaption` | реализовано |
 | `getCreatedPublicChats` | реализовано |
 | `getGiveawayInfo` | реализовано |
 | `getMessageEffect` | реализовано |
 | `getMessageStatistics` | реализовано |
 | `getSuitableDiscussionChats` | реализовано |
+| `removePendingPaidMessageReactions` | реализовано |
+| `sendChatAction` | реализовано |
 | `setAccentColor` | реализовано |
+| `setChatAvailableReactions` | реализовано |
 | `setChatDiscussionGroup` | реализовано |
 | `setChatProfileAccentColor` | реализовано |
 | `setProfileAccentColor` | реализовано |
+| `setSavedMessagesTagLabel` | реализовано |
+| `toggleForumTopicIsClosed` | реализовано |
+| `toggleForumTopicIsPinned` | реализовано |
 

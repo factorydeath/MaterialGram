@@ -2,7 +2,10 @@ package app.materialgram.feature.chat.ui
 
 import androidx.activity.compose.BackHandler
 import app.materialgram.core.i18n.tr
+import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,9 +40,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import app.materialgram.core.ui.component.LoadingIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,7 +66,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
 import app.materialgram.core.settings.SavedViewPrefs
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -73,6 +87,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
 
@@ -183,11 +198,29 @@ fun ForumTopicsScreen(
 ) {
     var topics by remember { mutableStateOf<List<ForumTopicItem>?>(null) }
     var failed by remember { mutableStateOf(false) }
+    var reloadKey by remember { mutableIntStateOf(0) }
+    val canCreate by produceState(false, chatId) { value = repository.canCreateForumTopics(chatId) }
+    var createOpen by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<ForumTopicItem?>(null) }
+    var actionsTarget by remember { mutableStateOf<ForumTopicItem?>(null) }
+    var deleteTarget by remember { mutableStateOf<ForumTopicItem?>(null) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val title by produceState("", chatId) {
         value = runCatching { repository.getChatTitle(chatId) }.getOrDefault("")
     }
 
-    LaunchedEffect(chatId) {
+    fun runAction(block: suspend () -> Unit) {
+        scope.launch {
+            runCatching { block() }
+                .onSuccess { reloadKey++ }
+                .onFailure { e ->
+                    Toast.makeText(context, e.message ?: tr("Не удалось выполнить действие"), Toast.LENGTH_SHORT).show()
+                }
+        }
+    }
+
+    LaunchedEffect(chatId, reloadKey) {
         suspend fun load() {
             runCatching { repository.loadForumTopics(chatId) }
                 .onSuccess { topics = it; failed = false }
@@ -229,7 +262,7 @@ fun ForumTopicsScreen(
                         start = 12.dp,
                         end = 12.dp,
                         top = barHeight + 8.dp,
-                        bottom = bottomInset + 24.dp,
+                        bottom = bottomInset + if (canCreate) 96.dp else 24.dp,
                     ),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
@@ -239,7 +272,11 @@ fun ForumTopicsScreen(
                             shape = segmentShape(index, list.size),
                             color = plateColor(PlateArea.Chats),
                         ) {
-                            TopicRow(topic, onClick = { onOpenTopic(topic.id) })
+                            TopicRow(
+                                topic = topic,
+                                onClick = { onOpenTopic(topic.id) },
+                                onLongClick = { actionsTarget = topic },
+                            )
                         }
                     }
                 }
@@ -283,16 +320,187 @@ fun ForumTopicsScreen(
                 }
             }
         }
+
+        if (canCreate) {
+            ExtendedFloatingActionButton(
+                onClick = { createOpen = true },
+                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                text = { Text("Новая тема") },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = bottomInset + 16.dp),
+            )
+        }
+    }
+
+    if (createOpen) {
+        TopicNameDialog(
+            title = "Новая тема",
+            initialName = "",
+            confirmLabel = "Создать",
+            showColors = true,
+            onDismiss = { createOpen = false },
+            onConfirm = { name, color ->
+                createOpen = false
+                scope.launch {
+                    runCatching { repository.createForumTopic(chatId, name, color) }
+                        .onSuccess { id -> reloadKey++; onOpenTopic(id) }
+                        .onFailure { e ->
+                            Toast.makeText(context, e.message ?: tr("Не удалось создать тему"), Toast.LENGTH_SHORT).show()
+                        }
+                }
+            },
+        )
+    }
+
+    renameTarget?.let { target ->
+        TopicNameDialog(
+            title = "Переименовать тему",
+            initialName = target.name,
+            confirmLabel = "Сохранить",
+            showColors = false,
+            onDismiss = { renameTarget = null },
+            onConfirm = { name, _ ->
+                renameTarget = null
+                runAction { repository.editForumTopic(chatId, target.id, name) }
+            },
+        )
+    }
+
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Удалить тему?") },
+            text = { Text(tr("Тема «{0}» и все её сообщения будут удалены.", target.name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleteTarget = null
+                    runAction { repository.deleteForumTopic(chatId, target.id) }
+                }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Отмена") } },
+        )
+    }
+
+    actionsTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { actionsTarget = null },
+            title = { Text(target.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column(Modifier.fillMaxWidth()) {
+                    TopicActionRow(Icons.Filled.Edit, "Переименовать") {
+                        actionsTarget = null
+                        renameTarget = target
+                    }
+                    if (!target.isGeneral) {
+                        TopicActionRow(
+                            if (target.isClosed) Icons.Filled.LockOpen else Icons.Filled.Lock,
+                            if (target.isClosed) "Открыть тему" else "Закрыть тему",
+                        ) {
+                            actionsTarget = null
+                            runAction { repository.setForumTopicClosed(chatId, target.id, !target.isClosed) }
+                        }
+                        TopicActionRow(
+                            Icons.Filled.PushPin,
+                            if (target.isPinned) "Открепить" else "Закрепить",
+                        ) {
+                            actionsTarget = null
+                            runAction { repository.setForumTopicPinned(chatId, target.id, !target.isPinned) }
+                        }
+                        TopicActionRow(Icons.Filled.Delete, "Удалить", danger = true) {
+                            actionsTarget = null
+                            deleteTarget = target
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { actionsTarget = null }) { Text("Закрыть") } },
+        )
+    }
+}
+
+private val TopicColors = listOf(0x6FB9F0, 0xFFD67E, 0xCB86DB, 0x8EEE98, 0xFF93B2, 0xFB6F5F)
+
+@Composable
+private fun TopicActionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, danger: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 
 @Composable
-private fun TopicRow(topic: ForumTopicItem, onClick: () -> Unit) {
+private fun TopicNameDialog(
+    title: String,
+    initialName: String,
+    confirmLabel: String,
+    showColors: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, color: Int) -> Unit,
+) {
+    var name by remember(initialName) { mutableStateOf(initialName) }
+    var color by remember { mutableIntStateOf(TopicColors.first()) }
+    val trimmed = name.trim()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(128) },
+                    label = { Text("Название темы") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (showColors) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TopicColors.forEach { c ->
+                            val selected = color == c
+                            Box(
+                                Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF000000.toInt() or c))
+                                    .clickable { color = c },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (selected) {
+                                    Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = trimmed.isNotEmpty(), onClick = { onConfirm(trimmed, color) }) { Text(confirmLabel) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TopicRow(topic: ForumTopicItem, onClick: () -> Unit, onLongClick: () -> Unit = {}) {
     val accent = Color(0xFF000000.toInt() or topic.color)
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

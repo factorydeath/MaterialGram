@@ -82,6 +82,7 @@ import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -387,6 +388,9 @@ fun ProfileScreen(
                 onEmojiStatus = if (details.isSelf) ({
                     viewModel.loadEmojiSets()
                     showEmojiStatus = true
+                }) else null,
+                onAddContact = if (details.kind == ProfileKind.USER && !details.isSelf && !details.isContact) ({
+                    viewModel.addContact()
                 }) else null,
                 onAccentColor = if (details.isSelf) ({ showAccentColors = true }) else null,
                 onPublicChats = if (details.isSelf) ({
@@ -938,7 +942,7 @@ fun ProfileScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showAccentColors = false
-                    viewModel.setProfileAccentColor(0)
+                    viewModel.setProfileAccentColor(-1)
                 }) { Text("Сбросить") }
             },
             dismissButton = { TextButton(onClick = { showAccentColors = false }) { Text("Закрыть") } },
@@ -1083,6 +1087,7 @@ private fun actionsFor(
     onEmojiStatus: (() -> Unit)? = null,
     onAccentColor: (() -> Unit)? = null,
     onPublicChats: (() -> Unit)? = null,
+    onAddContact: (() -> Unit)? = null,
     onSecretChat: (() -> Unit)? = null,
     onAutoDelete: (() -> Unit)? = null,
     onToggleBlock: (() -> Unit)? = null,
@@ -1134,6 +1139,7 @@ private fun actionsFor(
             ProfileAction(Icons.Filled.Videocam, tr("Видео")) { if (details.kind == ProfileKind.BOT) dial() else onCall(true) },
             sound,
         ) + (if (details.kind == ProfileKind.USER) listOf(gift) else emptyList()) +
+            (if (onAddContact != null) listOf(ProfileAction(Icons.Filled.PersonAdd, tr("Добавить в контакты"), onAddContact)) else emptyList()) +
             (if (onSecretChat != null) listOf(ProfileAction(Icons.Filled.Lock, tr("Секрет"), onSecretChat)) else emptyList()) +
             (if (onAutoDelete != null) listOf(ProfileAction(Icons.Filled.Schedule, tr("Таймер"), onAutoDelete)) else emptyList()) +
             (if (onToggleBlock != null) listOf(ProfileAction(Icons.Filled.Block, tr(if (blocked) "Разблокировать" else "Заблокировать"), onToggleBlock)) else emptyList()) +

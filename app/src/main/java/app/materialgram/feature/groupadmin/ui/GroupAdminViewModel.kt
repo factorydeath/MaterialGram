@@ -19,7 +19,6 @@ import app.materialgram.feature.groupadmin.data.InviteLinkItem
 import app.materialgram.feature.groupadmin.data.InviteLinkMemberItem
 import app.materialgram.feature.groupadmin.data.JoinRequestItem
 import app.materialgram.feature.groupadmin.data.LinkLifetime
-import app.materialgram.feature.groupadmin.data.ManagedChatKind
 import app.materialgram.feature.groupadmin.data.MemberFilter
 import app.materialgram.feature.groupadmin.data.MemberPermissions
 import app.materialgram.feature.groupadmin.data.UserCandidate
@@ -76,6 +75,10 @@ data class GroupAdminState(
     /** Подходящие чаты для выбора группы обсуждения; null — ещё не загружены. */
     val suitableChats: List<ChatBrief>? = null,
     val suitableChatsLoading: Boolean = false,
+    /** Доступные реакции: null — все реакции, иначе только выбранные эмодзи. */
+    val reactionsEmojis: List<String>? = null,
+    val reactionsMax: Int = 3,
+    val reactionsLoaded: Boolean = false,
     val stats: ChatStatsResult? = null,
     val statsLoaded: Boolean = false,
     val statsError: String? = null,
@@ -151,7 +154,8 @@ class GroupAdminViewModel(
             AdminTab.STATS -> if (!_state.value.statsLoaded) loadStats()
             AdminTab.SETTINGS -> {
                 if (!_state.value.slowModeLoaded) loadSlowMode()
-                if (!_state.value.discussionLoaded && _state.value.permissions?.kind == ManagedChatKind.CHANNEL) loadDiscussion()
+                if (!_state.value.discussionLoaded) loadDiscussion()
+                if (!_state.value.reactionsLoaded) loadReactions()
             }
         }
     }
@@ -366,6 +370,25 @@ class GroupAdminViewModel(
                     _state.update { it.copy(suitableChats = emptyList(), suitableChatsLoading = false, error = e.message) }
                 }
         }
+    }
+
+    // ── Реакции чата ──
+
+    private fun loadReactions() = viewModelScope.launch {
+        safeCall { repository.chatReactions(chatId) }
+            .onSuccess { (emojis, max) ->
+                _state.update { it.copy(reactionsEmojis = emojis, reactionsMax = max, reactionsLoaded = true) }
+            }
+            .onFailure { _state.update { it.copy(reactionsLoaded = true) } }
+    }
+
+    /** Меняет доступные реакции: null — все реакции, иначе только перечисленные эмодзи. */
+    fun setReactions(emojis: List<String>?) = viewModelScope.launch {
+        val before = _state.value.reactionsEmojis
+        _state.update { it.copy(reactionsEmojis = emojis) }
+        safeCall { repository.setChatReactions(chatId, emojis, _state.value.reactionsMax) }
+            .onSuccess { _state.update { it.copy(notice = "Настройки реакций сохранены") } }
+            .onFailure { e -> _state.update { it.copy(reactionsEmojis = before, error = e.message) } }
     }
 
     /** Назначает группу обсуждения; [discussionChatId] = 0 — отвязать. */

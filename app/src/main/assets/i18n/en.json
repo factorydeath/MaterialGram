@@ -2294,6 +2294,16 @@
   "Этот номер ещё не зарегистрирован в Telegram. Создайте аккаунт в официальном приложении, затем войдите здесь.": "This number is not registered in Telegram yet. Create an account in the official app, then sign in here.",
   "Эффект сообщения": "Message effect",
   "Эффект: {0}": "Effect: {0}",
-  "Эффекты ещё загружаются или недоступны для этого аккаунта.": "Effects are still loading or unavailable for this account."
+  "Эффекты ещё загружаются или недоступны для этого аккаунта.": "Effects are still loading or unavailable for this account.",
+  "Название темы": "Topic name",
+  "Не удалось создать тему": "Failed to create the topic",
+  "Новая тема": "New topic",
+  "Тема «{0}» и все её сообщения будут удалены.": "The topic “{0}” and all its messages will be deleted.",
+  "Удалить тему?": "Delete topic?",
+  "Название тега": "Tag name",
+  "Настроить": "Configure",
+  "Разрешены все реакции.": "All reactions are allowed.",
+  "Разрешены только выбранные реакции ({0}).": "Only selected reactions are allowed ({0}).",
+  "Добавить в контакты": "Add to contacts"
  }
 }

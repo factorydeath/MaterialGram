@@ -54,8 +54,10 @@ internal fun trimVideo(path: String, startMs: Long, endMs: Long): String {
                 extractor.selectTrack(i)
                 trackMap[i] = muxer.addTrack(format)
                 if (mime.startsWith("video/")) videoTrack = i
-                val size = format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)
-                if (size > maxInput) maxInput = size
+                if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
+                    val size = format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)
+                    if (size > maxInput) maxInput = size
+                }
             }
             if (trackMap.isEmpty()) {
                 outFile.delete()

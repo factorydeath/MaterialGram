@@ -507,14 +507,16 @@ data class ProfileDetails(
     val isCreator: Boolean = false,
     /** Это профиль самого пользователя: можно менять имя, «О себе» и фото. */
     val isSelf: Boolean = false,
+    /** Пользователь уже в списке контактов. */
+    val isContact: Boolean = false,
     /** Премиум-эмодзи статус (0 — нет). */
     val emojiStatusId: Long = 0L,
     /** Рейтинг Telegram (уровень и очки), если сервер его отдаёт. */
     val rating: UserRatingInfo? = null,
     /** Акцентный цвет имени и фона (0 — по умолчанию). */
     val accentColorId: Int = 0,
-    /** Акцентный цвет профиля (0 — по умолчанию). */
-    val profileAccentColorId: Int = 0,
+    /** Акцентный цвет профиля (-1 — не выбран). */
+    val profileAccentColorId: Int = -1,
     /** Эмодзи-фон имени; 0 — нет. */
     val backgroundCustomEmojiId: Long = 0L,
     /** Эмодзи-фон профиля; 0 — нет. */

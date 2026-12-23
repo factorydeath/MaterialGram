@@ -126,3 +126,15 @@
 ### Этап 14 — Паспорт, люди рядом — 2026-12-23
 - Паспорт Telegram не реализован: требует шифрования и защищённого хранилища документов (методы отмечены в `docs/TDLIB_METHOD_DECISIONS.md` как «неприменимо: Telegram Passport»).
 - Люди рядом: в TDLib 13 нет API поиска по геолокации — неприменимо.
+
+### Дополнительно — 2026-12-23 (правка подписей, темы форума, набор, теги, реакции, контакты)
+- Файлы (изменены): `feature/chat/data/ChatRepository.kt`, `feature/chat/ui/ChatViewModel.kt`, `feature/chat/ui/ChatScreen.kt`, `feature/chat/ui/ForumTopicsScreen.kt`, `feature/chat/ui/SavedTopicsScreen.kt`, `feature/groupadmin/data/GroupAdminRepository.kt`, `feature/groupadmin/ui/GroupAdminViewModel.kt`, `feature/groupadmin/ui/GroupAdminScreen.kt`, `feature/profile/ui/ProfileViewModel.kt`, `feature/profile/ui/ProfileScreen.kt`, `feature/chat/data/ChatModels.kt`.
+- Что делает:
+  - правка подписей к медиа (editMessageCaption) для своих фото, видео, GIF, документов, аудио и голосовых; пустая подпись удаляет её;
+  - управление темами форума: создание с выбором цвета значка (createForumTopic), переименование (editForumTopic), закрытие/открытие (toggleForumTopicIsClosed), закрепление (toggleForumTopicIsPinned), удаление (deleteForumTopic) по долгому нажатию на тему;
+  - статус «печатает…» (sendChatAction) при вводе текста, не чаще раза в 4 секунды;
+  - переименование тега «Избранного» по долгому нажатию на чип (setSavedMessagesTagLabel);
+  - настройка реакций чата в управлении (вкладка «Режим»): все реакции или только выбранные эмодзи (setChatAvailableReactions);
+  - «Добавить в контакты» в профиле пользователя (addContact, без обмена номером).
+- Допущения: в режиме правки отключены отложенная отправка и эффекты; для медиа-альбомов и платных медиа правка подписи скрыта; «Все реакции» использует текущий maxReactionCount чата (1–11).
+- Риски / не проверено на устройстве: новые методы компилируются, но не проверены на живом TDLib; sendChatAction вызывается без ограничения по настройкам приватности (TDLib сам учитывает права).

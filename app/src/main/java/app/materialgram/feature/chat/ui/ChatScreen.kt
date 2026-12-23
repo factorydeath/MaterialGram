@@ -276,6 +276,16 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+/** Типы медиа, у которых можно править подпись (editMessageCaption). */
+private val CaptionEditableKinds = setOf(
+    app.materialgram.feature.chat.data.MediaKind.PHOTO,
+    app.materialgram.feature.chat.data.MediaKind.VIDEO,
+    app.materialgram.feature.chat.data.MediaKind.ANIMATION,
+    app.materialgram.feature.chat.data.MediaKind.DOCUMENT,
+    app.materialgram.feature.chat.data.MediaKind.VOICE,
+    app.materialgram.feature.chat.data.MediaKind.AUDIO,
+)
+
 @Composable
 fun ChatScreen(
     viewModel: ChatViewModel,
@@ -1212,6 +1222,7 @@ fun ChatScreen(
                             pendingEmojis = adjustEmojiSpans(pendingEmojis, draftValue.text, next.text)
                             draftValue = next
                             if (mode is ComposerMode.Idle) viewModel.onInlineQueryTextChanged(next.text)
+                            if (next.text.isNotEmpty() && mode !is ComposerMode.Edit) viewModel.notifyTyping()
                         },
                         enterToSend = prefs.enterToSend,
                         hashtags = hashtagSuggestions,
@@ -1319,7 +1330,7 @@ fun ChatScreen(
                         onSend = {
                             val raw = draftValue.text
                             val text = raw.trim()
-                            if (text.isEmpty()) return@Composer
+                            if (text.isEmpty() && mode !is ComposerMode.Edit) return@Composer
                             viewModel.dismissInlineQuery()
                             val target = mode
                             val emojis = pendingEmojis
@@ -1328,7 +1339,9 @@ fun ChatScreen(
                             // текст, эмодзи и режим ответа/правки остаются.
                             scope.launch {
                                 val ok = when (target) {
-                                    is ComposerMode.Edit -> viewModel.editAwait(target.message.id, raw, customEmojis = emojis)
+                                    is ComposerMode.Edit -> viewModel.editAwait(
+                                        target.message.id, raw, customEmojis = emojis, caption = target.message.media != null,
+                                    )
                                     is ComposerMode.Reply -> viewModel.sendAwait(
                                         raw,
                                         replyToId = target.message.id,
@@ -1344,14 +1357,16 @@ fun ChatScreen(
                         onSendSilent = {
                             val raw = draftValue.text
                             val text = raw.trim()
-                            if (text.isEmpty()) return@Composer
+                            if (text.isEmpty() && mode !is ComposerMode.Edit) return@Composer
                             viewModel.dismissInlineQuery()
                             val target = mode
                             val emojis = pendingEmojis
                             haptics(Haptics.Kind.Confirm)
                             scope.launch {
                                 val ok = when (target) {
-                                    is ComposerMode.Edit -> viewModel.editAwait(target.message.id, raw, customEmojis = emojis)
+                                    is ComposerMode.Edit -> viewModel.editAwait(
+                                        target.message.id, raw, customEmojis = emojis, caption = target.message.media != null,
+                                    )
                                     is ComposerMode.Reply -> viewModel.sendAwait(
                                         raw,
                                         replyToId = target.message.id,
@@ -1365,9 +1380,10 @@ fun ChatScreen(
                                 finishSend(ok, raw)
                             }
                         },
-                        canSchedule = !state.isSecret,
-                        onSendOptions = { if (!state.isSecret) scheduleOpen = true },
-                        effectEmoji = effectEmoji,
+                        canSchedule = !state.isSecret && mode !is ComposerMode.Edit,
+                        onSendOptions = { if (!state.isSecret && mode !is ComposerMode.Edit) scheduleOpen = true },
+                        canEffect = mode !is ComposerMode.Edit,
+                        effectEmoji = if (mode is ComposerMode.Edit) null else effectEmoji,
                         onPickEffect = {
                             viewModel.loadMessageEffects()
                             effectsOpen = true
@@ -1761,7 +1777,8 @@ fun ChatScreen(
         MessageMenu(
             message = m,
             isRead = (state.readAt[m.id] ?: 0) > 0,
-            canEdit = m.isOutgoing && m.media == null && m.poll == null && m.location == null && !m.isService,
+            canEdit = m.isOutgoing && !m.isService && m.poll == null && m.location == null &&
+                (m.media == null || (m.mediaAlbum.isEmpty() && !m.media.locked && m.media.kind in CaptionEditableKinds)),
             canSave = albumMedia.any { !it.locked },
             canShadowBan = canModSender,
             canWatchTyping = canModSender && state.isGroup,

@@ -137,6 +137,7 @@ fun GroupAdminScreen(
     var showCreate by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
     var showDiscussion by remember { mutableStateOf(false) }
+    var showReactions by remember { mutableStateOf(false) }
     var selectedMember by remember { mutableStateOf<GroupMemberItem?>(null) }
     var promoteTarget by remember { mutableStateOf<GroupMemberItem?>(null) }
     var banTarget by remember { mutableStateOf<GroupMemberItem?>(null) }
@@ -246,9 +247,50 @@ fun GroupAdminScreen(
                         viewModel.loadSuitableChats()
                     },
                     onUnlinkDiscussion = { viewModel.setDiscussion(0L) },
+                    reactionsLoaded = state.reactionsLoaded,
+                    reactionsEmojis = state.reactionsEmojis,
+                    onPickReactions = { showReactions = true },
                 )
             }
         }
+    }
+
+    if (showReactions) {
+        var all by remember { mutableStateOf(state.reactionsEmojis == null) }
+        var selected by remember { mutableStateOf(state.reactionsEmojis?.toSet() ?: emptySet()) }
+        AlertDialog(
+            onDismissRequest = { showReactions = false },
+            title = { Text("Реакции") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ConnectedChoiceGroup(
+                        options = listOf(true, false),
+                        selected = all,
+                        label = { if (it) "Все реакции" else "Только выбранные" },
+                        onSelect = { all = it },
+                    )
+                    if (!all) {
+                        ReactionEmojiPicker(
+                            selected = selected,
+                            onToggle = { e -> selected = if (e in selected) selected - e else selected + e },
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = all || selected.isNotEmpty(),
+                    onClick = {
+                        showReactions = false
+                        viewModel.setReactions(if (all) null else selected.toList())
+                    },
+                ) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { showReactions = false }) { Text("Отмена") } },
+        )
     }
 
     if (showDiscussion) {
@@ -1545,6 +1587,9 @@ private fun SlowModeTab(
     discussionTitle: String? = null,
     onPickDiscussion: () -> Unit = {},
     onUnlinkDiscussion: () -> Unit = {},
+    reactionsLoaded: Boolean = false,
+    reactionsEmojis: List<String>? = null,
+    onPickReactions: () -> Unit = {},
 ) {
     if (!loaded) {
         Centered { LoadingIndicator(contained = true) }
@@ -1615,9 +1660,50 @@ private fun SlowModeTab(
                     }
                 }
             }
+            if (reactionsLoaded) {
+                add {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Реакции", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (reactionsEmojis == null) {
+                                tr("Разрешены все реакции.")
+                            } else {
+                                tr("Разрешены только выбранные реакции ({0}).", reactionsEmojis.size)
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Button(onClick = onPickReactions) { Text("Настроить") }
+                    }
+                }
+            }
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             cards.forEachIndexed { i, card -> SegmentTile(i, cards.size) { card() } }
+        }
+    }
+}
+
+private val StandardReactions = listOf(
+    "❤️", "👍", "👎", "🔥", "🥰", "👏", "😁", "🤔", "🤯", "😱", "🤬", "😢",
+    "😍", "🤩", "🤮", "💩", "🙏", "👌", "🕊", "🤡", "🥱", "🥴", "😴", "😘",
+    "🌭", "🍌", "🍓", "🍾", "💯", "🤣", "⚡", "🏆", "💔", "🤨", "😐", "🤓",
+    "😇", "🥳", "🤝", "🤗", "🫡",
+)
+
+@Composable
+private fun ReactionEmojiPicker(selected: Set<String>, onToggle: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        StandardReactions.chunked(6).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { emoji ->
+                    FilterChip(
+                        selected = emoji in selected,
+                        onClick = { onToggle(emoji) },
+                        label = { Text(emoji) },
+                    )
+                }
+            }
         }
     }
 }

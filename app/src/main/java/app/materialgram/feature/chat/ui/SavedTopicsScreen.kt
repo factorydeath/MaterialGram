@@ -14,7 +14,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +35,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
@@ -168,6 +171,7 @@ private fun SavedTopicsScreen(
 ) {
     val scope = rememberCoroutineScope()
     var tags by remember { mutableStateOf<List<SavedTagItem>>(emptyList()) }
+    var renameTag by remember { mutableStateOf<SavedTagItem?>(null) }
     LaunchedEffect(chatId) { tags = runCatching { repository.savedTags() }.getOrDefault(emptyList()) }
     val version by repository.savedTopicsVersion.collectAsState()
     var topics by remember { mutableStateOf<List<SavedTopicItem>?>(null) }
@@ -215,11 +219,20 @@ private fun SavedTopicsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             items(tags, key = { it.emoji }, contentType = { "topic-tag" }) { t ->
-                                FilterChip(
-                                    selected = false,
-                                    onClick = { onOpenTopic(ALL, t.emoji) },
-                                    label = { Text(if (t.label.isEmpty()) "${t.emoji} ${t.count}" else "${t.emoji} ${t.label}") },
-                                )
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    modifier = Modifier.combinedClickable(
+                                        onClick = { onOpenTopic(ALL, t.emoji) },
+                                        onLongClick = { renameTag = t },
+                                    ),
+                                ) {
+                                    Text(
+                                        if (t.label.isEmpty()) "${t.emoji} ${t.count}" else "${t.emoji} ${t.label}",
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                }
                             }
                         }
                     }
@@ -323,6 +336,33 @@ private fun SavedTopicsScreen(
                 }
             }
         }
+    }
+    renameTag?.let { tag ->
+        var label by remember(tag.emoji) { mutableStateOf(tag.label) }
+        AlertDialog(
+            onDismissRequest = { renameTag = null },
+            title = { Text("Название тега") },
+            text = {
+                OutlinedTextField(
+                    value = label,
+                    onValueChange = { label = it.take(32) },
+                    label = { Text("Подпись") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val next = label.trim()
+                    renameTag = null
+                    scope.launch {
+                        runCatching { repository.setSavedTagLabel(tag.emoji, next) }
+                            .onSuccess { tags = runCatching { repository.savedTags() }.getOrDefault(tags) }
+                    }
+                }) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { renameTag = null }) { Text("Отмена") } },
+        )
     }
 }
 

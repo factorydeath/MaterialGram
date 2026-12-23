@@ -212,6 +212,27 @@ MaterialGram — клиент, а не бот-платформа.
   (tgvoip — только 1:1), второму — шифрование и защищённое хранилище документов.
   Методы отмечены в `docs/TDLIB_METHOD_DECISIONS.md` как неприменимые.
 
+### Дополнительно: правка подписей, темы форума, набор, теги, реакции, контакты
+
+- **Правка подписей.** `editMessageCaption(chatId, messageId, replyMarkup = null, caption, showCaptionAboveMedia = false)`
+  с тем же повтором на временную `message_not_found`, что и `editMessageText`. Пустая подпись
+  допустима и удаляет её; для альбомов и платных медиа пункт скрыт.
+- **Темы форума.** `createForumTopic(chatId, name, isNameImplicit = false, ForumTopicIcon(color, 0))`
+  (цвета 0x6FB9F0, 0xFFD67E, 0xCB86DB, 0x8EEE98, 0xFF93B2, 0xFB6F5F), `editForumTopic`,
+  `deleteForumTopic`, `toggleForumTopicIsClosed`, `toggleForumTopicIsPinned`. Для General
+  доступно только переименование. Право на создание — `Chat.permissions.canCreateTopics`.
+- **Статус набора.** `sendChatAction(chatId, topicId = topicParam(chatId), businessConnectionId = "",
+  ChatActionTyping())`; троттлинг 4 секунды, ошибки игнорируются.
+- **Теги «Избранного».** `setSavedMessagesTagLabel(ReactionTypeEmoji(emoji), label)` по долгому
+  нажатию на чип тега; пустая подпись сбрасывает название.
+- **Реакции чата.** `Chat.availableReactions` читается как `ChatAvailableReactionsAll` или
+  `ChatAvailableReactionsSome`; `setChatAvailableReactions` принимает те же типы. В TDLib 13
+  нет отдельного «выключить реакции», поэтому вариант «только выбранные» требует хотя бы одного
+  эмодзи.
+- **Контакты.** `addContact(userId, ImportedContact("", firstName, lastName, FormattedText("", [])),
+  sharePhoneNumber = false)`; имя и фамилия берутся из `getUser`, номер не передаётся.
+  Признак «уже в контактах» — `User.isContact`.
+
 ## Порядок добавления метода
 
 1. Найти сигнатуру в `td_api.tl` и проверить DTO в `tdl-coroutines-api`.

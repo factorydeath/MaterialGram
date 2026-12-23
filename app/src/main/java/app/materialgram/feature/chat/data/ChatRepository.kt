@@ -169,6 +169,7 @@ import dev.g000sha256.tdl.dto.ChatActionChoosingSticker
 import dev.g000sha256.tdl.dto.ChatActionRecordingVideoNote
 import dev.g000sha256.tdl.dto.ChatActionRecordingVoiceNote
 import dev.g000sha256.tdl.dto.ChatActionTyping
+import dev.g000sha256.tdl.dto.ForumTopicIcon
 import dev.g000sha256.tdl.dto.ChatActionUploadingDocument
 import dev.g000sha256.tdl.dto.ChatActionUploadingPhoto
 import dev.g000sha256.tdl.dto.ChatActionUploadingVideo
@@ -2146,6 +2147,11 @@ class ChatRepository(
         client.toggleSavedMessagesTopicIsPinned(savedMessagesTopicId = topicId, isPinned = pinned).getOrThrow()
     }
 
+    /** Переименовывает тег «Избранного»; пустая подпись — сбросить название. */
+    suspend fun setSavedTagLabel(emoji: String, label: String) {
+        client.setSavedMessagesTagLabel(ReactionTypeEmoji(emoji), label).getOrThrow()
+    }
+
     /** Чат [chatId] — «Избранное» (личный чат с самим собой, его id равен id пользователя). */
     suspend fun isSavedMessages(chatId: Long): Boolean {
         if (_ownUserId.value == 0L) runCatching { _ownUserId.value = client.getMe().getOrThrow().id }
@@ -2255,6 +2261,58 @@ class ChatRepository(
                 lastText = last?.summary.orEmpty(),
                 lastDate = last?.date ?: 0,
             )
+        }
+    }
+
+    /** Можно ли создавать темы в этом форуме. */
+    suspend fun canCreateForumTopics(chatId: Long): Boolean = runCatching {
+        client.getChat(chatId = chatId).getOrThrow().permissions.canCreateTopics
+    }.getOrDefault(false)
+
+    /** Создаёт тему форума с названием и цветом значка; возвращает id новой темы. */
+    suspend fun createForumTopic(chatId: Long, name: String, color: Int): Int =
+        client.createForumTopic(
+            chatId = chatId,
+            name = name,
+            isNameImplicit = false,
+            icon = ForumTopicIcon(color = color, customEmojiId = 0L),
+        ).getOrThrow().forumTopicId
+
+    /** Переименовывает тему форума. */
+    suspend fun editForumTopic(chatId: Long, topicId: Int, name: String) {
+        client.editForumTopic(
+            chatId = chatId,
+            forumTopicId = topicId,
+            name = name,
+            editIconCustomEmoji = false,
+            iconCustomEmojiId = 0L,
+        ).getOrThrow()
+    }
+
+    /** Удаляет тему форума (кроме General). */
+    suspend fun deleteForumTopic(chatId: Long, topicId: Int) {
+        client.deleteForumTopic(chatId = chatId, forumTopicId = topicId).getOrThrow()
+    }
+
+    /** Закрывает или открывает тему форума для новых сообщений. */
+    suspend fun setForumTopicClosed(chatId: Long, topicId: Int, closed: Boolean) {
+        client.toggleForumTopicIsClosed(chatId = chatId, forumTopicId = topicId, isClosed = closed).getOrThrow()
+    }
+
+    /** Закрепляет или открепляет тему форума. */
+    suspend fun setForumTopicPinned(chatId: Long, topicId: Int, pinned: Boolean) {
+        client.toggleForumTopicIsPinned(chatId = chatId, forumTopicId = topicId, isPinned = pinned).getOrThrow()
+    }
+
+    /** Отправляет в чат статус «печатает…» (с учётом темы форума). */
+    suspend fun sendTyping(chatId: Long) {
+        runCatching {
+            client.sendChatAction(
+                chatId = chatId,
+                topicId = topicParam(chatId),
+                businessConnectionId = "",
+                action = ChatActionTyping(),
+            ).getOrThrow()
         }
     }
 
@@ -2721,6 +2779,7 @@ class ChatRepository(
                     avatarFileId = big?.id,
                     canEdit = self,
                     isSelf = self,
+                    isContact = user.isContact,
                     isAnonymousPhone = phoneStr?.removePrefix("+")?.startsWith("888") == true,
                     rating = full?.rating?.let {
                         UserRatingInfo(
@@ -3043,6 +3102,42 @@ class ChatRepository(
             } catch (e: Throwable) {
                 last = e
                 android.util.Log.w("MaterialGramEdit", "editText failed chat=$chatId id=$messageId mapped=${sentIdMap.containsKey(messageId)} attempt=$attempt: ${e.message}")
+                val message = e.message.orEmpty().lowercase()
+                val temporaryNotFound = message.contains("message_not_found") ||
+                        message.contains("message not found") ||
+                        message.contains("message-not-found")
+                if (!temporaryNotFound || attempt == 3) throw e
+                delay(250L * (attempt + 1))
+            }
+        }
+        throw last ?: IllegalStateException(tr("Не удалось изменить сообщение"))
+    }
+
+    /** Меняет подпись к медиа-сообщению (фото, видео, документ, аудио, голосовое). */
+    suspend fun editCaption(
+        chatId: Long,
+        messageId: Long,
+        text: String,
+        fromPlugin: Boolean = false,
+        customEmojis: List<CustomEmojiSpan> = emptyList(),
+    ) {
+        val finalText = if (fromPlugin) text else plugins?.beforeEdit(chatId, messageId, text) ?: return
+        val effectiveEmojis = if (fromPlugin || finalText == text) customEmojis else emptyList()
+        var id = messageId
+        var last: Throwable? = null
+        repeat(4) { attempt ->
+            try {
+                id = realId(id)
+                client.editMessageCaption(
+                    chatId,
+                    id,
+                    null,
+                    buildFormattedText(finalText, emptyMap(), effectiveEmojis, emptyList()),
+                    false,
+                ).getOrThrow()
+                return
+            } catch (e: Throwable) {
+                last = e
                 val message = e.message.orEmpty().lowercase()
                 val temporaryNotFound = message.contains("message_not_found") ||
                         message.contains("message not found") ||
@@ -5609,7 +5704,22 @@ class ChatRepository(
 
     // ---------- Акцентные цвета, эффекты сообщений, платные реакции, розыгрыши и статистика ----------
 
-    /** Меняет акцентный цвет профиля (цвет имени и фона); [backgroundCustomEmojiId] — эмодзи-фон. */
+    /** Добавляет пользователя в контакты (без обмена номером телефона). */
+    suspend fun addContact(userId: Long) {
+        val user = client.getUser(userId = userId).getOrThrow()
+        client.addContact(
+            userId = userId,
+            contact = ImportedContact(
+                phoneNumber = "",
+                firstName = user.firstName,
+                lastName = user.lastName,
+                note = FormattedText(text = "", entities = emptyArray()),
+            ),
+            sharePhoneNumber = false,
+        ).getOrThrow()
+    }
+
+    /** Меняет акцентный цвет профиля; [colorId] = -1 — сбросить, [backgroundCustomEmojiId] — эмодзи-фон. */
     suspend fun setProfileAccentColor(colorId: Int, backgroundCustomEmojiId: Long = 0L) = withContext(Dispatchers.IO) {
         client.setProfileAccentColor(colorId, backgroundCustomEmojiId).getOrThrow()
     }
@@ -5619,7 +5729,7 @@ class ChatRepository(
         client.setAccentColor(colorId, backgroundCustomEmojiId).getOrThrow()
     }
 
-    /** Меняет акцентный цвет профиля в конкретном чате. */
+    /** Меняет акцентный цвет профиля в конкретном чате; [colorId] = -1 — сбросить. */
     suspend fun setChatProfileAccentColor(chatId: Long, colorId: Int, backgroundCustomEmojiId: Long = 0L) = withContext(Dispatchers.IO) {
         client.setChatProfileAccentColor(chatId, colorId, backgroundCustomEmojiId).getOrThrow()
     }
@@ -5633,7 +5743,12 @@ class ChatRepository(
     suspend fun sendPaidReaction(chatId: Long, messageId: Long, starCount: Long, anonymous: Boolean = false) = withContext(Dispatchers.IO) {
         val type: PaidReactionType = if (anonymous) PaidReactionTypeAnonymous() else PaidReactionTypeRegular()
         client.addPendingPaidMessageReaction(chatId, messageId, starCount, type).getOrThrow()
-        client.commitPendingPaidMessageReactions(chatId, messageId).getOrThrow()
+        try {
+            client.commitPendingPaidMessageReactions(chatId, messageId).getOrThrow()
+        } catch (e: Throwable) {
+            runCatching { client.removePendingPaidMessageReactions(chatId, messageId) }
+            throw e
+        }
     }
 
     /** Информация о розыгрыше в сообщении канала; null — сообщение не розыгрыш или данных нет. */

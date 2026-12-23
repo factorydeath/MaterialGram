@@ -2295,6 +2295,16 @@
     "Эффект сообщения": "Mesaj efekti",
     "Эффект: {0}": "Etki: {0}",
     "Эффекты ещё загружаются или недоступны для этого аккаунта.": "Bu hesap için efektler hâlâ yükleniyor veya kullanılamıyor.",
+    "Название темы": "Konu adı",
+    "Не удалось создать тему": "Konu oluşturulamadı",
+    "Новая тема": "Yeni konu",
+    "Тема «{0}» и все её сообщения будут удалены.": "“{0}” konusu ve içindeki tüm mesajlar silinecek.",
+    "Удалить тему?": "Konu silinsin mi?",
+    "Название тега": "Etiket adı",
+    "Настроить": "Yapılandır",
+    "Разрешены все реакции.": "Tüm reaksiyonlara izin verilir.",
+    "Разрешены только выбранные реакции ({0}).": "Yalnızca seçilen reaksiyonlara izin verilir ({0}).",
+    "Добавить в контакты": "Kişilere ekle",
     "Модули": "Eklentiler"
   }
 }

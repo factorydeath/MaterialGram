@@ -2295,6 +2295,16 @@
     "Эффект сообщения": "Effet de message",
     "Эффект: {0}": "Effet : {0}",
     "Эффекты ещё загружаются или недоступны для этого аккаунта.": "Les effets sont toujours en cours de chargement ou indisponibles pour ce compte.",
+    "Название темы": "Nom du sujet",
+    "Не удалось создать тему": "Échec de la création du sujet",
+    "Новая тема": "Nouveau sujet",
+    "Тема «{0}» и все её сообщения будут удалены.": "Le sujet « {0} » et tous ses messages seront supprimés.",
+    "Удалить тему?": "Supprimer le sujet ?",
+    "Название тега": "Nom de la balise",
+    "Настроить": "Configurer",
+    "Разрешены все реакции.": "Toutes les réactions sont permises.",
+    "Разрешены только выбранные реакции ({0}).": "Seules les réactions sélectionnées sont autorisées ({0}).",
+    "Добавить в контакты": "Ajouter aux contacts",
     "Модули": "Plugins"
   }
 }

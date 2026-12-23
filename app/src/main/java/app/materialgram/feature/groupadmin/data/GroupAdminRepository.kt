@@ -5,6 +5,10 @@ import app.materialgram.core.telegram.getOrThrow
 import app.materialgram.feature.chat.data.ChatBrief
 import dev.g000sha256.tdl.dto.Chat
 import dev.g000sha256.tdl.dto.ChatAdministratorRights
+import dev.g000sha256.tdl.dto.ChatAvailableReactions
+import dev.g000sha256.tdl.dto.ChatAvailableReactionsAll
+import dev.g000sha256.tdl.dto.ChatAvailableReactionsSome
+import dev.g000sha256.tdl.dto.ReactionTypeEmoji
 import dev.g000sha256.tdl.dto.ChatBoost
 import dev.g000sha256.tdl.dto.ChatBoostSourceGiftCode
 import dev.g000sha256.tdl.dto.ChatBoostSourceGiveaway
@@ -682,6 +686,32 @@ class GroupAdminRepository(private val telegram: TelegramClient) {
     /** Назначает каналу группу обсуждения; [discussionChatId] = 0 — отвязать. */
     suspend fun setDiscussionGroup(chatId: Long, discussionChatId: Long) {
         client.setChatDiscussionGroup(chatId = chatId, discussionChatId = discussionChatId).getOrThrow()
+    }
+
+    // ── Реакции чата ──────────────────────────────────────────────────────────────────────────────
+
+    /** Текущие настройки реакций: null в списке — разрешены все реакции; иначе только перечисленные эмодзи. */
+    suspend fun chatReactions(chatId: Long): Pair<List<String>?, Int> {
+        val ar = client.getChat(chatId = chatId).getOrThrow().availableReactions
+        val max = when (ar) {
+            is ChatAvailableReactionsAll -> ar.maxReactionCount
+            is ChatAvailableReactionsSome -> ar.maxReactionCount
+        }.coerceIn(1, 11)
+        val emojis = (ar as? ChatAvailableReactionsSome)?.reactions?.toList()?.mapNotNull { r ->
+            (r as? ReactionTypeEmoji)?.emoji
+        }
+        return emojis to max
+    }
+
+    /** Меняет доступные в чате реакции: [emojis] = null — все реакции, иначе только перечисленные. */
+    suspend fun setChatReactions(chatId: Long, emojis: List<String>?, maxReactionCount: Int) {
+        val max = maxReactionCount.coerceIn(1, 11)
+        val value: ChatAvailableReactions = if (emojis == null) {
+            ChatAvailableReactionsAll(max)
+        } else {
+            ChatAvailableReactionsSome(emojis.map { ReactionTypeEmoji(it) }.toTypedArray(), max)
+        }
+        client.setChatAvailableReactions(chatId = chatId, availableReactions = value).getOrThrow()
     }
 
     // ── Статистика и бусты ───────────────────────────────────────────────────────────────────────

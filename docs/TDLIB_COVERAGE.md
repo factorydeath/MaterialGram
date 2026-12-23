@@ -1,8 +1,8 @@
 # TDLib API coverage — MaterialGram
 
 - TDLib-методов в `tdl-coroutines 13.0.0`: **1001**
-- Используется в коде: **262** (26.2%)
-- Не используется: **740**
+- Используется в коде: **273** (27.3%)
+- Не используется: **729**
 - Потоков обновлений: **183**, используется **38**
 
 Универсальный вызов любого метода доступен плагинам через `PluginApi`: `tdlib_raw_call` (разрешение `tdlib.raw`) → `TdlClient.sendCustomRequest(method, parameters)`. Он использует JSON-имена TDLib и работает для всех 1001 методов, включая перечисленные ниже.
@@ -15,6 +15,7 @@
 - `addChatMember`
 - `addChatMembers`
 - `addChatToList`
+- `addContact`
 - `addLoginPasskey`
 - `addMessageReaction`
 - `addPendingPaidMessageReaction`
@@ -42,6 +43,7 @@
 - `createCall`
 - `createChatFolder`
 - `createChatInviteLink`
+- `createForumTopic`
 - `createNewBasicGroupChat`
 - `createNewSecretChat`
 - `createNewSupergroupChat`
@@ -51,6 +53,7 @@
 - `deleteChatHistory`
 - `deleteChatReplyMarkup`
 - `deleteDefaultBackground`
+- `deleteForumTopic`
 - `deleteMessages`
 - `deleteProfilePhoto`
 - `deleteRevokedChatInviteLink`
@@ -63,6 +66,8 @@
 - `disconnectWebsite`
 - `downloadFile`
 - `editChatFolder`
+- `editForumTopic`
+- `editMessageCaption`
 - `editMessageLiveLocation`
 - `editMessageSchedulingState`
 - `editMessageText`
@@ -180,6 +185,7 @@
 - `removeLoginPasskey`
 - `removeMessageReaction`
 - `removeNotificationGroup`
+- `removePendingPaidMessageReactions`
 - `removeProfileAudio`
 - `removeProxy`
 - `removeRecentHashtag`
@@ -208,6 +214,7 @@
 - `sellGift`
 - `sendBotStartMessage`
 - `sendCallSignalingData`
+- `sendChatAction`
 - `sendGift`
 - `sendInlineQueryResultMessage`
 - `sendMessage`
@@ -222,6 +229,7 @@
 - `setAuthenticationPhoneNumber`
 - `setBio`
 - `setBirthdate`
+- `setChatAvailableReactions`
 - `setChatDescription`
 - `setChatDiscussionGroup`
 - `setChatDraftMessage`
@@ -251,6 +259,7 @@
 - `setPollAnswer`
 - `setProfileAccentColor`
 - `setProfilePhoto`
+- `setSavedMessagesTagLabel`
 - `setScopeNotificationSettings`
 - `setStoryReaction`
 - `setSupergroupUsername`
@@ -263,6 +272,8 @@
 - `terminateSession`
 - `toggleChatIsMarkedAsUnread`
 - `toggleChatIsPinned`
+- `toggleForumTopicIsClosed`
+- `toggleForumTopicIsPinned`
 - `toggleGiftIsSaved`
 - `toggleSavedMessagesTopicIsPinned`
 - `toggleSupergroupUsernameIsActive`
@@ -282,7 +293,6 @@
 - `addBotMediaPreview`
 - `addChatFolderByInviteLink`
 - `addChecklistTasks`
-- `addContact`
 - `addCustomServerLanguagePack`
 - `addFavoriteSticker`
 - `addFileToDownloads`
@@ -371,7 +381,6 @@
 - `createBusinessChatLink`
 - `createChatFolderInviteLink`
 - `createChatSubscriptionInviteLink`
-- `createForumTopic`
 - `createGiftCollection`
 - `createGroupCall`
 - `createInvoiceLink`
@@ -403,7 +412,6 @@
 - `deleteDirectMessagesChatTopicHistory`
 - `deleteDirectMessagesChatTopicMessagesByDate`
 - `deleteFile`
-- `deleteForumTopic`
 - `deleteGiftCollection`
 - `deleteGroupCallMessages`
 - `deleteGroupCallMessagesBySender`
@@ -435,13 +443,11 @@
 - `editChatInviteLink`
 - `editChatSubscriptionInviteLink`
 - `editCustomLanguagePackInfo`
-- `editForumTopic`
 - `editInlineMessageCaption`
 - `editInlineMessageLiveLocation`
 - `editInlineMessageMedia`
 - `editInlineMessageReplyMarkup`
 - `editInlineMessageText`
-- `editMessageCaption`
 - `editMessageChecklist`
 - `editMessageMedia`
 - `editMessageReplyMarkup`
@@ -756,7 +762,6 @@
 - `removeMessageSenderBotVerification`
 - `removeNotification`
 - `removePendingLiveStoryReactions`
-- `removePendingPaidMessageReactions`
 - `removeRecentSticker`
 - `removeRecentlyFoundChat`
 - `removeSavedAnimation`
@@ -833,7 +838,6 @@
 - `sendCallDebugInformation`
 - `sendCallLog`
 - `sendCallRating`
-- `sendChatAction`
 - `sendCustomRequest`
 - `sendEmailAddressVerificationCode`
 - `sendGiftPurchaseOffer`
@@ -871,7 +875,6 @@
 - `setChatAccentColor`
 - `setChatActiveStoriesList`
 - `setChatAffiliateProgram`
-- `setChatAvailableReactions`
 - `setChatBackground`
 - `setChatClientData`
 - `setChatDirectMessagesGroup`
@@ -921,7 +924,6 @@
 - `setReactionNotificationSettings`
 - `setReadDatePrivacySettings`
 - `setRecoveryEmailAddress`
-- `setSavedMessagesTagLabel`
 - `setStickerEmojis`
 - `setStickerKeywords`
 - `setStickerMaskPosition`
@@ -978,8 +980,6 @@
 - `toggleChatViewAsTopics`
 - `toggleDirectMessagesChatTopicCanSendUnpaidMessages`
 - `toggleDownloadIsPaused`
-- `toggleForumTopicIsClosed`
-- `toggleForumTopicIsPinned`
 - `toggleGeneralForumTopicIsHidden`
 - `toggleGroupCallAreMessagesAllowed`
 - `toggleGroupCallIsMyVideoEnabled`

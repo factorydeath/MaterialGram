@@ -576,6 +576,7 @@ internal fun Composer(
     onSend: () -> Unit,
     onSendSilent: () -> Unit = {},
     canSchedule: Boolean = true,
+    canEffect: Boolean = true,
     onSendOptions: () -> Unit = {},
     /** Выбранный эффект сообщения (эмодзи); null — без эффекта. */
     effectEmoji: String? = null,
@@ -585,6 +586,8 @@ internal fun Composer(
     val haptics = rememberHaptics()
     val scheme = MaterialTheme.colorScheme
     val hasText = draft.text.isNotBlank()
+    // Пустую подпись к медиа можно отправить в режиме правки — это удаляет подпись.
+    val canSubmit = hasText || (mode is ComposerMode.Edit && mode.message.media != null)
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     Surface(
@@ -807,7 +810,7 @@ internal fun Composer(
                     shape = RoundedCornerShape(24.dp),
                     maxLines = 6,
                     keyboardOptions = if (enterToSend) KeyboardOptions(imeAction = ImeAction.Send) else KeyboardOptions.Default,
-                    keyboardActions = if (enterToSend) KeyboardActions(onSend = { if (hasText) onSend() }) else KeyboardActions.Default,
+                    keyboardActions = if (enterToSend) KeyboardActions(onSend = { if (canSubmit) onSend() }) else KeyboardActions.Default,
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = Color.Black.copy(alpha = 0.5f),
                         unfocusedContainerColor = Color.Black.copy(alpha = 0.5f),
@@ -874,8 +877,8 @@ internal fun Composer(
                 // круг превращается в скруглённый квадрат (пружина), цвет перетекает, иконка гаснет и появляется заново.
                 val kind = when {
                     voiceRecording -> ComposerButtonKind.Voice // во время записи кнопка ничего не активирует: завершает Pill
-                    hasText && mode is ComposerMode.Edit -> ComposerButtonKind.Confirm
-                    hasText -> ComposerButtonKind.Send
+                    canSubmit && mode is ComposerMode.Edit -> ComposerButtonKind.Confirm
+                    canSubmit -> ComposerButtonKind.Send
                     roundMode -> ComposerButtonKind.Round
                     else -> ComposerButtonKind.Voice
                 }
@@ -1018,7 +1021,7 @@ internal fun Composer(
                                 // Голосовое и кружок живут в holdGesture: тап = смена режима, удержание = запись.
                                 ComposerButtonKind.Round, ComposerButtonKind.Voice -> {}
                                 else -> {
-                                    if (hasText) onSend() else onRoundModeChange(!roundMode)
+                                    if (canSubmit) onSend() else onRoundModeChange(!roundMode)
                                 }
                             }
                         },
@@ -1078,14 +1081,16 @@ internal fun Composer(
                                 },
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text(if (effectEmoji != null) tr("Эффект: {0}", effectEmoji) else tr("Эффект сообщения")) },
-                            leadingIcon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null) },
-                            onClick = {
-                                sendMenuOpen = false
-                                onPickEffect()
-                            },
-                        )
+                        if (canEffect) {
+                            DropdownMenuItem(
+                                text = { Text(if (effectEmoji != null) tr("Эффект: {0}", effectEmoji) else tr("Эффект сообщения")) },
+                                leadingIcon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null) },
+                                onClick = {
+                                    sendMenuOpen = false
+                                    onPickEffect()
+                                },
+                            )
+                        }
                     }
                 }
             }
