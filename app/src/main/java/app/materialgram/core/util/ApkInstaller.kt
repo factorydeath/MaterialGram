@@ -5,7 +5,6 @@ import androidx.core.net.toUri
 import app.materialgram.core.i18n.tr
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import java.io.File

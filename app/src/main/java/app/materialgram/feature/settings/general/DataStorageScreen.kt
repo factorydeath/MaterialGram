@@ -4,7 +4,6 @@ import app.materialgram.core.i18n.tr
 import android.net.TrafficStats
 import android.os.Process
 import android.text.format.Formatter
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth

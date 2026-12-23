@@ -26,7 +26,6 @@ fun FileAvatar(
     shape: Shape = CircleShape,
     borderWidth: Dp = 0.dp,
     borderColor: Color = Color.Unspecified,
-    enablePressScale: Boolean = true,
 ) {
     val pathFlow = remember(fileId) {
         if (fileId == null) flowOf<String?>(null) else fileState(fileId).map { it.path }
@@ -40,6 +39,5 @@ fun FileAvatar(
         shape = shape,
         borderWidth = borderWidth,
         borderColor = borderColor,
-        enablePressScale = enablePressScale,
     )
 }

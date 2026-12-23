@@ -2,8 +2,6 @@ package app.materialgram.feature.settings.telegram
 
 import app.materialgram.core.ui.component.DialogActionButton
 import app.materialgram.core.i18n.tr
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CardGiftcard
@@ -18,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import app.materialgram.core.i18n.Text
 import app.materialgram.core.ui.component.ReportErrorEffect
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf

@@ -113,7 +113,6 @@ import app.materialgram.feature.groupadmin.data.LinkLifetime
 import app.materialgram.feature.groupadmin.data.ManagedChatKind
 import app.materialgram.feature.groupadmin.data.MemberFilter
 import app.materialgram.feature.groupadmin.data.MemberPermissions
-import app.materialgram.feature.groupadmin.data.MemberStatusKind
 import app.materialgram.feature.groupadmin.data.UserCandidate
 import app.materialgram.feature.settings.component.ConnectedChoiceGroup
 import app.materialgram.feature.settings.component.segmentShape

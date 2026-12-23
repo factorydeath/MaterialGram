@@ -2,6 +2,8 @@
 
 package app.materialgram.feature.browser.ui
 
+import androidx.compose.foundation.shape.CircleShape
+
 import androidx.core.net.toUri
 
 import app.materialgram.core.i18n.tr
@@ -12,7 +14,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.net.Uri
 import android.net.http.SslError
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -60,12 +61,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import app.materialgram.core.i18n.Text
 import app.materialgram.core.ui.component.TextButton
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -259,7 +258,7 @@ fun BrowserScreen(initialUrl: String, onClose: () -> Unit) {
                             Box(
                                 Modifier
                                     .size(96.dp)
-                                    .clip(MaterialShapes.Cookie9Sided.toShape())
+                                    .clip(CircleShape)
                                     .background(scheme.errorContainer),
                                 contentAlignment = Alignment.Center,
                             ) {

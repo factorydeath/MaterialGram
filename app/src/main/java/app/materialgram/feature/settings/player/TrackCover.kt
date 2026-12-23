@@ -4,7 +4,6 @@ import androidx.core.net.toUri
 
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
-import android.net.Uri
 import android.content.Context
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background

@@ -1,6 +1,5 @@
 package app.materialgram.feature.calls.data
 
-import app.materialgram.core.i18n.tr
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities

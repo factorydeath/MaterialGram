@@ -11,11 +11,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
@@ -26,10 +24,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import app.materialgram.core.i18n.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,8 +34,6 @@ import androidx.compose.ui.unit.dp
 import app.materialgram.core.di.AppContainer
 import app.materialgram.core.ui.glass.backdropSource
 import app.materialgram.core.ui.glass.rememberBackdropState
-import app.materialgram.core.ui.shape.LocalShapeBag
-import app.materialgram.core.ui.shape.ShapeBag
 import app.materialgram.feature.settings.about.UpdateGlassBar
 import app.materialgram.feature.settings.player.MusicPlayerHost
 import app.materialgram.feature.settings.player.MusicPlayerSheetState
@@ -118,22 +112,19 @@ fun SettingsDetailPane(
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth().backdropSource(backdrop)) {
-                val shapeBag = remember(page) { ShapeBag() }
-                CompositionLocalProvider(LocalShapeBag provides shapeBag) {
-                    val bottomExtra = when {
-                        isUpdate -> 128.dp
-                        isPluginBar -> BottomBarHeight + 24.dp
-                        page == SettingsPage.Music -> 16.dp
-                        else -> 8.dp
-                    }
-                    SettingsPageContent(
-                        page = page,
-                        container = container,
-                        contentPadding = PaddingValues(bottom = navBottom + bottomExtra + musicMiniInset),
-                        onNavigate = onNavigate,
-                        onOpenChat = onOpenChat,
-                    )
+                val bottomExtra = when {
+                    isUpdate -> 128.dp
+                    isPluginBar -> BottomBarHeight + 24.dp
+                    page == SettingsPage.Music -> 16.dp
+                    else -> 8.dp
                 }
+                SettingsPageContent(
+                    page = page,
+                    container = container,
+                    contentPadding = PaddingValues(bottom = navBottom + bottomExtra + musicMiniInset),
+                    onNavigate = onNavigate,
+                    onOpenChat = onOpenChat,
+                )
             }
         }
         MusicPlayerHost(

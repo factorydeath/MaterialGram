@@ -49,30 +49,19 @@ fun AttachActionsPanel(
         AttachActionTile(Icons.Filled.Videocam, tr("Кружок"), onRound),
     )
     val rows = tiles.chunked(3)
-    val big = 24.dp
-    val small = 6.dp
-    // Соединённая группа: крупные скругления только по внешним углам, внутри малые, зазор 2dp.
+    val scheme = MaterialTheme.colorScheme
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        rows.forEachIndexed { r, row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                row.forEachIndexed { c, tile ->
-                    val top = r == 0
-                    val bottom = r == rows.lastIndex
-                    val left = c == 0
-                    val right = c == row.lastIndex
-                    val shape = RoundedCornerShape(
-                        topStart = if (top && left) big else small,
-                        topEnd = if (top && right) big else small,
-                        bottomStart = if (bottom && left) big else small,
-                        bottomEnd = if (bottom && right) big else small,
-                    )
+        rows.forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { tile ->
                     Surface(
                         onClick = tile.onClick,
-                        shape = shape,
-                        color = pickerChipColor(false),
+                        shape = RoundedCornerShape(20.dp),
+                        color = scheme.surfaceContainerHighest,
+                        contentColor = scheme.onSurface,
                         modifier = Modifier.weight(1f).height(84.dp),
                     ) {
                         Column(
@@ -80,7 +69,7 @@ fun AttachActionsPanel(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            Icon(tile.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+                            Icon(tile.icon, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(26.dp))
                             Spacer(Modifier.height(6.dp))
                             Text(tile.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, textAlign = TextAlign.Center)
                         }

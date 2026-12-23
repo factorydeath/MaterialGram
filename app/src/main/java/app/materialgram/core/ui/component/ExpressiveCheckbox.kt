@@ -1,15 +1,12 @@
 package app.materialgram.core.ui.component
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -67,7 +64,6 @@ fun ExpressiveCheckbox(
     CheckboxBody(
         checked = checked,
         indeterminate = false,
-        interaction = interaction,
         enabled = enabled,
         modifier = modifier.then(clickable),
     )
@@ -96,7 +92,6 @@ fun ExpressiveTriStateCheckbox(
     CheckboxBody(
         checked = state == ToggleableState.On,
         indeterminate = state == ToggleableState.Indeterminate,
-        interaction = interaction,
         enabled = enabled,
         modifier = modifier.then(clickable),
     )
@@ -106,7 +101,6 @@ fun ExpressiveTriStateCheckbox(
 private fun CheckboxBody(
     checked: Boolean,
     indeterminate: Boolean,
-    interaction: MutableInteractionSource,
     enabled: Boolean,
     modifier: Modifier,
 ) {
@@ -134,15 +128,6 @@ private fun CheckboxBody(
         !enabled -> scheme.surface.copy(alpha = 0.72f)
         else -> scheme.onPrimary
     }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.88f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
-        label = "checkboxScale",
-    )
     val markProgress by animateFloatAsState(
         targetValue = if (active) 1f else 0f,
         animationSpec = tween(durationMillis = if (active) 180 else 110),
@@ -154,10 +139,6 @@ private fun CheckboxBody(
             .minimumInteractiveComponentSize()
             .padding(12.dp)
             .size(CheckboxVisualSize)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
             .clip(CheckboxShape)
             .background(container)
             .border(2.dp, border, CheckboxShape),

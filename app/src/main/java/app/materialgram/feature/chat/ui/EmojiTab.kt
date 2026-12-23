@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -24,7 +22,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -40,7 +37,6 @@ import app.materialgram.core.i18n.Text
 import app.materialgram.core.ui.DeviceTier
 import app.materialgram.core.ui.rememberDeviceTier
 import app.materialgram.feature.chat.data.StickerItem
-import kotlinx.coroutines.delay
 
 /** Вкладки нижней панели чата. */
 enum class PickerTab(val title: String) { Emoji("Эмодзи"), Stickers("Стикеры"), Gif("GIF") }

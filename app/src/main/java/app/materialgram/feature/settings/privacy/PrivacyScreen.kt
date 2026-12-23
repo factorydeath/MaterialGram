@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Laptop
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -33,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,7 +42,6 @@ import app.materialgram.feature.account.data.PrivacyDetail
 import app.materialgram.feature.account.data.PrivacyKey
 import app.materialgram.feature.account.data.PrivacyLevel
 import app.materialgram.feature.security.data.AppLock
-import app.materialgram.feature.security.data.LockType
 import app.materialgram.feature.settings.SettingsDetailsViewModel
 import app.materialgram.feature.settings.SettingsPage
 import app.materialgram.feature.settings.component.ChoiceDialog

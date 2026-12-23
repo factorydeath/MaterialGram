@@ -6,7 +6,6 @@ import android.content.Context
 import app.materialgram.core.security.SecureValue
 import app.materialgram.core.ui.OwnContactMask
 import app.materialgram.feature.badge.data.MaterialGramBanner
-import app.materialgram.core.util.commitSync
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

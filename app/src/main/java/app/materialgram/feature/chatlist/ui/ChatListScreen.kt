@@ -2,7 +2,6 @@ package app.materialgram.feature.chatlist.ui
 
 import app.materialgram.core.i18n.tr
 import android.widget.Toast
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import app.materialgram.core.ui.animateItemSmooth
 import app.materialgram.core.ui.rememberReduceMotion
@@ -15,7 +14,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.unit.lerp
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -38,8 +36,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
@@ -52,9 +48,7 @@ import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.toShape
 import androidx.compose.material3.Surface
 import app.materialgram.core.i18n.Text
 import androidx.compose.runtime.Composable
@@ -71,9 +65,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -149,7 +141,6 @@ fun ChatListScreen(
     val motion = MaterialTheme.motionScheme
     val lowTier = rememberDeviceTier() == DeviceTier.Low
     val reduceMotion = rememberReduceMotion()
-    val fancy = !lowTier && !reduceMotion
     val plates = LocalPlates.current
     val plateStamps by ChatPlateStore.get(context).stamps.collectAsState()
     // Подгружаем следующую порцию, когда дошли почти до конца списка (или он короткий и всё влезло).
@@ -233,41 +224,18 @@ fun ChatListScreen(
                     pinned -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 1f - plates.of(PlateArea.Chats))
                     else -> plateColor(PlateArea.Chats)
                 }
-                // Пока чат зажат, выбран или открыт в правой панели (планшет), углы строки плавно скругляются до максимума.
-                val interaction = remember { MutableInteractionSource() }
-                val pressed by interaction.collectIsPressedAsState()
-                val round by animateFloatAsState(
-                    targetValue = if (pressed || highlighted) 1f else 0f,
-                    animationSpec = motion.fastSpatialSpec(),
-                    label = "rowRound",
-                )
                 // Зажать чат и быстро смахнуть влево — действие из настроек (после долгого нажатия строка «выбрана»).
+                val interaction = remember { MutableInteractionSource() }
+                val round = if (highlighted) 1f else 0f
                 var dragX by remember { mutableFloatStateOf(0f) }
                 val shownX by animateFloatAsState(dragX, if (dragX == 0f) spring() else snap(), label = "rowSwipe")
                 val armed by rememberUpdatedState(selected && swipeAction != SwipeAction.Off)
                 val swipeNow by rememberUpdatedState(swipeAction)
                 val swipeHandler by rememberUpdatedState(onSwipeAction)
-                // Появление строки при прокрутке: снизу вверх (или сверху вниз при прокрутке назад) + fade + лёгкий scale.
-                val appear = remember { Animatable(if (fancy && listState.isScrollInProgress) 0f else 1f) }
-                val appearDir = remember { if (listState.lastScrolledForward) 1f else -1f }
-                LaunchedEffect(Unit) {
-                    if (appear.value < 1f) appear.animateTo(1f, motion.defaultEffectsSpec())
-                }
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .graphicsLayer {
-                            // Появление строки и свайп живут в одном слое: меньше offscreen-слоёв на каждый видимый чат.
-                            val t = appear.value
-                            if (t < 1f) {
-                                alpha = t
-                                translationY = (1f - t) * 28.dp.toPx() * appearDir
-                                val sc = 0.94f + 0.06f * t
-                                scaleX = sc
-                                scaleY = sc
-                            }
-                            translationX = shownX
-                        }
+                        .graphicsLayer { translationX = shownX }
                         .swipeAfterLongPress(
                             armed = { armed },
                             onDrag = { dragX = it },
@@ -441,16 +409,17 @@ private fun SupportBanner(
 ) {
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(22.dp)
-    Box(
-        modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(scheme.primaryContainer, scheme.tertiaryContainer)))
-            .border(1.dp, scheme.primary.copy(alpha = 0.12f), shape)
-            .clickable(onClick = onOpen)
-            .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 2.dp),
+    Surface(
+        onClick = onOpen,
+        modifier = modifier.fillMaxWidth(),
+        shape = shape,
+        color = scheme.secondaryContainer,
+        contentColor = scheme.onSecondaryContainer,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Surface(
                 shape = CircleShape,
                 color = scheme.primary,
@@ -471,13 +440,13 @@ private fun SupportBanner(
                     "Возникли вопросы?",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = scheme.onSurface,
+                    color = scheme.onSecondaryContainer,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     "Обратитесь в чат поддержки — поможем с настройкой и ответим на вопросы.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
+                    color = scheme.onSecondaryContainer.copy(alpha = 0.8f),
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -494,7 +463,7 @@ private fun SupportBanner(
                 Icon(
                     Icons.Filled.Close,
                     contentDescription = tr("Скрыть уведомление"),
-                    tint = scheme.onSurfaceVariant,
+                    tint = scheme.onSecondaryContainer.copy(alpha = 0.8f),
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -502,20 +471,19 @@ private fun SupportBanner(
     }
 }
 
-/** Пустое состояние: «цветочная» форма Expressive с иконкой, крупный заголовок и пояснение. */
+/** Пустое состояние: тональный круг с иконкой, крупный заголовок и пояснение. */
 @Composable
 private fun EmptyChats(modifier: Modifier = Modifier) {
-    val shape = MaterialShapes.Cookie9Sided.toShape()
     Column(modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.size(112.dp).clip(shape).background(MaterialTheme.colorScheme.secondaryContainer),
+            Modifier.size(96.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 Icons.Filled.ChatBubbleOutline,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(44.dp),
             )
         }
         Spacer(Modifier.height(20.dp))
@@ -610,26 +578,13 @@ private fun ChatRow(
                 }
                 val time = remember(chat.lastMessageDate) { formatChatTime(chat.lastMessageDate) }
                 if (time.isNotEmpty()) {
-                    // Дата в такой же «пилюле», как бейдж непрочитанных: тот же минимум высоты и скругление.
-                    Surface(
-                        shape = CircleShape,
-                        // На фото-подложке — тёмная полупрозрачная «пилюля», иначе чуть заметнее подложки строки.
-                        color = when {
-                            withImage -> Color.Black.copy(alpha = 0.42f)
-                            MaterialTheme.colorScheme.background.luminance() < 0.5f -> Color.White.copy(alpha = 0.09f)
-                            else -> Color.White.copy(alpha = 0.65f)
-                        },
-                        contentColor = secondary,
-                        modifier = Modifier.defaultMinSize(minWidth = 22.dp, minHeight = 22.dp),
-                    ) {
-                        Box(Modifier.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                            Text(
-                                time,
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                            )
-                        }
-                    }
+                    Text(
+                        time,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = secondary,
+                        maxLines = 1,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
                 }
             }
             Row(verticalAlignment = Alignment.Top) {

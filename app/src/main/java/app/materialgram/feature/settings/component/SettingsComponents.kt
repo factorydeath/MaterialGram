@@ -3,14 +3,8 @@
 package app.materialgram.feature.settings.component
 
 import app.materialgram.core.i18n.tr
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.scaleIn
 import androidx.compose.runtime.key
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -20,9 +14,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,23 +29,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
-import app.materialgram.core.ui.shape.LocalShapeBag
-import app.materialgram.core.ui.shape.RandomShapeCount
-import app.materialgram.core.ui.shape.randomPolygonShape
-import kotlin.random.Random
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import app.materialgram.core.i18n.Text
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,7 +53,6 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -83,9 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.materialgram.core.settings.PlateArea
-import app.materialgram.core.ui.DeviceTier
 import app.materialgram.core.ui.glass.plateColor
-import app.materialgram.core.ui.rememberDeviceTier
 import kotlin.math.max
 import kotlin.math.min
 import androidx.compose.foundation.shape.CircleShape
@@ -108,45 +89,22 @@ fun segmentShape(index: Int, count: Int): RoundedCornerShape {
     return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
 }
 
-/** Номер сегмента в группе: от него зависит цвет плитки иконки (primary → tertiary → secondary). */
-private val LocalSegmentIndex = compositionLocalOf { 0 }
-
 /** Группа сегментов: у каждого свой фон, между ними узкий зазор, крайние углы крупнее внутренних. */
 @Composable
 fun SettingGroup(modifier: Modifier = Modifier, build: SettingGroupScope.() -> Unit) {
     val items = SettingGroupScope().apply(build).items
-    var groupReady by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { groupReady = true }
     Column(
-        modifier
-            .fillMaxWidth()
-            .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()),
+        modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        // Ключ сегмента — класс его лямбды (он свой у каждого вызова item { }) и номер среди таких же:
-        // так новый сегмент в середине группы получает собственное состояние и плавно появляется,
-        // а не подменяет состояние соседа.
-        val seen = HashMap<Class<*>, Int>()
         items.forEachIndexed { index, content ->
-            val n = (seen[content.javaClass] ?: 0) + 1
-            seen[content.javaClass] = n
-            key(content.javaClass.name to n) {
-                // Сегмент, добавленный уже после показа группы (например, по переключателю выше), плавно
-                // проявляется, чуть вырастает и раскрывается по высоте; при первом показе страницы всё стоит сразу.
-                val visibleState = remember { MutableTransitionState(!groupReady).apply { targetState = true } }
-                AnimatedVisibility(
-                    visibleState = visibleState,
-                    enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
-                            scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec(), initialScale = 0.92f) +
-                            expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
+            key(index) {
+                Surface(
+                    Modifier.fillMaxWidth(),
+                    shape = segmentShape(index, items.size),
+                    color = plateColor(PlateArea.Settings),
                 ) {
-                    Surface(
-                        Modifier.fillMaxWidth(),
-                        shape = segmentShape(index, items.size),
-                        color = plateColor(PlateArea.Settings),
-                    ) {
-                        CompositionLocalProvider(LocalSegmentIndex provides index, content = content)
-                    }
+                    content()
                 }
             }
         }
@@ -159,34 +117,20 @@ fun SectionLabel(text: String) {
     Text(
         tr(text),
         modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
-        style = MaterialTheme.typography.labelLargeEmphasized.copy(
-            fontFamily = app.materialgram.core.ui.theme.roundedFamilyFor(tr(text)),
-        ),
-        color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.labelLargeEmphasized,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
-/** Круглая плитка с иконкой; цвет зависит от места в группе. */
+/** Круглая плитка с иконкой в едином тоне Material You. */
 @Composable
 private fun SettingIconTile(icon: ImageVector) {
     val scheme = MaterialTheme.colorScheme
-    val tone = LocalSegmentIndex.current % 3
-    val container = when (tone) {
-        0 -> scheme.primaryContainer
-        1 -> scheme.tertiaryContainer
-        else -> scheme.secondaryContainer
-    }
-    val content = when (tone) {
-        0 -> scheme.onPrimaryContainer
-        1 -> scheme.onTertiaryContainer
-        else -> scheme.onSecondaryContainer
-    }
-    val shape: Shape = androidx.compose.foundation.shape.CircleShape
     Box(
-        Modifier.size(44.dp).clip(shape).background(container),
+        Modifier.size(40.dp).clip(CircleShape).background(scheme.secondaryContainer),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(24.dp))
+        Icon(icon, contentDescription = null, tint = scheme.onSecondaryContainer, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -220,7 +164,7 @@ fun SettingRow(
             if (iconImage != null) {
                 androidx.compose.foundation.Image(
                     iconImage, null,
-                    Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape),
+                    Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape),
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                 )
             } else {
@@ -232,7 +176,7 @@ fun SettingRow(
                 if (subtitle != null) {
                     Text(
                         tr(subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -265,25 +209,29 @@ fun SettingRow(
     }
 }
 
-/** Переключатель с галочкой на бегунке. [onCheckedChange] = null — переключает строка целиком (см. SwitchRow). */
+/** Переключатель с галочкой на включённом бегунке. [onCheckedChange] = null — переключает строка целиком (см. SwitchRow). */
 @Composable
 fun CheckSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?) {
     Switch(
         checked = checked,
         onCheckedChange = onCheckedChange,
-        thumbContent = {
-            Icon(
-                if (checked) Icons.Filled.Check else Icons.Filled.Close,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-            )
+        thumbContent = if (checked) {
+            {
+                Icon(
+                    Icons.Filled.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        } else {
+            null
         },
     )
 }
 
 /**
- * Выбор одного варианта в «связанной» группе кнопок (connected button group): соседние кнопки почти смыкаются,
- * выбранная меняет форму. При крупном системном шрифте варианты переносятся по два в ряд.
+ * Выбор одного варианта из списка тональными Material You чипами.
+ * При крупном системном шрифте варианты переносятся по два в ряд.
  */
 @Composable
 fun <T> ConnectedChoiceGroup(
@@ -293,55 +241,32 @@ fun <T> ConnectedChoiceGroup(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val sticky = app.materialgram.core.ui.adaptive.rememberIsTwoPane()
     val maxCols = if (LocalDensity.current.fontScale > 1.3f) 2 else if (options.size > 4) 3 else options.size.coerceAtLeast(1)
     val rows = options.chunked(maxCols)
     Column(
         modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         rows.forEach { row ->
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                row.forEachIndexed { index, option ->
-                    val buttonContent: @Composable RowScope.() -> Unit = {
-                        Text(
-                            label(option),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            fontFamily = if (option == selected) app.materialgram.core.ui.theme.roundedFamilyFor(tr(label(option))) else null,
-                        )
-                    }
-                    // Единственный вариант в ряду — стандартные формы кнопки (без ToggleButtonDefaults.shapes(),
-                    // его нет в некоторых версиях material3).
-                    when {
-                        row.size == 1 -> ToggleButton(
-                            checked = option == selected,
-                            onCheckedChange = { checked -> if (checked) onSelect(option) },
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp),
-                            content = buttonContent,
-                        )
-                        else -> ToggleButton(
-                            checked = option == selected,
-                            onCheckedChange = { checked -> if (checked) onSelect(option) },
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                            // Телефон: при нажатии скругляется и возвращается к прежней форме.
-                            // Планшет / фолд (две панели): выбранная вкладка остаётся скруглённой («залипает»).
-                            shapes = when (index) {
-                                0 -> if (sticky) ButtonGroupDefaults.connectedLeadingButtonShapes(pressedShape = CircleShape, checkedShape = CircleShape)
-                                else ButtonGroupDefaults.connectedLeadingButtonShapes(pressedShape = CircleShape)
-                                row.lastIndex -> if (sticky) ButtonGroupDefaults.connectedTrailingButtonShapes(pressedShape = CircleShape, checkedShape = CircleShape)
-                                else ButtonGroupDefaults.connectedTrailingButtonShapes(pressedShape = CircleShape)
-                                else -> if (sticky) ButtonGroupDefaults.connectedMiddleButtonShapes(pressedShape = CircleShape, checkedShape = CircleShape)
-                                else ButtonGroupDefaults.connectedMiddleButtonShapes(pressedShape = CircleShape)
-                            },
-                            contentPadding = PaddingValues(horizontal = 8.dp),
-                            content = buttonContent,
-                        )
-                    }
+                row.forEach { option ->
+                    val isSelected = option == selected
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { if (!isSelected) onSelect(option) },
+                        label = { Text(label(option), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        ),
+                    )
                 }
             }
         }

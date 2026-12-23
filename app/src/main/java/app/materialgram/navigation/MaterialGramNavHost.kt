@@ -71,8 +71,6 @@ import app.materialgram.core.ui.component.isTelegramUrl
 import app.materialgram.core.ui.component.isWebUrl
 import app.materialgram.core.ui.component.normalizeUrl
 import app.materialgram.core.ui.component.openExternally
-import app.materialgram.core.ui.glass.backdropSource
-import app.materialgram.core.ui.glass.rememberBackdropState
 import app.materialgram.feature.auth.data.AuthStep
 import app.materialgram.feature.auth.ui.AuthScreen
 import app.materialgram.feature.auth.ui.AuthViewModel
@@ -82,8 +80,6 @@ import app.materialgram.feature.browser.instantview.isInstantViewHost
 import app.materialgram.feature.calls.ui.CallOverlay
 import app.materialgram.feature.chat.comments.navigation.commentsRoute
 import app.materialgram.feature.chat.ui.ChatOrTopics
-import app.materialgram.feature.chat.ui.ChatScreen
-import app.materialgram.feature.chat.ui.ChatViewModel
 import app.materialgram.feature.groupadmin.ui.GroupAdminScreen
 import app.materialgram.feature.groupadmin.ui.GroupAdminViewModel
 import app.materialgram.feature.main.ui.MainScreen
@@ -360,7 +356,6 @@ fun MaterialGramNavHost(container: AppContainer) {
         LocalOpenHashtag provides openHashtag,
         LocalOpenMiniApp provides openMiniApp,
     ) {
-        val callBackdrop = rememberBackdropState()
         // Пружинное движение Expressive (spatial для сдвигов, effects для прозрачности); на слабых устройствах — прежние tween.
         val motion = MaterialTheme.motionScheme
         val lowTier = rememberDeviceTier() == DeviceTier.Low
@@ -374,7 +369,6 @@ fun MaterialGramNavHost(container: AppContainer) {
             if (lowTier) tween(FadeMillis) else motion.defaultEffectsSpec()
         Box(Modifier.fillMaxSize()) {
             NavHost(
-                modifier = Modifier.backdropSource(callBackdrop),
                 navController = navController,
                 startDestination = ROUTE_SPLASH,
                 // По умолчанию (заставка, вход) — плавное затухание.
@@ -647,7 +641,7 @@ fun MaterialGramNavHost(container: AppContainer) {
                 )
             }
             // Звонок — самый верхний слой: свёрнутая панель должна быть видна и над мини-приложением.
-            CallOverlay(container.callManager, container.chatRepository, callBackdrop)
+            CallOverlay(container.callManager, container.chatRepository)
         }
     }
 }

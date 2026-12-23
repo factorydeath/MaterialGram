@@ -6,15 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.foundation.clickable
-import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.unit.Dp
-import app.materialgram.core.ui.DeviceTier
-import app.materialgram.core.ui.rememberDeviceTier
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -206,13 +198,7 @@ private fun InlineButtonCell(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val lowTier = rememberDeviceTier() == DeviceTier.Low
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val cornerSpec: FiniteAnimationSpec<Dp> = if (lowTier) snap() else MaterialTheme.motionScheme.fastSpatialSpec()
-    // При нажатии внутренние углы мягко скругляются.
-    val inner by animateDpAsState(if (pressed) bottomOuter.coerceAtMost(12.dp) else KeyInner, cornerSpec, label = "keyInner")
-    val i = inner.coerceAtLeast(0.dp)
+    val i = KeyInner
     val shape = RoundedCornerShape(
         topStart = if (firstRow && firstCol) KeyTop else i,
         topEnd = if (firstRow && lastCol) KeyTop else i,
@@ -226,7 +212,6 @@ private fun InlineButtonCell(
         shape = shape,
         color = btnColor,
         contentColor = btnContent,
-        interactionSource = interaction,
         enabled = !pending,
         onClick = onClick,
     ) {

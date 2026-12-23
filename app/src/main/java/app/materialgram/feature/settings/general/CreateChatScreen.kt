@@ -22,8 +22,6 @@ import androidx.compose.material3.Surface
 import app.materialgram.core.settings.PlateArea
 import app.materialgram.core.ui.glass.plateColor
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,15 +40,12 @@ import androidx.compose.material.icons.filled.Search
 import app.materialgram.core.ui.component.ExpressiveCheckbox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import app.materialgram.core.i18n.Text
-import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,7 +71,6 @@ import app.materialgram.feature.chat.data.UsernameCheck
 import app.materialgram.feature.settings.component.SectionLabel
 import app.materialgram.feature.settings.component.SettingGroup
 import app.materialgram.feature.settings.component.SettingsFootnote
-import app.materialgram.feature.settings.component.SettingsPageColumn
 import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -158,7 +152,7 @@ fun CreateChatScreen(
         (!channel || !isPublic || usernameCheck == UsernameCheck.Ok)
 
     val scheme = MaterialTheme.colorScheme
-    val cookie = MaterialShapes.Cookie9Sided.toShape()
+    val cookie = CircleShape
 
     val fieldShape = RoundedCornerShape(18.dp)
     val bottomInset = contentPadding.calculateBottomPadding()

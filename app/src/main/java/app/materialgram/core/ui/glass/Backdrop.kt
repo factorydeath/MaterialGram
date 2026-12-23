@@ -28,7 +28,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext
 import app.materialgram.core.settings.GlassSettings
 import app.materialgram.core.ui.DeviceTier
 import app.materialgram.core.ui.rememberDeviceTier

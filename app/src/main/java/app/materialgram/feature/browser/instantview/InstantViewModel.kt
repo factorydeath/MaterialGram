@@ -2,7 +2,6 @@ package app.materialgram.feature.browser.instantview
 
 import androidx.core.net.toUri
 
-import android.net.Uri
 
 enum class IvStyle { Bold, Italic, Underline, Strike, Fixed, Marked, Link }
 

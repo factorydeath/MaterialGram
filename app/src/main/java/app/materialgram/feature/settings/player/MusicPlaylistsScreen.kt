@@ -4,7 +4,6 @@ package app.materialgram.feature.settings.player
 
 import app.materialgram.core.ui.component.DialogActionButton
 import app.materialgram.core.ui.lazyItemAppear
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,7 +63,6 @@ import app.materialgram.core.settings.PlateArea
 import app.materialgram.core.ui.component.TextButton
 import app.materialgram.core.ui.glass.plateColor
 import app.materialgram.core.ui.motionBlurVertical
-import app.materialgram.feature.chat.data.ChatRepository
 import app.materialgram.feature.settings.component.segmentShape
 import app.materialgram.feature.settings.extras.MusicEmptyState
 import app.materialgram.feature.settings.extras.MusicGroupHeader

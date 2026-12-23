@@ -2,7 +2,6 @@ package app.materialgram.feature.auth.data
 
 import android.util.Log
 import app.materialgram.core.i18n.tr
-import app.materialgram.core.telegram.ConnectionStatus
 import app.materialgram.core.telegram.TelegramClient
 import app.materialgram.core.telegram.getOrThrow
 import app.materialgram.core.util.PhoneNumbers

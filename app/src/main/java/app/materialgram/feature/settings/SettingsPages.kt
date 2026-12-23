@@ -1,21 +1,8 @@
 package app.materialgram.feature.settings
 
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Extension
 import app.materialgram.core.ui.component.ReportErrorEffect
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import app.materialgram.core.i18n.Text
 import app.materialgram.core.i18n.tr
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,9 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.materialgram.core.di.AppContainer
 import app.materialgram.feature.settings.about.AboutScreen
@@ -65,7 +50,6 @@ import app.materialgram.feature.settings.telegram.GiftSheet
 import app.materialgram.feature.settings.telegram.PremiumScreen
 import app.materialgram.feature.settings.telegram.StarsScreen
 import app.materialgram.feature.settings.telegram.TelegramHubScreen
-import java.io.File
 
 /** Выбирает, какой экран настроек показать для текущей страницы. */
 @Composable

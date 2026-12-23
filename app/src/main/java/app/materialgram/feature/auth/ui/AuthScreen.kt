@@ -65,16 +65,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.materialgram.core.telegram.ConnectionStatus
-import app.materialgram.core.ui.glass.LocalGlass
-import app.materialgram.core.ui.glass.backdropSource
-import app.materialgram.core.ui.glass.glass
-import app.materialgram.core.ui.glass.rememberBackdropState
 import app.materialgram.feature.auth.data.AuthStep
 import app.materialgram.feature.auth.data.CodeVia
 import androidx.compose.runtime.mutableIntStateOf
@@ -103,8 +98,6 @@ fun AuthScreen(
     var showProxy by remember { mutableStateOf(false) }
     var showApiKeys by remember { mutableStateOf(false) }
     var showFeatures by remember { mutableStateOf(false) }
-    val backdrop = rememberBackdropState()
-    val glassSettings = LocalGlass.current
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -121,7 +114,7 @@ fun AuthScreen(
     androidx.activity.compose.BackHandler(enabled = editPhone) { viewModel.cancelEditPhone() }
 
     Box(Modifier.fillMaxSize()) {
-        AuthBackground(Modifier.backdropSource(backdrop))
+        AuthBackground(Modifier.fillMaxSize())
 
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             val minHeight = maxHeight
@@ -155,7 +148,7 @@ fun AuthScreen(
                 )
                 Spacer(Modifier.height(32.dp))
 
-                AuthGlassCard(backdrop) {
+                AuthGlassCard {
                     val connLabel = when (connection) {
                         ConnectionStatus.WaitingForNetwork -> tr("Нет сети — проверьте интернет или прокси")
                         ConnectionStatus.ConnectingToProxy -> tr("Подключение к прокси…")
@@ -430,22 +423,6 @@ fun AuthScreen(
                 }
             }
         }
-
-        // Размытие фона под системными барами, как на остальных экранах.
-        Box(
-            Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .height(topInset)
-                .glass(backdrop, glassSettings, RectangleShape),
-        )
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(bottomInset)
-                .glass(backdrop, glassSettings, RectangleShape),
-        )
 
         if (onBack != null) {
             // Системная кнопка «назад» тоже отменяет добавление аккаунта.

@@ -2,17 +2,10 @@
 
 package app.materialgram.feature.settings.extras
 
-import app.materialgram.core.ui.component.DialogActionButton
 import androidx.core.graphics.get
+import app.materialgram.core.ui.component.DialogActionButton
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.material.icons.filled.Check
 import android.graphics.BitmapFactory
 import android.text.format.Formatter
 import android.widget.Toast
@@ -62,13 +55,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import app.materialgram.core.ui.component.OutlinedButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -384,15 +375,15 @@ private fun EmptyStore(message: String) {
     ) {
         Box(
             Modifier
-                .size(120.dp)
-                .clip(MaterialShapes.Cookie12Sided.toShape())
+                .size(96.dp)
+                .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 Icons.Filled.Extension,
                 contentDescription = null,
-                modifier = Modifier.size(52.dp),
+                modifier = Modifier.size(44.dp),
                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
             )
         }
@@ -418,7 +409,6 @@ private fun StoreHeader(text: String) {
 private fun CategoryChip(title: String, selected: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val motion = MaterialTheme.motionScheme
-    // Цвет и текст плавно перетекают, а на выбранной категории раскрывается галочка.
     val container by animateColorAsState(
         if (selected) scheme.primaryContainer else scheme.surfaceContainerHighest,
         motion.defaultEffectsSpec(),
@@ -430,19 +420,7 @@ private fun CategoryChip(title: String, selected: Boolean, onClick: () -> Unit) 
         label = "chipContent",
     )
     Surface(onClick = onClick, shape = CircleShape, color = container, contentColor = content) {
-        Row(
-            Modifier
-                .animateContentSize(motion.defaultSpatialSpec())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AnimatedVisibility(
-                visible = selected,
-                enter = fadeIn(motion.defaultEffectsSpec()) + expandHorizontally(motion.defaultSpatialSpec()),
-                exit = fadeOut(motion.defaultEffectsSpec()) + shrinkHorizontally(motion.defaultSpatialSpec()),
-            ) {
-                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.padding(end = 6.dp).size(16.dp))
-            }
+        Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             Text(title, style = MaterialTheme.typography.labelLarge)
         }
     }

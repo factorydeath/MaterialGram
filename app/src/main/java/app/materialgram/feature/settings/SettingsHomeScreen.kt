@@ -3,8 +3,6 @@
 package app.materialgram.feature.settings
 
 import app.materialgram.core.i18n.tr
-import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -19,77 +17,46 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.CardGiftcard
-import androidx.compose.material.icons.filled.ChatBubble
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.SystemUpdate
 import app.materialgram.core.ui.component.LinearWavyProgressIndicator
 import app.materialgram.ota.AppUpdater
 import app.materialgram.ota.UpdateState
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Laptop
-import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.PieChart
-import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.VpnKey
 import app.materialgram.core.ui.component.LoadingIndicator
 import app.materialgram.core.ui.component.ReportErrorEffect
-import app.materialgram.core.ui.component.AppDialog
-import androidx.compose.material3.ButtonGroupDefaults
-import app.materialgram.core.ui.component.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
+import app.materialgram.core.ui.component.FilledTonalButton
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import app.materialgram.core.i18n.Text
-import androidx.compose.material3.toShape
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -102,14 +69,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -119,7 +80,6 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import app.materialgram.BuildConfig
 import app.materialgram.core.settings.SettingsRepository
 import app.materialgram.core.ui.component.FileAvatar
-import app.materialgram.feature.account.data.AccountEntry
 import app.materialgram.feature.account.data.AccountManager
 import app.materialgram.feature.chat.data.ChatRepository
 import app.materialgram.feature.chat.data.FileState
@@ -127,7 +87,6 @@ import app.materialgram.feature.chat.data.ProfileItem
 import app.materialgram.feature.settings.component.SectionLabel
 import app.materialgram.feature.settings.component.SettingGroup
 import app.materialgram.feature.settings.component.SettingRow
-import app.materialgram.plugin.NativePluginManager
 import androidx.compose.ui.platform.LocalConfiguration
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -407,20 +366,19 @@ private fun ProfileHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Родитель не обрезаем: иначе бейдж камеры в углу срезается формой аватара.
-                Box(Modifier.size(116.dp), contentAlignment = Alignment.Center) {
-                    // Аватар целиком заполняет «звезду» (Cookie9Sided), без ореола и круглой вставки.
+                Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
                     Box(
                         Modifier
                             .matchParentSize()
-                            .clip(MaterialShapes.Cookie9Sided.toShape())
+                            .clip(CircleShape)
                             .clickable(role = Role.Button, onClickLabel = "Открыть аватар", onClick = onOpenAvatar),
                     ) {
                         FileAvatar(
                             title = profile?.name.orEmpty(),
                             fileId = profile?.avatarFileId,
                             fileState = viewModel::fileState,
-                            size = 116.dp,
-                            shape = MaterialShapes.Cookie9Sided.toShape(),
+                            size = 104.dp,
+                            shape = CircleShape,
                         )
                     }
                     Box(
@@ -481,27 +439,16 @@ private fun ProfileHeader(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    // Связанная группа Expressive (connected button group): «Аккаунты» + «Изменить профиль».
-                    // Внешние углы полностью скруглены, внутренние (стык) маленькие, зазор между кнопками 2dp;
-                    // при нажатии кнопка перетекает в «таблетку».
-                    val groupOuter = 22.dp
-                    val groupInner = 4.dp
+                    // Две тональные кнопки Material You: аккаунты и быстрый вход в редактирование профиля.
                     Row(
                         modifier = Modifier.padding(top = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Button(
+                        FilledTonalButton(
                             onClick = onOpenAccountManager,
-                            modifier = Modifier.weight(1f, fill = false).heightIn(min = 48.dp),
-                            shapes = androidx.compose.material3.ButtonDefaults.shapes(
-                                shape = RoundedCornerShape(
-                                    topStart = groupOuter, bottomStart = groupOuter,
-                                    topEnd = groupInner, bottomEnd = groupInner,
-                                ),
-                                pressedShape = CircleShape,
-                            ),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
+                            modifier = Modifier.weight(1f, fill = false),
+                            contentPadding = PaddingValues(horizontal = 14.dp),
                         ) {
                             Icon(Icons.Filled.SwitchAccount, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(6.dp))
@@ -513,19 +460,9 @@ private fun ProfileHeader(
                                 modifier = Modifier.weight(1f, fill = false),
                             )
                         }
-                        // Быстрый вход в редактирование: имя, «О себе», username, день рождения, телефон.
-                        Button(
+                        FilledTonalIconButton(
                             onClick = onEditProfile,
-                            // Квадрат 1:1, высота равна высоте кнопки «Аккаунты» (48dp).
                             modifier = Modifier.size(48.dp),
-                            shapes = androidx.compose.material3.ButtonDefaults.shapes(
-                                shape = RoundedCornerShape(
-                                    topStart = groupInner, bottomStart = groupInner,
-                                    topEnd = groupOuter, bottomEnd = groupOuter,
-                                ),
-                                pressedShape = CircleShape,
-                            ),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
                         ) {
                             Icon(Icons.Filled.Edit, contentDescription = tr("Изменить профиль"), modifier = Modifier.size(20.dp))
                         }

@@ -30,11 +30,9 @@ import androidx.compose.material.icons.filled.Videocam
 import app.materialgram.core.ui.component.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import app.materialgram.core.i18n.Text
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -130,8 +128,8 @@ private fun EmptyCalls(text: String, isError: Boolean, modifier: Modifier) {
     Column(modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier
-                .size(96.dp)
-                .clip(MaterialShapes.Cookie9Sided.toShape())
+                .size(88.dp)
+                .clip(CircleShape)
                 .background(if (isError) scheme.errorContainer else scheme.secondaryContainer),
             contentAlignment = Alignment.Center,
         ) {
@@ -139,7 +137,7 @@ private fun EmptyCalls(text: String, isError: Boolean, modifier: Modifier) {
                 Icons.Filled.Call,
                 contentDescription = null,
                 tint = if (isError) scheme.onErrorContainer else scheme.onSecondaryContainer,
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(40.dp),
             )
         }
         Spacer(Modifier.height(16.dp))

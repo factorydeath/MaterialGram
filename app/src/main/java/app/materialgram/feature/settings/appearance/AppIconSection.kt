@@ -22,10 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import app.materialgram.core.i18n.Text
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,8 +43,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import app.materialgram.R
-import app.materialgram.core.ui.DeviceTier
-import app.materialgram.core.ui.rememberDeviceTier
 import app.materialgram.core.util.AppIcon
 import app.materialgram.core.util.AppIconManager
 import app.materialgram.feature.settings.component.SectionLabel
@@ -104,9 +100,7 @@ private fun AppIconTile(icon: AppIcon, selected: Boolean, onClick: () -> Unit, m
         animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "iconTile",
     )
-    val low = rememberDeviceTier() == DeviceTier.Low
-    val previewShape: Shape =
-        if (selected && !low) MaterialShapes.Cookie9Sided.toShape() else RoundedCornerShape(20.dp)
+    val previewShape: Shape = RoundedCornerShape(20.dp)
 
     Column(
         modifier

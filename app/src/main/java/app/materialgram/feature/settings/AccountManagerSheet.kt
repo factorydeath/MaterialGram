@@ -4,16 +4,12 @@ package app.materialgram.feature.settings
 
 import app.materialgram.core.i18n.tr
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,12 +36,10 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import app.materialgram.core.i18n.Text
 import app.materialgram.core.ui.component.TextButton
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
@@ -56,7 +50,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.materialgram.core.ui.component.FileAvatar
 import app.materialgram.feature.account.data.AccountEntry
@@ -66,13 +59,7 @@ import kotlinx.coroutines.flow.Flow
 import app.materialgram.core.ui.animateItemSmooth
 
 /*
- * Менеджер аккаунтов в стиле Material 3 Expressive (m3.material.io).
- *
- * Контейнер (стеклянная панель с размытием) по-прежнему рисует MainScreen через GlassPickerPanel, блюр не тронут:
- * плитки и кнопки-«стекло» полупрозрачные, чтобы размытие было видно и под ними.
- * Expressive-элементы: сегментированный список (2 dp между плитками, крупные внешние углы), форма плитки и кнопок
- * «перетекает» при нажатии (ButtonDefaults.shapes / IconButtonDefaults.shapes), аватар активного аккаунта —
- * «печенье» MaterialShapes.Cookie9Sided, крупная кнопка Medium для добавления аккаунта, акцентные заголовки.
+ * Менеджер аккаунтов в стиле Material You: тональные плитки, крупные скругления и аккуратные кнопки.
  */
 
 /** Содержимое менеджера аккаунтов; контейнер (стеклянная панель) задаёт MainScreen. */
@@ -136,11 +123,6 @@ fun AccountManagerContent(
             FilledTonalIconButton(
                 onClick = onDismiss,
                 modifier = Modifier.size(44.dp),
-                shapes = IconButtonDefaults.shapes(),
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = scheme.onSurface.copy(alpha = 0.10f),
-                    contentColor = scheme.onSurface,
-                ),
             ) {
                 Icon(Icons.Filled.Close, contentDescription = tr("Закрыть"))
             }
@@ -158,8 +140,6 @@ fun AccountManagerContent(
                         account = acc,
                         isActive = isActive,
                         canRemove = !isActive && accounts.size > 1,
-                        first = index == 0,
-                        last = index == accounts.lastIndex,
                         fileState = fileState,
                         onClick = {
                             if (!isActive) {
@@ -173,20 +153,17 @@ fun AccountManagerContent(
             }
         }
 
-        // Крупная кнопка Expressive (Medium, 56 dp): форма перетекает при нажатии.
         Button(
             onClick = {
                 onDismiss()
                 accountManager.addAndRestart()
             },
-            modifier = Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight),
-            shapes = ButtonDefaults.shapes(),
-            contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
         ) {
             Icon(
                 Icons.Filled.PersonAdd,
                 contentDescription = null,
-                modifier = Modifier.size(ButtonDefaults.iconSizeFor(ButtonDefaults.MediumContainerHeight)),
+                modifier = Modifier.size(24.dp),
             )
             Spacer(Modifier.width(8.dp))
             Text("Добавить аккаунт", style = MaterialTheme.typography.titleMediumEmphasized)
@@ -211,8 +188,7 @@ fun AccountManagerContent(
                         accountManager.removeAccount(acc.id)
                         removeTarget = null
                     },
-                    shapes = ButtonDefaults.shapes(),
-                    colors = ButtonDefaults.buttonColors(
+                            colors = ButtonDefaults.buttonColors(
                         containerColor = scheme.error,
                         contentColor = scheme.onError,
                     ),
@@ -221,8 +197,7 @@ fun AccountManagerContent(
             dismissButton = {
                 TextButton(
                     onClick = { removeTarget = null },
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text("Отмена") }
+                        ) { Text("Отмена") }
             },
         )
     }
@@ -237,24 +212,18 @@ private fun AccountTile(
     account: AccountEntry,
     isActive: Boolean,
     canRemove: Boolean,
-    first: Boolean,
-    last: Boolean,
     fileState: (Int) -> Flow<FileState>,
     onClick: () -> Unit,
     onRemove: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
-    val pressShape = rememberPressMorphShape(interaction, first, last)
-    // Активный аккаунт — «таблетка»: углы скруглены до максимума (CircleShape даёт радиус в половину высоты).
-    val shape: Shape = if (isActive) CircleShape else pressShape
+    val shape: Shape = RoundedCornerShape(20.dp)
 
     Surface(
         onClick = onClick,
         enabled = !isActive,
         shape = shape,
-        interactionSource = interaction,
-        color = if (isActive) scheme.primaryContainer.copy(alpha = 0.75f) else scheme.onSurface.copy(alpha = 0.10f),
+        color = if (isActive) scheme.primaryContainer else scheme.surfaceContainerHigh,
         contentColor = if (isActive) scheme.onPrimaryContainer else scheme.onSurface,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -264,14 +233,12 @@ private fun AccountTile(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val avatarShape: Shape = if (isActive) MaterialShapes.Cookie9Sided.toShape() else CircleShape
             FileAvatar(
                 title = account.name.ifEmpty { "Аккаунт" },
                 // id файла принадлежит базе своего аккаунта: у неактивных аватарку показать нельзя.
                 fileId = if (isActive) account.avatarFileId else null,
                 fileState = fileState,
                 size = 48.dp,
-                shape = avatarShape,
             )
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
@@ -314,8 +281,7 @@ private fun AccountTile(
                 FilledTonalIconButton(
                     onClick = onRemove,
                     modifier = Modifier.size(44.dp),
-                    shapes = IconButtonDefaults.shapes(),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
                         containerColor = scheme.error.copy(alpha = 0.14f),
                         contentColor = scheme.error,
                     ),
@@ -329,24 +295,4 @@ private fun AccountTile(
             }
         }
     }
-}
-
-private val OuterCorner = 28.dp
-private val InnerCorner = 8.dp
-
-/**
- * Форма плитки, которая «перетекает» при нажатии: углы пружинно уменьшаются (как у кнопок Expressive)
- * и возвращаются обратно при отпускании. Внешние углы сегмента крупные, внутренние мелкие.
- */
-@Composable
-private fun rememberPressMorphShape(source: InteractionSource, first: Boolean, last: Boolean): Shape {
-    val pressed by source.collectIsPressedAsState()
-    val spec = MaterialTheme.motionScheme.fastSpatialSpec<Dp>()
-    val k = if (pressed) 0.45f else 1f
-    val top by animateDpAsState((if (first) OuterCorner else InnerCorner) * k, spec, label = "topCorner")
-    val bottom by animateDpAsState((if (last) OuterCorner else InnerCorner) * k, spec, label = "bottomCorner")
-    // Пружина может «перелетать» ноль — отрицательный радиус недопустим.
-    val t = top.coerceAtLeast(0.dp)
-    val b = bottom.coerceAtLeast(0.dp)
-    return RoundedCornerShape(topStart = t, topEnd = t, bottomStart = b, bottomEnd = b)
 }

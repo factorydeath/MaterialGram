@@ -20,18 +20,11 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -71,8 +64,6 @@ import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.toShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Surface
@@ -91,13 +82,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -107,12 +92,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import app.materialgram.core.settings.GlassSettings
 import app.materialgram.core.ui.component.FileAvatar
-import app.materialgram.core.ui.glass.BackdropState
-import app.materialgram.core.ui.glass.LocalGlass
-import app.materialgram.core.ui.glass.glass
-import app.materialgram.core.ui.rememberReduceMotion
 import app.materialgram.feature.calls.data.ActiveCall
 import app.materialgram.feature.calls.data.AudioRoute
 import app.materialgram.feature.calls.data.CallManager
@@ -127,7 +107,7 @@ import kotlin.math.roundToInt
 /** Полноэкранный экран видео/аудио звонка: кнопки с подписями и анимации появления, нажатий и смены состояний. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun CallOverlay(manager: CallManager, chats: ChatRepository, backdrop: BackdropState) {
+fun CallOverlay(manager: CallManager, chats: ChatRepository) {
     val context = LocalContext.current
     val call by manager.call.collectAsState()
     val route by manager.route.collectAsState()
@@ -190,11 +170,6 @@ fun CallOverlay(manager: CallManager, chats: ChatRepository, backdrop: BackdropS
     var lastCall by remember { mutableStateOf<ActiveCall?>(null) }
     if (call != null) lastCall = call
 
-    val base = LocalGlass.current
-    val overlayGlass = remember(base) {
-        GlassSettings(blurRadius = maxOf(base.blurRadius, 40f), opacity = 0.55f)
-    }
-
     // Свёрнутый звонок — это плавающая панель поверх любого экрана: чаты остаются доступны,
     // звук живёт в CallManager и не зависит от навигации.
     var minimized by rememberSaveable { mutableStateOf(false) }
@@ -237,8 +212,6 @@ fun CallOverlay(manager: CallManager, chats: ChatRepository, backdrop: BackdropS
                     c = c,
                     manager = manager,
                     chats = chats,
-                    backdrop = backdrop,
-                    glass = overlayGlass,
                     route = route,
                     remoteVideo = remoteVideo,
                     frontCamera = frontCamera,
@@ -374,8 +347,6 @@ private fun CallContent(
     c: ActiveCall,
     manager: CallManager,
     chats: ChatRepository,
-    backdrop: BackdropState,
-    glass: GlassSettings,
     route: AudioRoute,
     remoteVideo: Boolean,
     frontCamera: Boolean,
@@ -405,20 +376,9 @@ private fun CallContent(
     Box(
         Modifier
             .fillMaxSize()
-            .glass(backdrop, glass, RectangleShape, scheme.surfaceContainerLowest)
+            .background(scheme.surfaceContainerLowest)
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
     ) {
-        // Входящий звонок получает живой градиентный фон: он появляется только на время звонка
-        // и не тратит ресурсы, когда звонок уже принят.
-        if (incoming) {
-            IncomingCallAura(
-                primary = scheme.primary,
-                tertiary = scheme.tertiary,
-                base = scheme.surfaceContainerLowest,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-
         // 1. Удалённый видеопоток. Флаг «собеседник шлёт видео» приходит раньше кадров (а иногда кадры не
         // приходят вовсе), поэтому аватар прячем только после первого реально отрисованного кадра.
         val wantRemote = c.phase == CallPhase.ACTIVE && remoteVideo
@@ -464,7 +424,7 @@ private fun CallContent(
                         .padding(top = 60.dp, start = 24.dp, end = if (c.isVideo && c.phase == CallPhase.ACTIVE) 124.dp else 24.dp, bottom = 240.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    CallAvatar(c, chats, ringing = incoming)
+                    CallAvatar(c, chats)
                     Spacer(Modifier.height(16.dp))
                     Text(
                         c.title.ifEmpty { "Звонок" },
@@ -687,120 +647,20 @@ private fun CallContent(
     }
 }
 
-/** Живой фон входящего звонка: два мягких цветовых пятна и градиент, без размытия и лишних слоёв. */
+/** Аватар собеседника в звонке. */
 @Composable
-private fun IncomingCallAura(
-    primary: Color,
-    tertiary: Color,
-    base: Color,
-    modifier: Modifier = Modifier,
-) {
-    val reduceMotion = rememberReduceMotion()
-    val transition = rememberInfiniteTransition(label = "incomingAura")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
-        label = "incomingAuraPhase",
-    )
-    val p = if (reduceMotion) 0.34f else phase
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        drawRect(
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    primary.copy(alpha = 0.22f),
-                    base,
-                    tertiary.copy(alpha = 0.18f),
-                ),
-                start = Offset(w * (0.10f + 0.65f * p), 0f),
-                end = Offset(w * (0.90f - 0.65f * p), h),
-            ),
-        )
-        val firstCenter = Offset(w * (0.24f + 0.16f * p), h * 0.20f)
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(primary.copy(alpha = 0.30f), Color.Transparent),
-                center = firstCenter,
-                radius = w * 0.62f,
-            ),
-            radius = w * 0.62f,
-            center = firstCenter,
-        )
-        val secondCenter = Offset(w * (0.80f - 0.14f * p), h * 0.56f)
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(tertiary.copy(alpha = 0.26f), Color.Transparent),
-                center = secondCenter,
-                radius = w * 0.55f,
-            ),
-            radius = w * 0.55f,
-            center = secondCenter,
-        )
-    }
-}
-
-/** Аватар в форме Cookie на «солнечном» фоне M3 Expressive. Во время входящего — дышит и пускает кольца. */
-@Composable
-private fun CallAvatar(c: ActiveCall, chats: ChatRepository, ringing: Boolean) {
+private fun CallAvatar(c: ActiveCall, chats: ChatRepository) {
     val scheme = MaterialTheme.colorScheme
-    val reduceMotion = rememberReduceMotion()
-    val transition = rememberInfiniteTransition(label = "callAvatarPulse")
-    val firstRing by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2000, easing = LinearEasing), RepeatMode.Restart),
-        label = "callRing1",
-    )
-    val secondRing by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2000, delayMillis = 1000, easing = LinearEasing), RepeatMode.Restart),
-        label = "callRing2",
-    )
-    val breathe by transition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.035f,
-        animationSpec = infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "callBreathe",
-    )
-    Box(Modifier.size(232.dp), contentAlignment = Alignment.Center) {
-        if (ringing) {
-            Canvas(Modifier.size(300.dp)) {
-                val baseRadius = 116.dp.toPx()
-                val extra = if (reduceMotion) 0f else 34.dp.toPx()
-                val alpha = if (reduceMotion) 0.18f else null
-                listOf(firstRing, secondRing).forEach { p ->
-                    drawCircle(
-                        color = scheme.primary.copy(alpha = alpha ?: ((1f - p) * 0.32f)),
-                        radius = baseRadius + 5.dp.toPx() + p * extra,
-                        style = Stroke(2.dp.toPx()),
-                    )
-                }
-            }
-        }
-        Box(
-            Modifier.graphicsLayer {
-                val s = if (ringing && !reduceMotion) breathe else 1f
-                scaleX = s
-                scaleY = s
-            },
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                Modifier
-                    .size(232.dp)
-                    .clip(MaterialShapes.Sunny.toShape())
-                    .background(scheme.secondaryContainer),
-            )
-            FileAvatar(
-                title = c.title,
-                fileId = c.avatarFileId,
-                fileState = { id -> chats.fileState(id) },
-                size = 168.dp,
-                shape = MaterialShapes.Cookie9Sided.toShape(),
-            )
-        }
+    Box(
+        Modifier.size(168.dp).clip(CircleShape).background(scheme.secondaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        FileAvatar(
+            title = c.title,
+            fileId = c.avatarFileId,
+            fileState = { id -> chats.fileState(id) },
+            size = 168.dp,
+            shape = CircleShape,
+        )
     }
 }

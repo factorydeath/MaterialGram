@@ -32,11 +32,9 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import app.materialgram.core.i18n.Text
-import androidx.compose.material3.toShape
 import app.materialgram.core.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -177,15 +175,15 @@ private fun LockScreen(appLock: AppLock, promptEnabled: Boolean) {
             ) {
                 Box(
                     Modifier
-                        .size(80.dp)
-                        .clip(MaterialShapes.Cookie9Sided.toShape())
+                        .size(72.dp)
+                        .clip(CircleShape)
                         .background(if (isError) scheme.errorContainer else scheme.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         Icons.Filled.Lock,
                         contentDescription = null,
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.size(34.dp),
                         tint = if (isError) scheme.onErrorContainer else scheme.onPrimaryContainer,
                     )
                 }
@@ -198,18 +196,12 @@ private fun LockScreen(appLock: AppLock, promptEnabled: Boolean) {
                     settings.type == LockType.Pattern -> "Нарисуйте графический ключ"
                     else -> "Введите пин-код"
                 }
-                Surface(
-                    shape = CircleShape,
-                    color = if (isError) scheme.errorContainer else scheme.surfaceContainerHigh,
-                    contentColor = if (isError) scheme.onErrorContainer else scheme.onSurfaceVariant,
-                ) {
-                    Text(
-                        hint,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center,
-                    )
-                }
+                Text(
+                    hint,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (isError) scheme.error else scheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
                 Spacer(Modifier.height(24.dp))
 
                 if (settings.type == LockType.Pattern) {

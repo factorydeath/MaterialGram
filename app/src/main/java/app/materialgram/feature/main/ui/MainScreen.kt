@@ -6,27 +6,21 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateDp
-import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -65,14 +59,11 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ShortNavigationBar
-import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -91,8 +82,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Archive
 import app.materialgram.core.i18n.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import app.materialgram.core.ui.theme.FontRole
@@ -115,8 +104,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import app.materialgram.core.ui.shape.LocalShapeBag
-import app.materialgram.core.ui.shape.ShapeBag
 import app.materialgram.core.ui.skipWhenOffscreen
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -165,7 +152,6 @@ import app.materialgram.feature.settings.SettingsPage
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.NewReleases
-import androidx.compose.foundation.layout.fillMaxHeight
 import app.materialgram.feature.settings.SettingsPageContent
 import app.materialgram.feature.settings.extras.PluginStoreChipsHeight
 import app.materialgram.feature.settings.extras.PluginStoreSearch
@@ -182,8 +168,6 @@ import app.materialgram.feature.stories.data.StoryRef
 import app.materialgram.feature.stories.ui.StoriesBar
 import app.materialgram.feature.stories.ui.StoriesViewModel
 import kotlin.math.roundToInt
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 
 enum class MainTab(val title: String, val icon: ImageVector) {
     Contacts("Контакты", Icons.Filled.People),
@@ -670,11 +654,8 @@ fun MainScreen(
                         )
                         MainTab.Settings -> Box(Modifier.fillMaxSize()) {
                             Box(Modifier.fillMaxSize().then(if (underSearchBlur > 0.dp) Modifier.blur(underSearchBlur) else Modifier)) {
-                                // На каждой странице настроек формы значков случайные, и каждая встречается не больше двух раз.
-                                val shapeBag = remember(currentPage) { ShapeBag() }
                                 CompositionLocalProvider(
                                     LocalOpenAccountManager provides { accountSheetOpen = true },
-                                    LocalShapeBag provides shapeBag,
                                 ) {
                                     SettingsPageContent(
                                         page = currentPage,
@@ -1210,32 +1191,14 @@ private fun GlassTopBar(
                                 },
                                 label = "topBarTitle",
                             ) { shownTitle ->
-                                // Старая надпись размывается и тает, новая проявляется из размытия.
-                                val titleBlur by transition.animateDp(
-                                    transitionSpec = { tween(320) },
-                                    label = "topBarTitleBlur",
-                                ) { state -> if (state == EnterExitState.Visible) 0.dp else 14.dp }
                                 Text(
                                     shownTitle,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.blur(titleBlur, BlurredEdgeTreatment.Rectangle),
                                     style = MaterialTheme.typography.titleLargeEmphasized.let {
                                         if (roundedTitle) it.copy(fontFamily = app.materialgram.core.ui.theme.roundedFamilyFor(tr(shownTitle))) else it
                                     },
                                 )
-                            }
-                            if (onBack == null) {
-                                // Обои прямо из главного меню чатов.
-                                var wallpaperOpen by remember { mutableStateOf(false) }
-                                Box {
-                                    ExpressiveIconButton(onClick = { wallpaperOpen = true }) {
-                                        Icon(Icons.Filled.Image, contentDescription = tr("Обои"))
-                                    }
-                                    if (wallpaperOpen) {
-                                        app.materialgram.core.ui.wallpaper.WallpaperDialog(onDismiss = { wallpaperOpen = false })
-                                    }
-                                }
                             }
                             if (canReadAll && onBack == null) {
                                 ExpressiveIconButton(onClick = onReadAll) {
@@ -1341,34 +1304,15 @@ private fun FolderTabs(
 @Composable
 private fun FolderChip(text: String, selected: Boolean, unread: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val motion = MaterialTheme.motionScheme
-    // Выбранная папка становится «таблеткой», остальные — более квадратными (connected button group).
-    val interaction = remember { MutableInteractionSource() }
-    val rawPressed by interaction.collectIsPressedAsState()
-    // Нажатие «гаснет» само через 300 мс, даже если система не прислала отпускание (планшеты, мышь, стилус).
-    var pressed by remember { mutableStateOf(false) }
-    LaunchedEffect(rawPressed) {
-        pressed = rawPressed
-        if (rawPressed) {
-            kotlinx.coroutines.delay(300)
-            pressed = false
-        }
-    }
-    // При нажатии подложка скругляется до «таблетки».
-    val corner by animateIntAsState(
-        targetValue = if (selected || pressed) 50 else 28,
-        animationSpec = motion.fastSpatialSpec(),
-        label = "folderChipShape",
-    )
     val container by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
+        targetValue = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
         else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.45f),
         animationSpec = motion.defaultEffectsSpec(),
         label = "folderChipColor",
     )
     Surface(
         onClick = onClick,
-        interactionSource = interaction,
-        shape = RoundedCornerShape(corner.coerceIn(0, 50)),
+        shape = RoundedCornerShape(50),
         color = container,
         contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
         modifier = modifier.semantics {
@@ -1382,9 +1326,7 @@ private fun FolderChip(text: String, selected: Boolean, unread: Int, modifier: M
         ) {
             Text(
                 text,
-                style = MaterialTheme.typography.labelLargeEmphasized.let {
-                    if (selected) it.copy(fontFamily = app.materialgram.core.ui.theme.roundedFamilyFor(tr(text))) else it
-                },
+                style = MaterialTheme.typography.labelLargeEmphasized,
                 maxLines = 1,
             )
             if (unread > 0) {

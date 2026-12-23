@@ -39,7 +39,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -48,7 +47,6 @@ import androidx.compose.material3.Surface
 import app.materialgram.core.i18n.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -107,7 +105,6 @@ fun EditChatDialog(
     val self = details.isSelf
     val descriptionLimit = if (self) 55 else 255
     val scheme = MaterialTheme.colorScheme
-    val cookie = MaterialShapes.Cookie9Sided.toShape()
 
     var title by remember { mutableStateOf(details.title) }
     var description by remember { mutableStateOf(details.description) }
@@ -220,7 +217,7 @@ fun EditChatDialog(
                             Box(
                                 Modifier
                                     .size(120.dp)
-                                    .clip(cookie)
+                                    .clip(CircleShape)
                                     .background(scheme.primaryContainer)
                                     .clickable {
                                         picker.launch(
@@ -230,13 +227,13 @@ fun EditChatDialog(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 when {
-                                    photoPath != null -> Avatar(title = title, path = photoPath, size = 120.dp, shape = cookie)
+                                    photoPath != null -> Avatar(title = title, path = photoPath, size = 120.dp, shape = CircleShape)
                                     !removePhoto && details.avatarFileId != null -> FileAvatar(
                                         title = title,
                                         fileId = details.avatarFileId,
                                         fileState = viewModel::fileState,
                                         size = 120.dp,
-                                        shape = cookie,
+                                        shape = CircleShape,
                                     )
                                     else -> Icon(
                                         Icons.Filled.CameraAlt,

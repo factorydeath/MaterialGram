@@ -6,9 +6,7 @@ import androidx.core.content.edit
 import android.content.Context
 import app.materialgram.core.security.SecureValue
 import android.content.Intent
-import android.os.Process
 import app.materialgram.feature.notifications.ConnectionService
-import app.materialgram.core.util.commitSync
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlinx.coroutines.CoroutineScope

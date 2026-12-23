@@ -17,7 +17,6 @@ import android.media.MediaMetadata
 import android.media.MediaMetadataRetriever
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
-import android.net.Uri
 import android.os.SystemClock
 import app.materialgram.MainActivity
 import app.materialgram.R

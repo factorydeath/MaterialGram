@@ -104,14 +104,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.materialgram.core.ui.component.Avatar
-import app.materialgram.core.ui.component.rememberCookieAvatarShape
 import app.materialgram.core.ui.component.rememberFileBitmap
 import app.materialgram.core.ui.glass.LocalGlass
 import app.materialgram.core.ui.glass.backdropSource
 import app.materialgram.core.ui.glass.glass
 import app.materialgram.core.ui.glass.rememberBackdropState
 import app.materialgram.feature.stories.data.StoryRef
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import app.materialgram.core.ui.animateItemSmooth
 
@@ -162,7 +160,7 @@ private fun StoryTile(
     val scheme = MaterialTheme.colorScheme
     val shape = CircleShape
     val ring = when {
-        unread -> Brush.sweepGradient(listOf(scheme.primary, scheme.tertiary, scheme.primary))
+        unread -> SolidColor(scheme.primary)
         hasStories -> SolidColor(scheme.onSurface.copy(alpha = if (own) 0.55f else 0.25f))
         else -> SolidColor(Color.Transparent)
     }

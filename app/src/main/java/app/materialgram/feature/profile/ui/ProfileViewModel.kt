@@ -16,7 +16,6 @@ import app.materialgram.feature.chat.data.MediaItem
 import app.materialgram.feature.chat.data.MessageItem
 import app.materialgram.feature.chat.data.ProfileDetails
 import app.materialgram.feature.chat.data.ProfileKind
-import app.materialgram.feature.chat.data.ReceivedGiftItem
 import app.materialgram.feature.chat.data.SimilarChatItem
 import app.materialgram.feature.chat.data.StickerSetFull
 import app.materialgram.feature.chat.data.UserDossier

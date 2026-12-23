@@ -16,7 +16,6 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.GraphicsLayerScope
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -24,20 +23,15 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.dp
 
-// Интенсивность появления — общая для всех списков: сдвиг, стартовый масштаб и пружина с лёгким отскоком.
-private val AppearShift = 72.dp
-private const val AppearScale = 0.82f
-private val AppearSpec = spring(dampingRatio = 0.62f, stiffness = 300f, visibilityThreshold = 0.001f)
+// Появление в списках — мягкий сдвиг и проявление без отскока и масштабирования.
+private val AppearShift = 24.dp
+private val AppearSpec = spring(dampingRatio = 1f, stiffness = 380f, visibilityThreshold = 0.001f)
 
-/** [t]: 0 — элемент только входит в экран, 1 — на месте (пружина может ненадолго заходить за 1). */
-private fun GraphicsLayerScope.appearTransform(t: Float, direction: Float, originX: Float) {
+/** [t]: 0 — элемент только входит в экран, 1 — на месте. */
+private fun GraphicsLayerScope.appearTransform(t: Float, direction: Float) {
     if (t == 1f) return
-    alpha = (t * 1.25f).coerceIn(0f, 1f)
+    alpha = t.coerceIn(0f, 1f)
     translationY = (1f - t) * AppearShift.toPx() * direction
-    val scale = AppearScale + (1f - AppearScale) * t
-    scaleX = scale
-    scaleY = scale
-    transformOrigin = TransformOrigin(originX, 0.5f)
 }
 
 @Composable
@@ -55,7 +49,6 @@ fun Modifier.lazyItemAppear(
     listState: LazyListState,
     key: Any,
     reverseLayout: Boolean = false,
-    originX: Float = 0.5f,
 ): Modifier {
     val enabled = rememberAppearEnabled()
     val progress = remember(key) {
@@ -72,7 +65,7 @@ fun Modifier.lazyItemAppear(
     }
     return this
         .onPlaced { placed = true }
-        .graphicsLayer { appearTransform(progress.value, direction, originX) }
+        .graphicsLayer { appearTransform(progress.value, direction) }
 }
 
 /** true внутри обычной прокручиваемой колонки (настройки): там [columnItemAppear] включён. */
@@ -103,7 +96,7 @@ fun Modifier.columnItemAppear(): Modifier {
                 onScreen = now
             }
         }
-        .graphicsLayer { appearTransform(progress.value, direction, 0.5f) }
+        .graphicsLayer { appearTransform(progress.value, direction) }
 }
 
 /**

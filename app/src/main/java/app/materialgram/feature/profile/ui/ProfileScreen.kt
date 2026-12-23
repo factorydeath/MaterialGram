@@ -13,18 +13,13 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
@@ -61,10 +56,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -122,13 +115,11 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import app.materialgram.core.ui.component.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import app.materialgram.core.i18n.Text
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -167,22 +158,17 @@ import app.materialgram.core.ui.glass.SystemBarsGlass
 import app.materialgram.feature.badge.ui.LocalMaterialGramBanners
 import app.materialgram.feature.badge.ui.MaterialGramBadge
 import app.materialgram.feature.chat.data.FileState
-import app.materialgram.feature.chat.data.GiftCatalogItem
 import app.materialgram.feature.chat.data.MediaItem
 import app.materialgram.feature.chat.data.MediaKind
 import app.materialgram.feature.chat.data.MessageItem
 import app.materialgram.feature.chat.data.ProfileDetails
 import app.materialgram.feature.chat.data.ProfileKind
-import app.materialgram.feature.chat.data.ReceivedGiftItem
 import app.materialgram.feature.chat.data.SimilarChatItem
-import app.materialgram.feature.chat.data.StickerFmt
-import app.materialgram.feature.chat.data.StickerItem
 import app.materialgram.feature.settings.component.SectionLabel
 import app.materialgram.feature.settings.component.SettingGroup
 import app.materialgram.feature.settings.component.SettingRow
 import java.text.DateFormat
 import java.util.Date
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -318,14 +304,6 @@ fun ProfileScreen(
         )
     }
     val listState = rememberLazyListState()
-    // Вход секций проигрывается один раз; при возврате прокруткой элементы появляются сразу.
-    val entered = remember { mutableStateOf(false) }
-    LaunchedEffect(details != null) {
-        if (details != null) {
-            delay(900)
-            entered.value = true
-        }
-    }
 
     photoViewer?.let { opened ->
         val gallery = remember(state.shared) {
@@ -445,29 +423,25 @@ fun ProfileScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                item { Appear(0, entered.value) { ProfileHeader(details, viewModel, listState, entered.value, onAvatarClick = { if (state.avatars.isNotEmpty()) showAvatars = true }, onAvatarLongClick = saveAvatar) } }
+                item { ProfileHeader(details, viewModel, onAvatarClick = { if (state.avatars.isNotEmpty()) showAvatars = true }, onAvatarLongClick = saveAvatar) }
                 if (app.materialgram.plugin.PluginUi.PROFILE_ACTIONS !in pluginHidden) {
-                    item { Appear(1, entered.value) { ActionsGroup(actions) } }
+                    item { ActionsGroup(actions) }
                 }
                 if (pinnedTrack != null) {
                     item(key = "pinned-music") {
-                        Appear(1, entered.value) {
-                            ProfileMusicStrip(pinnedTrack, viewModel, onOpenAll = { tab = ProfileTab.MUSIC })
-                        }
+                        ProfileMusicStrip(pinnedTrack, viewModel, onOpenAll = { tab = ProfileTab.MUSIC })
                     }
                 }
                 if (app.materialgram.plugin.PluginUi.PROFILE_INFO !in pluginHidden) {
                     item {
-                        Appear(2, entered.value) {
-                            InfoGroup(
-                                details = details,
-                                context = context,
-                                showId = chatPrefs?.showProfileIds ?: true,
-                                onDossier = { viewModel.loadDossier(); showDossier = true },
-                                onCollectibleUsername = { uname -> openCollectible(uname, null) },
-                                onCollectiblePhone = { phone -> openCollectible(null, phone) },
-                            )
-                        }
+                        InfoGroup(
+                            details = details,
+                            context = context,
+                            showId = chatPrefs?.showProfileIds ?: true,
+                            onDossier = { viewModel.loadDossier(); showDossier = true },
+                            onCollectibleUsername = { uname -> openCollectible(uname, null) },
+                            onCollectiblePhone = { phone -> openCollectible(null, phone) },
+                        )
                     }
                 }
                 val similar = state.similar
@@ -475,13 +449,11 @@ fun ProfileScreen(
                     (details.kind == ProfileKind.GROUP || details.kind == ProfileKind.CHANNEL)
                 ) {
                     item(key = "similar") {
-                        Appear(2, entered.value) {
-                            SimilarChatsSection(
-                                items = similar,
-                                viewModel = viewModel,
-                                onOpenChatId = onOpenChatId,
-                            )
-                        }
+                        SimilarChatsSection(
+                            items = similar,
+                            viewModel = viewModel,
+                            onOpenChatId = onOpenChatId,
+                        )
                     }
                 }
                 item(key = "plugin-slot") {
@@ -492,7 +464,7 @@ fun ProfileScreen(
                     )
                 }
                 if (app.materialgram.plugin.PluginUi.PROFILE_TABS !in pluginHidden) {
-                    item { Appear(3, entered.value) { TabSwitcher(visibleTabs, tab) { tab = it } } }
+                    item { TabSwitcher(visibleTabs, tab) { tab = it } }
                 }
                 if (app.materialgram.plugin.PluginUi.PROFILE_TABS !in pluginHidden) {
                     when {
@@ -1162,8 +1134,6 @@ private fun actionsFor(
 private fun ProfileHeader(
     details: ProfileDetails,
     viewModel: ProfileViewModel,
-    listState: LazyListState,
-    entered: Boolean,
     onAvatarClick: () -> Unit,
     onAvatarLongClick: () -> Unit,
 ) {
@@ -1172,16 +1142,7 @@ private fun ProfileHeader(
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .clipToBounds()
-            .animateContentSize()
-            // Параллакс: при прокрутке шапка уходит медленнее и затухает.
-            .graphicsLayer {
-                val offset = if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 600f
-                val progress = (offset / 500f).coerceIn(0f, 1f)
-                alpha = 1f - progress * 0.85f
-                scaleX = 1f - progress * 0.08f
-                scaleY = 1f - progress * 0.08f
-                translationY = offset * 0.35f
-            },
+            .animateContentSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val banner = if (details.kind == ProfileKind.USER) LocalMaterialGramBanners.current[details.id] else null
@@ -1190,14 +1151,12 @@ private fun ProfileHeader(
             // Баннер видят только пользователи MaterialGram; аватар наполовину заходит на него.
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 if (custom != null) {
-                    CustomBannerImage(custom.version, Modifier.fillMaxWidth().height(116.dp).fadeInOnce(500))
+                    CustomBannerImage(custom.version, Modifier.fillMaxWidth().height(116.dp))
                 } else if (banner != null) {
-                    ProfileBanner(banner, Modifier.fillMaxWidth().height(116.dp).fadeInOnce(500))
+                    ProfileBanner(banner, Modifier.fillMaxWidth().height(116.dp))
                 }
                 Box(
-                    Modifier
-                        .padding(top = 72.dp)
-                        .popIn(entered),
+                    Modifier.padding(top = 72.dp),
                 ) {
                     FileAvatar(
                         title = details.title,
@@ -1217,7 +1176,7 @@ private fun ProfileHeader(
             }
         } else {
             Box(
-                Modifier.popIn(entered),
+                Modifier,
                 contentAlignment = Alignment.Center,
             ) {
                 FileAvatar(
@@ -1275,46 +1234,37 @@ private fun ProfileHeader(
     }
 }
 
-/**
- * Действия: связанная группа кнопок (M3 Expressive connected button group) — плитки «иконка + подпись»
- * стыкуются в один ряд: внешние углы крупные, внутренние (между соседями) маленькие, зазор 2dp.
- * «Покинуть» подсвечено как опасное.
- */
+/** Действия профиля: ряд тональных плиток с иконкой и подписью; опасное действие — в errorContainer. */
 @Composable
 private fun ActionsGroup(actions: List<ProfileAction>) {
     val scheme = MaterialTheme.colorScheme
-    val outer = 18.dp
-    val inner = 4.dp
     val scroll = actions.size > 4
     Row(
         Modifier
             .fillMaxWidth()
             .let { if (scroll) it.horizontalScroll(rememberScrollState()) else it },
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        actions.forEachIndexed { index, action ->
+        actions.forEach { action ->
             val danger = action.label == tr("Покинуть") || action.label == tr("Заблокировать")
-            val first = index == 0
-            val last = index == actions.lastIndex
-            val shape = RoundedCornerShape(
-                topStart = if (first) outer else inner,
-                bottomStart = if (first) outer else inner,
-                topEnd = if (last) outer else inner,
-                bottomEnd = if (last) outer else inner,
-            )
             Surface(
                 onClick = action.onClick,
-                modifier = (if (scroll) Modifier.widthIn(min = 84.dp, max = 132.dp) else Modifier.weight(1f)).heightIn(min = 58.dp),
-                shape = shape,
-                color = if (danger) scheme.errorContainer else scheme.secondaryContainer,
-                contentColor = if (danger) scheme.onErrorContainer else scheme.onSecondaryContainer,
+                modifier = (if (scroll) Modifier.widthIn(min = 84.dp, max = 132.dp) else Modifier.weight(1f)).heightIn(min = 64.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = if (danger) scheme.errorContainer else scheme.surfaceContainerHigh,
+                contentColor = if (danger) scheme.onErrorContainer else scheme.onSurface,
             ) {
                 Column(
-                    Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                    Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                 ) {
-                    Icon(action.icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Icon(
+                        action.icon,
+                        contentDescription = null,
+                        tint = if (danger) scheme.error else scheme.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
                     Text(
                         action.label,
                         style = MaterialTheme.typography.labelMedium,
@@ -1620,19 +1570,17 @@ private fun CollectibleAssetsGroup(assets: List<CollectibleAsset>) {
                         .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val start = if (asset.isPhone) Color(0xFFFFCE54) else Color(0xFF9B8CFF)
-                    val end = if (asset.isPhone) Color(0xFFFF9F1C) else Color(0xFF5B4BE0)
                     Box(
                         Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(Brush.linearGradient(listOf(start, end))),
+                            .background(MaterialTheme.colorScheme.secondaryContainer),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             if (asset.isPhone) Icons.Filled.Phone else Icons.Filled.Diamond,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.size(19.dp),
                         )
                     }
@@ -1741,8 +1689,8 @@ private fun EmptyHint(modifier: Modifier = Modifier, title: String = "Пока �
     ) {
         Box(
             Modifier
-                .size(72.dp)
-                .clip(MaterialShapes.Cookie6Sided.toShape())
+                .size(64.dp)
+                .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center,
         ) {
@@ -1750,7 +1698,7 @@ private fun EmptyHint(modifier: Modifier = Modifier, title: String = "Пока �
                 Icons.Filled.Inbox,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(30.dp),
             )
         }
         Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1785,46 +1733,6 @@ private fun MediaThumb(media: MediaItem, viewModel: ProfileViewModel, modifier: 
             }
         }
     }
-}
-
-/** Секция выезжает снизу с затуханием; [index] задаёт каскад. При [skip] показывается сразу. */
-@Composable
-private fun Appear(index: Int, skip: Boolean, content: @Composable () -> Unit) {
-    val progress = remember { Animatable(if (skip) 1f else 0f) }
-    LaunchedEffect(Unit) {
-        if (progress.value < 1f) {
-            delay(index * 60L)
-            progress.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
-        }
-    }
-    Box(
-        Modifier.graphicsLayer {
-            alpha = progress.value
-            translationY = (1f - progress.value) * 24.dp.toPx()
-        },
-    ) { content() }
-}
-
-/** Пружинное «вылетание» аватара из уменьшенного состояния. */
-@Composable
-private fun Modifier.popIn(skip: Boolean): Modifier {
-    val scale = remember { Animatable(if (skip) 1f else 0.6f) }
-    LaunchedEffect(Unit) {
-        if (scale.value < 1f) scale.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow))
-    }
-    return this.graphicsLayer {
-        scaleX = scale.value
-        scaleY = scale.value
-        alpha = ((scale.value - 0.6f) / 0.25f).coerceIn(0f, 1f)
-    }
-}
-
-/** Один раз плавно проявляет элемент при первом появлении. */
-@Composable
-private fun Modifier.fadeInOnce(durationMs: Int): Modifier {
-    val alpha = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { alpha.animateTo(1f, tween(durationMs)) }
-    return this.graphicsLayer { this.alpha = alpha.value }
 }
 
 private fun Modifier.clip4(): Modifier = this.then(Modifier.clip(RoundedCornerShape(4.dp)))

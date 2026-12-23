@@ -40,8 +40,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import app.materialgram.core.ui.component.LoadingIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import app.materialgram.core.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,10 +61,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.materialgram.core.ui.component.rememberFileBitmap
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.widthIn
 import app.materialgram.core.settings.GlassSettings
 import app.materialgram.core.ui.glass.SystemBarsGlass
 import app.materialgram.core.ui.glass.backdropSource

@@ -28,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.text.style.TextOverflow
 import app.materialgram.core.i18n.Text
-import app.materialgram.core.i18n.tr
 import app.materialgram.core.ui.component.FileAvatar
 import app.materialgram.core.ui.component.FilledTonalButton
 import app.materialgram.feature.chat.data.FileState
@@ -91,7 +90,6 @@ private fun BlockedRow(
             fileId = entry.avatarFileId,
             fileState = avatarState,
             size = 44.dp,
-            enablePressScale = false,
         )
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {

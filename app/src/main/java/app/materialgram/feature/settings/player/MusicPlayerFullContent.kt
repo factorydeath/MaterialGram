@@ -2,13 +2,7 @@
 
 package app.materialgram.feature.settings.player
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -36,7 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import app.materialgram.core.ui.component.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,50 +37,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.materialgram.core.i18n.Text
 import app.materialgram.core.i18n.tr
-import app.materialgram.core.ui.rememberReduceMotion
-import kotlin.math.roundToInt
-
-/** Форма и масштаб кнопки, которые пружинят, пока её держат нажатой. */
-private class PressMorph(val shape: Shape, val modifier: Modifier)
-
-/**
- * Анимация нажатия для кнопок полного экрана: кнопка «проседает» и на отпускании пружинно возвращается,
- * а её скругление плавно переходит между [restPercent] и [pressedPercent] (проценты от меньшей стороны, 50 = круг).
- * Без анимаций (reduce motion) масштаб не меняется.
- */
-@Composable
-private fun rememberPressMorph(
-    source: MutableInteractionSource,
-    restPercent: Int,
-    pressedPercent: Int,
-    pressedScale: Float = 0.9f,
-): PressMorph {
-    val reduce = rememberReduceMotion()
-    val pressed by source.collectIsPressedAsState()
-    val percent by animateFloatAsState(
-        if (pressed) pressedPercent.toFloat() else restPercent.toFloat(),
-        MaterialTheme.motionScheme.defaultSpatialSpec(),
-        label = "pressPercent",
-    )
-    val scale by animateFloatAsState(
-        if (pressed && !reduce) pressedScale else 1f,
-        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "pressScale",
-    )
-    return PressMorph(
-        RoundedCornerShape(percent.roundToInt().coerceIn(0, 50)),
-        Modifier.graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        },
-    )
-}
 
 /**
  * Слайдер перемотки с временем. Лист: позицию и длительность читает только он, поэтому раз в
@@ -125,40 +78,17 @@ internal fun PlayerSeekBar(trackKey: String, modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * Кнопка «Нравится». При добавлении в избранное значок «выпрыгивает» пружиной; при смене трека
- * (даже если новый уже в избранном) и без анимаций пружина не играет. Масштаб читается в graphicsLayer,
- * то есть кадры пружины не вызывают рекомпозицию.
- */
+/** Кнопка «Нравится». */
 @Composable
 internal fun PlayerLikeButton(track: MusicTrack, modifier: Modifier = Modifier) {
     val favorites by MusicPlayer.favorites.collectAsState()
-    val reduce = rememberReduceMotion()
     val scheme = MaterialTheme.colorScheme
     val fav = track.key in favorites
-    val scale = remember { Animatable(1f) }
-    // Что было в избранном на момент появления этого трека: пружина только на переход «нет → да» у того же трека.
-    var wasFav by remember(track.key) { mutableStateOf(fav) }
-    LaunchedEffect(track.key, fav) {
-        if (fav && !wasFav && !reduce) {
-            scale.snapTo(0.6f)
-            scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioHighBouncy, stiffness = Spring.StiffnessMedium))
-        } else {
-            scale.snapTo(1f)
-        }
-        wasFav = fav
-    }
-    val source = remember { MutableInteractionSource() }
-    val press = rememberPressMorph(source, 50, 50, pressedScale = 0.82f)
-    IconButton(onClick = { MusicPlayer.toggleFavorite(track) }, modifier = modifier.then(press.modifier), interactionSource = source) {
+    IconButton(onClick = { MusicPlayer.toggleFavorite(track) }, modifier = modifier) {
         Icon(
             if (fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
             contentDescription = tr("Нравится"),
             tint = if (fav) scheme.primary else scheme.onSurface,
-            modifier = Modifier.graphicsLayer {
-                scaleX = scale.value
-                scaleY = scale.value
-            },
         )
     }
 }
@@ -183,15 +113,11 @@ internal fun PlayerErrorText(modifier: Modifier = Modifier) {
 @Composable
 internal fun PlayerShuffleButton(modifier: Modifier = Modifier) {
     val shuffle by MusicPlayer.shuffle.collectAsState()
-    val source = remember { MutableInteractionSource() }
-    // Включённый «Перемешать» — скруглённый квадрат, выключенный — круг; при нажатии форма сжимается.
-    val press = rememberPressMorph(source, if (shuffle) 30 else 50, 22)
     FilledTonalIconToggleButton(
         checked = shuffle,
         onCheckedChange = { MusicPlayer.toggleShuffle() },
-        modifier = modifier.then(press.modifier),
-        shape = press.shape,
-        interactionSource = source,
+        modifier = modifier,
+        shape = CircleShape,
     ) {
         Icon(Icons.Filled.Shuffle, contentDescription = tr("Перемешать"))
     }
@@ -201,14 +127,11 @@ internal fun PlayerShuffleButton(modifier: Modifier = Modifier) {
 @Composable
 internal fun PlayerRepeatButton(modifier: Modifier = Modifier) {
     val repeat by MusicPlayer.repeat.collectAsState()
-    val source = remember { MutableInteractionSource() }
-    val press = rememberPressMorph(source, if (repeat != RepeatMode.OFF) 30 else 50, 22)
     FilledTonalIconToggleButton(
         checked = repeat != RepeatMode.OFF,
         onCheckedChange = { MusicPlayer.cycleRepeat() },
-        modifier = modifier.then(press.modifier),
-        shape = press.shape,
-        interactionSource = source,
+        modifier = modifier,
+        shape = CircleShape,
     ) {
         Icon(
             if (repeat == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
@@ -220,9 +143,7 @@ internal fun PlayerRepeatButton(modifier: Modifier = Modifier) {
 /** «Предыдущий». */
 @Composable
 internal fun PlayerPrevButton(modifier: Modifier = Modifier) {
-    val source = remember { MutableInteractionSource() }
-    val press = rememberPressMorph(source, 50, 28, pressedScale = 0.86f)
-    FilledTonalIconButton(onClick = { MusicPlayer.prev() }, modifier = modifier.then(press.modifier), shape = press.shape, interactionSource = source) {
+    FilledTonalIconButton(onClick = { MusicPlayer.prev() }, modifier = modifier, shape = CircleShape) {
         Icon(Icons.Filled.SkipPrevious, contentDescription = tr("Предыдущий"), modifier = Modifier.size(28.dp))
     }
 }
@@ -230,28 +151,20 @@ internal fun PlayerPrevButton(modifier: Modifier = Modifier) {
 /** «Следующий». */
 @Composable
 internal fun PlayerNextButton(modifier: Modifier = Modifier) {
-    val source = remember { MutableInteractionSource() }
-    val press = rememberPressMorph(source, 50, 28, pressedScale = 0.86f)
-    FilledTonalIconButton(onClick = { MusicPlayer.next() }, modifier = modifier.then(press.modifier), shape = press.shape, interactionSource = source) {
+    FilledTonalIconButton(onClick = { MusicPlayer.next() }, modifier = modifier, shape = CircleShape) {
         Icon(Icons.Filled.SkipNext, contentDescription = tr("Следующий"), modifier = Modifier.size(28.dp))
     }
 }
 
-/**
- * Главная кнопка «играть/пауза» полного экрана; значок и загрузка — общий [PlayPauseGlyph].
- * Музыка остановлена — скруглённый квадрат, играет — круг; форма перетекает пружиной, а при нажатии кнопка сжимается.
- */
+/** Главная кнопка «играть/пауза» полного экрана; значок и загрузка — общий [PlayPauseGlyph]. */
 @Composable
 internal fun PlayerPlayButton(modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val playing by MusicPlayer.playing.collectAsState()
-    val source = remember { MutableInteractionSource() }
-    val press = rememberPressMorph(source, if (playing) 50 else 28, if (playing) 36 else 16, pressedScale = 0.92f)
     FilledIconButton(
         onClick = MusicPlayer::toggle,
-        modifier = modifier.then(press.modifier),
-        shape = press.shape,
-        interactionSource = source,
+        modifier = modifier,
+        shape = CircleShape,
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = scheme.primaryContainer, contentColor = scheme.onPrimaryContainer,
         ),
@@ -264,13 +177,9 @@ internal fun PlayerPlayButton(modifier: Modifier = Modifier) {
 @Composable
 internal fun PlayerSpeedChip(modifier: Modifier = Modifier) {
     val speed by MusicPlayer.speed.collectAsState()
-    val source = remember { MutableInteractionSource() }
-    val press = rememberPressMorph(source, 50, 26, pressedScale = 0.92f)
     OutlinedButton(
         onClick = MusicPlayer::cycleSpeed,
-        modifier = modifier.then(press.modifier),
-        shape = press.shape,
-        interactionSource = source,
+        modifier = modifier,
         contentPadding = PaddingValues(horizontal = 12.dp),
     ) {
         Text(speedLabel(speed))
@@ -290,9 +199,7 @@ internal fun PlayerFormatLabel(track: MusicTrack, modifier: Modifier = Modifier)
 @Composable
 internal fun PlayerMenuButton(track: MusicTrack, modifier: Modifier = Modifier) {
     var menu by remember { mutableStateOf<MusicTrack?>(null) }
-    val source = remember { MutableInteractionSource() }
-    val press = rememberPressMorph(source, 50, 50, pressedScale = 0.82f)
-    IconButton(onClick = { menu = track }, modifier = modifier.then(press.modifier), interactionSource = source) {
+    IconButton(onClick = { menu = track }, modifier = modifier) {
         Icon(Icons.Filled.MoreVert, contentDescription = tr("Ещё"))
     }
     menu?.let { TrackMenuSheet(it, playlistId = null, onDismiss = { menu = null }) }

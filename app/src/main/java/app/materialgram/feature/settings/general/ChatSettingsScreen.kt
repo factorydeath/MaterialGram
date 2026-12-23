@@ -6,18 +6,8 @@ import app.materialgram.core.ui.component.DialogActionButton
 import app.materialgram.core.i18n.tr
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.toShape
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.Dp
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -42,13 +32,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.NotificationsOff
@@ -56,14 +43,11 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.FormatPaint
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Wallpaper
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.Vibration
 import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.Icon
@@ -95,9 +79,7 @@ import app.materialgram.core.settings.SettingsRepository
 import app.materialgram.core.settings.SwipeAction
 import app.materialgram.core.settings.ThemeMode
 import app.materialgram.core.ui.component.ChatWallpaper
-import app.materialgram.core.ui.component.chatWallpaperFile
 import app.materialgram.core.ui.component.saveChatWallpaper
-import app.materialgram.core.ui.theme.Accents
 import app.materialgram.feature.settings.SettingsPage
 import app.materialgram.feature.settings.component.ChoiceDialog
 import app.materialgram.feature.settings.component.DotSlider
@@ -568,7 +550,7 @@ fun ChatSettingsScreen(
     }
 }
 
-/** Ползунок Expressive: значение справа в «печенье» (cookie) цвета primaryContainer. */
+/** Ползунок со значением справа. */
 @Composable
 private fun SliderRow(value: Int, range: IntRange, onChange: (Int) -> Unit) {
     Row(
@@ -582,16 +564,11 @@ private fun SliderRow(value: Int, range: IntRange, onChange: (Int) -> Unit) {
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(12.dp))
-        Box(
-            Modifier.size(52.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                value.toString(),
-                style = MaterialTheme.typography.labelLargeEmphasized,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-        }
+        Text(
+            value.toString(),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
     }
 }
 
@@ -619,7 +596,7 @@ private fun ChatPreview(prefs: ChatPrefs) {
                         Spacer(Modifier.width(8.dp))
                         Column {
                             Text("Julfy | Tech", style = MaterialTheme.typography.labelLarge, color = nameColor, fontWeight = FontWeight.Medium)
-                            Text("Доброе утро! 👋", style = MaterialTheme.typography.bodyMedium)
+                            Text("Доброе утро!", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                     Spacer(Modifier.height(6.dp))
@@ -642,7 +619,7 @@ private fun ChatPreview(prefs: ChatPrefs) {
                     Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    Text("В Токио утро 😎", style = textStyle)
+                    Text("В Токио утро", style = textStyle)
                     Spacer(Modifier.width(8.dp))
                     Text("14:41", style = MaterialTheme.typography.labelSmall)
                     Spacer(Modifier.width(2.dp))
@@ -653,40 +630,22 @@ private fun ChatPreview(prefs: ChatPrefs) {
     }
 }
 
-/**
- * Карточка цветовой темы Expressive: выбранная меняет форму (углы растут) и цвет контейнера пружинной анимацией,
- * при нажатии слегка сжимается, а галочка выбора — в «печенье».
- */
+/** Карточка цветовой темы: выбранная выделена цветом контейнера и галочкой. */
 @Composable
 private fun ThemeCard(color: Color, emoji: String, selected: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val corner by animateDpAsState(
-        targetValue = if (selected) 40.dp else 22.dp,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec<Dp>(),
-        label = "themeCorner",
-    )
     val container by animateColorAsState(
         targetValue = if (selected) scheme.secondaryContainer else scheme.surfaceContainerHighest,
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "themeContainer",
     )
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "themeScale",
-    )
     Column(
         Modifier
             .size(width = 92.dp, height = 128.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(corner))
+            .clip(RoundedCornerShape(22.dp))
             .background(container)
             .selectable(
                 selected = selected,
-                interactionSource = interaction,
-                indication = LocalIndication.current,
                 role = Role.RadioButton,
                 onClick = onClick,
             )
@@ -701,10 +660,10 @@ private fun ThemeCard(color: Color, emoji: String, selected: Boolean, onClick: (
             Spacer(Modifier.weight(1f))
             if (selected) {
                 Box(
-                    Modifier.size(26.dp).clip(MaterialShapes.Cookie6Sided.toShape()).background(scheme.primary),
+                    Modifier.size(24.dp).clip(CircleShape).background(scheme.primary),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = scheme.onPrimary, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = scheme.onPrimary, modifier = Modifier.size(15.dp))
                 }
             }
         }

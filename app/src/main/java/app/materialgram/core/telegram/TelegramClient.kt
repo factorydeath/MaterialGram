@@ -17,7 +17,6 @@ import dev.g000sha256.tdl.dto.AddedProxy
 import dev.g000sha256.tdl.dto.AuthorizationState
 import dev.g000sha256.tdl.dto.AuthorizationStateClosed
 import dev.g000sha256.tdl.dto.AuthorizationStateWaitTdlibParameters
-import dev.g000sha256.tdl.dto.ConnectionState
 import dev.g000sha256.tdl.dto.ConnectionStateConnecting
 import dev.g000sha256.tdl.dto.ConnectionStateConnectingToProxy
 import dev.g000sha256.tdl.dto.ConnectionStateReady

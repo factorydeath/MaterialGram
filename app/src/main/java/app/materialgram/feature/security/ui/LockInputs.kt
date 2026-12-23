@@ -4,9 +4,9 @@ import app.materialgram.core.i18n.tr
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -16,8 +16,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,13 +26,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import app.materialgram.core.ui.component.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.toShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import app.materialgram.core.i18n.Text
@@ -51,22 +46,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import app.materialgram.core.ui.DeviceTier
-import app.materialgram.core.ui.rememberDeviceTier
 import kotlin.math.roundToInt
 
 private const val MaxPinLength = 16
 private val KeySize = 76.dp
 private val KeyGap = 16.dp
 
-/** Цифровая клавиатура: клавиши «перетекают» из круга в скруглённый квадрат при нажатии, точки появляются пружиной, при ошибке встряхивание. */
+/** Цифровая клавиатура: круглые клавиши, точки ввода и встряхивание при ошибке. */
 @Composable
 fun PinEntry(
     value: String,
@@ -109,10 +101,10 @@ fun PinEntry(
             for (i in 0 until MaxPinLength) {
                 AnimatedVisibility(
                     visible = i < value.length,
-                    enter = scaleIn(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium)) + fadeIn(),
-                    exit = scaleOut() + fadeOut(),
+                    enter = scaleIn(initialScale = 0.8f, animationSpec = tween(120)) + fadeIn(tween(120)),
+                    exit = scaleOut(targetScale = 0.8f, animationSpec = tween(90)) + fadeOut(tween(90)),
                 ) {
-                    PinDot(index = i, color = dotColor)
+                    PinDot(color = dotColor)
                 }
             }
         }
@@ -143,59 +135,26 @@ fun PinEntry(
     }
 }
 
-/** Фигуры для введённых символов: каждая следующая цифра появляется новой формой, как на Pixel. */
-private val PinDotPolygons by lazy {
-    listOf(
-        MaterialShapes.Cookie9Sided,
-        MaterialShapes.Clover4Leaf,
-        MaterialShapes.Flower,
-        MaterialShapes.Sunny,
-        MaterialShapes.SoftBurst,
-        MaterialShapes.Pentagon,
-        MaterialShapes.Gem,
-        MaterialShapes.Puffy,
-        MaterialShapes.Cookie6Sided,
-        MaterialShapes.Clover8Leaf,
-    )
-}
-
-/** Точка ввода: своя фигура по номеру символа, появляется пружиной с поворотом. */
+/** Точка ввода. */
 @Composable
-private fun PinDot(index: Int, color: Color) {
-    val shape = PinDotPolygons[index % PinDotPolygons.size].toShape()
-    val rotation = remember { Animatable(-120f) }
-    LaunchedEffect(Unit) {
-        rotation.animateTo(0f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow))
-    }
+private fun PinDot(color: Color) {
     Box(
         Modifier
-            .size(18.dp)
-            .graphicsLayer { rotationZ = rotation.value }
-            .clip(shape)
+            .size(16.dp)
+            .clip(CircleShape)
             .background(color),
     )
 }
 
 @Composable
 private fun PinKey(enabled: Boolean, onClick: () -> Unit, tonal: Boolean = false, content: @Composable () -> Unit) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val low = rememberDeviceTier() == DeviceTier.Low
-    // Форма перетекает: круг → скруглённый квадрат при нажатии (на слабых устройствах без морфинга).
-    val corner by animateDpAsState(
-        targetValue = if (isPressed && !low) KeySize / 4 else KeySize / 2,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "keyCorner",
-    )
     val scheme = MaterialTheme.colorScheme
-
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(corner.coerceAtLeast(0.dp)),
+        shape = CircleShape,
         color = if (tonal) scheme.secondaryContainer else scheme.surfaceContainerHigh,
         contentColor = if (tonal) scheme.onSecondaryContainer else scheme.onSurface,
-        interactionSource = interactionSource,
         modifier = Modifier.size(KeySize),
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }

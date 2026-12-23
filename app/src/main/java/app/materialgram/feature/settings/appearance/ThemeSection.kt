@@ -1,14 +1,7 @@
 package app.materialgram.feature.settings.appearance
 
-import app.materialgram.core.i18n.tr
-import android.content.Context
+import androidx.compose.foundation.shape.CircleShape
 import android.os.Build
-import android.net.Uri
-import android.provider.OpenableColumns
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -31,7 +23,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,7 +32,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.materialgram.core.settings.SettingsRepository
 import app.materialgram.core.settings.ThemeMode
@@ -52,10 +42,6 @@ import app.materialgram.feature.settings.component.SettingGroup
 import app.materialgram.feature.settings.component.SettingRow
 import app.materialgram.feature.settings.component.SwitchRow
 import app.materialgram.feature.splash.ui.HalloweenEvent
-import java.io.File
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import app.materialgram.core.ui.animateItemSmooth
 
 private fun ThemeMode.title(): String = when (this) {
@@ -183,7 +169,7 @@ fun ThemeSection(settings: SettingsRepository) {
     }
 }
 
-/** Образец акцента: выбранный плавно становится кругом, остальные — скруглённые квадраты. */
+/** Образец акцента: круг с галочкой у выбранного. */
 @Composable
 private fun AccentSwatch(
     color: Color,
@@ -192,17 +178,12 @@ private fun AccentSwatch(
     onClick: () -> Unit,
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
-    val corner: Dp by animateDpAsState(
-        targetValue = if (selected) 32.dp else 20.dp,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "accentCorner",
-    )
     // Цвет значка — по яркости самого образца (сам образец берётся из списка акцентов, а не из темы).
     val checkColor = if (color.luminance() > 0.5f) Color.Black else Color.White
     Box(
         Modifier
             .size(64.dp)
-            .clip(RoundedCornerShape(corner.coerceAtLeast(0.dp)))
+            .clip(CircleShape)
             .background(color)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = name },

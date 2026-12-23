@@ -3,12 +3,7 @@
 package app.materialgram.feature.settings.player
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,16 +34,13 @@ import androidx.compose.material3.FilledIconButton
 import app.materialgram.core.ui.component.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -59,8 +51,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -144,17 +134,6 @@ private const val HomeGridCells = 8
 /** Плитка сетки: [id] == null — плитка «Новый плейлист». */
 private class HomeTile(val id: String?, val name: String, val cover: MusicTrack?, val favorite: Boolean)
 
-/** Формы обложек плейлистов (Material 3 Expressive): у каждой плитки своя, по кругу. */
-private val TilePolygons = listOf(
-    MaterialShapes.Cookie9Sided,
-    MaterialShapes.Flower,
-    MaterialShapes.SoftBurst,
-    MaterialShapes.Cookie6Sided,
-    MaterialShapes.Pentagon,
-    MaterialShapes.Cookie12Sided,
-    MaterialShapes.Clover4Leaf,
-)
-
 /**
  * Плейлисты сеткой 4×2: «Понравившиеся», затем свои плейлисты; пустое место занимает плитка «Новый».
  */
@@ -182,7 +161,7 @@ private fun HomePlaylistGrid(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { (index, tile) ->
                     PlaylistTile(
-                        tile, index,
+                        tile,
                         onClick = { if (tile.id == null) onNew() else onOpen(tile.id) },
                         modifier = Modifier.weight(1f),
                     )
@@ -194,22 +173,13 @@ private fun HomePlaylistGrid(
 }
 
 @Composable
-private fun PlaylistTile(tile: HomeTile, index: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun PlaylistTile(tile: HomeTile, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    // Нажатая плитка «проседает» пружиной, как у выразительных кнопок.
-    val scale by animateFloatAsState(
-        if (pressed) 0.9f else 1f,
-        MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "tileScale",
-    )
-    val shape: Shape = if (tile.id == null) CircleShape else TilePolygons[index % TilePolygons.size].toShape()
+    val shape = RoundedCornerShape(20.dp)
     Column(
         modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(20.dp))
-            .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick),
+            .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -231,8 +201,8 @@ private fun PlaylistTile(tile: HomeTile, index: Int, onClick: () -> Unit, modifi
 }
 
 /**
- * Карточка «Сейчас играет» (или «Ваша музыка», пока ничего не играет): крупная обложка-«печенье»,
- * выразительный заголовок и большая кнопка, которая при воспроизведении превращается из круга в квадрат.
+ * Карточка «Сейчас играет» (или «Ваша музыка», пока ничего не играет): крупная обложка,
+ * выразительный заголовок и большая круглая кнопка воспроизведения.
  */
 @Composable
 internal fun MusicHero(
@@ -244,11 +214,6 @@ internal fun MusicHero(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val radius by animateDpAsState(
-        if (playing) 22.dp else 36.dp,
-        MaterialTheme.motionScheme.defaultSpatialSpec(),
-        label = "heroButton",
-    )
     Surface(
         shape = RoundedCornerShape(36.dp),
         color = scheme.primaryContainer,
@@ -257,9 +222,9 @@ internal fun MusicHero(
     ) {
         Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
             if (current != null) {
-                MusicTrackDisc(current, active = true, playing = playing, size = 96.dp)
+                MusicTrackDisc(current, 96.dp)
             } else {
-                TrackCover(null, Modifier.size(96.dp), MaterialShapes.Cookie9Sided.toShape(), iconSize = 40.dp)
+                TrackCover(null, Modifier.size(96.dp), RoundedCornerShape(28.dp), iconSize = 40.dp)
             }
             Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
                 Text(
@@ -284,7 +249,7 @@ internal fun MusicHero(
             FilledIconButton(
                 onClick = onToggle,
                 modifier = Modifier.size(72.dp),
-                shape = RoundedCornerShape(radius),
+                shape = CircleShape,
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = scheme.primary,
                     contentColor = scheme.onPrimary,
@@ -304,7 +269,7 @@ internal fun MusicHero(
     }
 }
 
-/** Кнопка действия страницы: капсула, которая при нажатии сжимается в скруглённый прямоугольник. */
+/** Кнопка действия страницы в форме капсулы. */
 @Composable
 internal fun MusicActionButton(
     text: String,
@@ -314,14 +279,7 @@ internal fun MusicActionButton(
     tonal: Boolean = false,
     enabled: Boolean = true,
 ) {
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val radius by animateDpAsState(
-        if (pressed) 12.dp else 28.dp,
-        MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "actionRadius",
-    )
-    val shape = RoundedCornerShape(radius)
+    val shape = RoundedCornerShape(percent = 50)
     val padding = PaddingValues(horizontal = 20.dp)
     val content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
         Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -331,12 +289,12 @@ internal fun MusicActionButton(
     if (tonal) {
         FilledTonalButton(
             onClick, modifier.height(56.dp), enabled = enabled, shape = shape,
-            contentPadding = padding, interactionSource = source, content = content,
+            contentPadding = padding, content = content,
         )
     } else {
         Button(
             onClick, modifier.height(56.dp), enabled = enabled, shape = shape,
-            contentPadding = padding, interactionSource = source, content = content,
+            contentPadding = padding, content = content,
         )
     }
 }

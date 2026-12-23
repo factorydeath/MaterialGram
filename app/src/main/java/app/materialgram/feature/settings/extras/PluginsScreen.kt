@@ -4,8 +4,6 @@ import app.materialgram.core.ui.component.DialogActionButton
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.ui.glass.plateColor
 import app.materialgram.core.settings.PlateArea
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.runtime.key
@@ -20,8 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
-import androidx.compose.foundation.Image
-import androidx.compose.ui.graphics.asImageBitmap
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast

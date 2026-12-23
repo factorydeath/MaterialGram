@@ -11,11 +11,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -126,28 +121,19 @@ fun VoiceNoteRow(media: MediaItem, viewModel: ChatViewModel, full: FileState) {
     val bars = remember(media.waveform) { decodeWaveform(media.waveform, WaveBars) }
     val lowTier = rememberDeviceTier() == DeviceTier.Low
     val motion = MaterialTheme.motionScheme
-    val cornerSpec: FiniteAnimationSpec<Dp> = if (lowTier) snap() else motion.fastSpatialSpec()
     val iconFadeSpec: FiniteAnimationSpec<Float> = if (lowTier) tween(100) else motion.defaultEffectsSpec()
-    val buttonCorner by animateDpAsState(if (active) 22.dp else 14.dp, cornerSpec, label = "voiceButtonCorner")
     val played = androidx.compose.material3.LocalContentColor.current
     val rest = played.copy(alpha = 0.35f)
-    val waveformTransition = rememberInfiniteTransition(label = "voiceWaveform")
-    val waveformPulse by waveformTransition.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
-        label = "voiceWaveformPulse",
-    )
 
     Row(
         Modifier.widthIn(max = 240.dp).fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Кнопка воспроизведения: в покое — «квадрат со скруглением», при воспроизведении — круг.
+        // Кнопка воспроизведения — акцентный круг.
         Box(
             Modifier
                 .size(44.dp)
-                .clip(RoundedCornerShape(buttonCorner.coerceAtLeast(0.dp)))
+                .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primary)
                 .clickable(role = Role.Button) {
                     val path = full.path
@@ -194,8 +180,7 @@ fun VoiceNoteRow(media: MediaItem, viewModel: ChatViewModel, full: FileState) {
                 val barWidth = step * 0.6f
                 val shown = if (isCurrent) progress else 0f
                 bars.forEachIndexed { i, level ->
-                    val motion = if (active) waveformPulse else 1f
-                    val h = size.height * (level * motion).coerceAtMost(1f)
+                    val h = size.height * level.coerceIn(0f, 1f)
                     drawRoundRect(
                         color = if ((i + 0.5f) / WaveBars <= shown) played else rest,
                         topLeft = Offset(i * step, (size.height - h) / 2f),
