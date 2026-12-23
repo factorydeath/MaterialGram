@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.ui.component.InlineErrorCard
 import app.materialgram.core.ui.component.LoadingIndicator
+import app.materialgram.core.ui.component.TelegramStarText
 import app.materialgram.core.ui.error.toUserError
 import app.materialgram.core.ui.format.formatStars
 import app.materialgram.core.ui.component.OutlinedButton
@@ -425,7 +426,7 @@ fun GiftMarketplaceSheet(
                             modifier = Modifier.heightIn(min = 40.dp),
                             selected = starsOnly,
                             onClick = { starsOnly = !starsOnly },
-                            label = { Text(tr("Только ⭐")) },
+                            label = { TelegramStarText(tr("Только ⭐")) },
                         )
                         resalePage?.let { page ->
                             AttributeDropdownChip(tr("Модель"), modelFilter, page.models) { modelFilter = it }
@@ -578,7 +579,7 @@ fun GiftMarketplaceSheet(
                                     tr("Осталось лотов: {0}", info.leftItems),
                                     style = MaterialTheme.typography.bodySmall,
                                 )
-                                Text(
+                                TelegramStarText(
                                     tr("Минимальная ставка: ⭐ {0}", formatStars(info.minBid)),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
@@ -591,21 +592,21 @@ fun GiftMarketplaceSheet(
                                     modifier = Modifier.heightIn(min = 40.dp),
                                     selected = bidText == preset.toString(),
                                     onClick = { bidText = preset.toString() },
-                                    label = { Text("⭐ ${formatStars(preset)}") },
+                                    label = { TelegramStarText("⭐ ${formatStars(preset)}") },
                                 )
                             }
                         }
                         OutlinedTextField(
                             value = bidText,
                             onValueChange = { bidText = it.filter(Char::isDigit) },
-                            label = { Text(tr("Ваша ставка (⭐)")) },
+                            label = { TelegramStarText(tr("Ваша ставка (⭐)")) },
                             singleLine = true,
                             shape = RoundedCornerShape(16.dp),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     } else {
-                        Text(tr("Аукцион завершён · средняя цена ⭐ {0}", formatStars(info.minBid)))
+                        TelegramStarText(tr("Аукцион завершён · средняя цена ⭐ {0}", formatStars(info.minBid)))
                     }
                 }
             },
@@ -618,7 +619,7 @@ fun GiftMarketplaceSheet(
                                 runCatching {
                                     giftRepository.placeAuctionBid(entry.id, bid, defaultRecipientChatId, "", false)
                                 }.onSuccess {
-                                    Toast.makeText(context, tr("Ставка ⭐ {0} принята", formatStars(bid)), Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, tr("Ставка ⭐ {0} принята", formatStars(bid)).replace("⭐ ", ""), Toast.LENGTH_SHORT).show()
                                     auctionEntry = null
                                 }.onFailure {
                                     UiErrorReporter.report(it, tr("Не удалось сделать ставку"))
@@ -696,7 +697,7 @@ private fun MarketHeader(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
+            TelegramStarText(
                 subtitle,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
@@ -780,7 +781,7 @@ private fun CollectionHero(
                             HeroStatChip(tr("Аукцион"))
                         }
                     }
-                    Text(
+                    TelegramStarText(
                         price,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
@@ -797,7 +798,7 @@ private fun CollectionHero(
             ) {
                 Icon(Icons.Filled.CardGiftcard, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(if (soldOut) tr("Распродано") else tr("Отправить · ⭐ {0}", formatStars(item.starCount)))
+                TelegramStarText(if (soldOut) tr("Распродано") else tr("Отправить · ⭐ {0}", formatStars(item.starCount)))
             }
             if (item.auctionId != null) {
                 OutlinedButton(onClick = onAuction) {

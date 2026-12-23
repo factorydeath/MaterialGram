@@ -4,6 +4,7 @@ import app.materialgram.core.i18n.Text
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.ui.component.FileAvatar
 import app.materialgram.core.ui.component.LoadingIndicator
+import app.materialgram.core.ui.component.TelegramStarText
 import app.materialgram.core.ui.component.TextButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -197,7 +198,7 @@ private fun PublicForwardRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Text(
+            TelegramStarText(
                 when (item) {
                     is PublicForwardItem.Post -> item.text
                     is PublicForwardItem.Story -> tr("История")

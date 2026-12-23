@@ -38,6 +38,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.materialgram.core.ui.component.FileAvatar
 import app.materialgram.core.ui.component.highlightMatches
+import app.materialgram.core.ui.component.rememberTelegramStarInlineMap
+import app.materialgram.core.ui.component.withTelegramStars
 import app.materialgram.feature.badge.ui.MaterialGramBadge
 import app.materialgram.feature.chat.data.FileState
 import app.materialgram.feature.chat.data.SearchChatHit
@@ -210,8 +212,9 @@ private fun MessageHitRow(
                 pop()
             }
             append(sn)
-        }
+        }.withTelegramStars()
     }
+    val starInline = rememberTelegramStarInlineMap()
     Row(
         Modifier
             .fillMaxWidth()
@@ -244,6 +247,7 @@ private fun MessageHitRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                inlineContent = starInline,
             )
         }
     }

@@ -88,6 +88,8 @@ import app.materialgram.core.ui.component.CustomEmojiSpan
 import app.materialgram.core.ui.component.FileAvatar
 import app.materialgram.core.ui.component.LocalOpenLink
 import app.materialgram.core.ui.component.LocalOpenUsername
+import app.materialgram.core.ui.component.TelegramStar
+import app.materialgram.core.ui.component.TelegramStarText
 import app.materialgram.core.ui.format.formatStars
 import app.materialgram.feature.badge.ui.MaterialGramBadge
 import androidx.compose.runtime.mutableIntStateOf
@@ -858,7 +860,11 @@ internal fun ReactionsRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (r.customEmojiId == 0L) {
-                    BasicText(r.emoji, style = MaterialTheme.typography.labelLarge)
+                    if (r.paidStars > 0L || r.emoji == "⭐") {
+                        TelegramStar(Modifier.size(16.dp), reaction = true)
+                    } else {
+                        BasicText(r.emoji, style = MaterialTheme.typography.labelLarge)
+                    }
                 } else {
                     Box(Modifier.size(18.dp)) {
                         CustomEmojiView(
@@ -890,10 +896,11 @@ internal fun ReactionsRow(
                     fontWeight = if (r.chosen) FontWeight.SemiBold else FontWeight.Normal,
                 )
                 if (r.paidStars > 0L) {
-                    Text(
+                    TelegramStarText(
                         " · ⭐ ${formatStars(r.paidStars)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (r.chosen) chosenColor else contentColor.copy(alpha = 0.78f),
+                        maxLines = 1,
                     )
                 }
             }
@@ -925,7 +932,7 @@ internal fun DateChip(date: Int) {
 internal fun ServiceMessage(text: String) {
     Box(Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 24.dp), contentAlignment = Alignment.Center) {
         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-            Text(
+            TelegramStarText(
                 text,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.labelMedium,

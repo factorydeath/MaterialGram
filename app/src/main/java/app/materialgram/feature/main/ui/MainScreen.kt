@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,8 +61,10 @@ import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.ui.semantics.Role
@@ -245,6 +248,8 @@ fun MainScreen(
 ) {
     val glass by container.settings.glass.collectAsState()
     val chatPrefs by container.settings.chatPrefs.collectAsState()
+    val ownUserId by container.chatRepository.ownUserId.collectAsState()
+    val profileScope = androidx.compose.runtime.rememberCoroutineScope()
     val backdrop = rememberBackdropState()
     val badgeOn by container.settings.badge.collectAsState()
     val navOrderRaw by container.settings.navOrder.collectAsState()
@@ -745,6 +750,16 @@ fun MainScreen(
             onAddStory = { storyComposerOpen = true },
             searchOnTop = chatPrefs.searchOnTop,
             onSearch = { searching = true },
+            onOpenMyProfile = {
+                if (ownUserId != 0L) {
+                    onOpenProfile(ownUserId)
+                } else {
+                    profileScope.launch {
+                        val id = runCatching { container.chatRepository.loadProfile().id }.getOrNull()
+                        if (id != null && id != 0L) onOpenProfile(id)
+                    }
+                }
+            },
             backdrop = backdrop,
             glass = glass,
             topInset = topInset,
@@ -955,6 +970,7 @@ private fun GlassTopBar(
     onAddStory: () -> Unit,
     searchOnTop: Boolean,
     onSearch: () -> Unit,
+    onOpenMyProfile: (() -> Unit)? = null,
     backdrop: BackdropState,
     glass: GlassSettings,
     topInset: Dp,
@@ -1150,6 +1166,25 @@ private fun GlassTopBar(
                                         if (roundedTitle) it.copy(fontFamily = app.materialgram.core.ui.theme.roundedFamilyFor(tr(shownTitle))) else it
                                     },
                                 )
+                            }
+                            if (onOpenMyProfile != null && onBack == null) {
+                                FilledTonalButton(
+                                    onClick = onOpenMyProfile,
+                                    modifier = Modifier.height(40.dp),
+                                    shape = CircleShape,
+                                    contentPadding = PaddingValues(horizontal = 10.dp),
+                                ) {
+                                    Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        tr("Мой профиль"),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.widthIn(max = 88.dp),
+                                    )
+                                }
+                                Spacer(Modifier.width(4.dp))
                             }
                             if (canReadAll && onBack == null) {
                                 ExpressiveIconButton(onClick = onReadAll) {

@@ -3,6 +3,7 @@
 package app.materialgram.feature.chat.ui
 
 import app.materialgram.core.i18n.tr
+import app.materialgram.core.ui.component.TelegramStar
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.layout.positionOnScreen
@@ -124,6 +125,7 @@ private class MenuAction(
     val icon: ImageVector,
     val label: String,
     val danger: Boolean = false,
+    val star: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -218,7 +220,7 @@ fun MessageMenu(
         if (onPublicForwards != null) add(MenuAction(Icons.Filled.Share, tr("Публикации")) { onPublicForwards() })
         if (onStatistics != null) add(MenuAction(Icons.Filled.BarChart, tr("Статистика")) { onStatistics() })
         if (onGiveawayInfo != null) add(MenuAction(Icons.Filled.CardGiftcard, tr("Информация о розыгрыше")) { onGiveawayInfo() })
-        if (onPaidReaction != null) add(MenuAction(Icons.Filled.Stars, tr("Платная реакция")) { onPaidReaction() })
+        if (onPaidReaction != null) add(MenuAction(Icons.Filled.Stars, tr("Платная реакция"), star = true) { onPaidReaction() })
         if (canSave) add(MenuAction(Icons.Filled.Download, tr("Сохранить в галерею")) { onSave() })
         if (canSave && onExport != null) add(MenuAction(Icons.Filled.FolderOpen, tr("Сохранить в файлы")) { onExport() })
         if (onSaveToSaved != null) add(MenuAction(Icons.Filled.Bookmark, tr("В Избранное")) { onSaveToSaved() })
@@ -389,7 +391,11 @@ private fun ReactionBadgeIcon(
             )
         }
     } else if (ceId == null) {
-        Text(emoji, fontSize = sizeDp.sp)
+        if (emoji == "⭐") {
+            TelegramStar(Modifier.size(sizeDp.dp), reaction = true)
+        } else {
+            Text(emoji, fontSize = sizeDp.sp)
+        }
     }
 }
 
@@ -629,7 +635,11 @@ private fun MenuItem(action: MenuAction, shape: RoundedCornerShape, onClick: () 
             Modifier.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(action.icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
+            if (action.star) {
+                TelegramStar(Modifier.size(22.dp))
+            } else {
+                Icon(action.icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
+            }
             Spacer(Modifier.width(16.dp))
             Text(action.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         }

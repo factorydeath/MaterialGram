@@ -6,12 +6,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Stars
 import app.materialgram.core.ui.component.AppDialog
-import androidx.compose.material3.Icon
+import app.materialgram.core.ui.component.TelegramStar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
@@ -41,7 +40,7 @@ fun PaidReactionDialog(
 
     AppDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Filled.Stars, contentDescription = null) },
+        icon = { TelegramStar(Modifier.size(28.dp), reaction = true) },
         title = { Text("Платная реакция") },
         text = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {

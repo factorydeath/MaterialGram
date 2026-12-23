@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import app.materialgram.core.i18n.Text
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.ui.component.FileAvatar
+import app.materialgram.core.ui.component.TelegramStarText
 import app.materialgram.core.ui.format.formatStars
 import app.materialgram.feature.chat.data.FileState
 import kotlinx.coroutines.flow.Flow
@@ -57,7 +58,7 @@ fun ReactionPeopleDialog(
                         Text(tr("Реакции · {0}", state.total), style = MaterialTheme.typography.titleSmall)
                     }
                     if (state.paidStars > 0L) {
-                        Text("⭐ ${formatStars(state.paidStars)}", style = MaterialTheme.typography.titleSmall)
+                        TelegramStarText("⭐ ${formatStars(state.paidStars)}", style = MaterialTheme.typography.titleSmall)
                     }
                 }
                 state.loading -> Row(verticalAlignment = Alignment.CenterVertically) {

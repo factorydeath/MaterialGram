@@ -94,6 +94,7 @@ import app.materialgram.core.ui.component.Button
 import app.materialgram.core.ui.component.FileAvatar
 import app.materialgram.core.ui.component.LoadingIndicator
 import app.materialgram.core.ui.component.ReportErrorEffect
+import app.materialgram.core.ui.component.TelegramStarText
 import app.materialgram.core.ui.component.TextButton
 import app.materialgram.core.ui.glass.plateColor
 import app.materialgram.feature.chat.data.FileState
@@ -1743,7 +1744,7 @@ private fun SlowModeTab(
                 add {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Платные сообщения", style = MaterialTheme.typography.titleMedium)
-                        Text(
+                        TelegramStarText(
                             if (paidPrice > 0L) {
                                 tr("Отправка сообщения стоит ⭐ {0}.", paidPrice)
                             } else {

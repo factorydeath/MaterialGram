@@ -13,6 +13,8 @@ import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.VerifiedUser
 import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.res.painterResource
+import app.materialgram.R
 import app.materialgram.core.i18n.Text
 import app.materialgram.core.ui.component.ReportErrorEffect
 import androidx.compose.runtime.Composable
@@ -55,7 +57,7 @@ fun TelegramHubScreen(
     SettingsPageColumn(contentPadding) {
         SettingGroup {
             item { SettingRow("Telegram Premium", icon = Icons.Filled.Star, onClick = { onNavigate(SettingsPage.Premium) }) }
-            item { SettingRow("Звёзды Telegram", icon = Icons.Filled.Star, onClick = { onNavigate(SettingsPage.Stars) }) }
+            item { SettingRow("Звёзды Telegram", iconPainter = painterResource(R.drawable.ic_telegram_star), onClick = { onNavigate(SettingsPage.Stars) }) }
             item { SettingRow("Telegram для бизнеса", icon = Icons.Filled.Storefront, onClick = { onNavigate(SettingsPage.Business) }) }
             item { SettingRow("Отправить подарок", icon = Icons.Filled.CardGiftcard, onClick = onGift) }
         }

@@ -67,6 +67,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.materialgram.core.ui.component.TelegramStar
+import app.materialgram.core.ui.component.TelegramStarText
 import app.materialgram.core.ui.component.rememberFileBitmap
 import app.materialgram.core.ui.component.rememberMiniThumb
 import app.materialgram.core.ui.format.formatStars
@@ -197,7 +199,7 @@ private fun LockedPaidMedia(
                         .padding(horizontal = if (tile) 8.dp else 12.dp, vertical = if (tile) 3.dp else 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.Star, contentDescription = null, tint = Color(0xFFFFC107), modifier = Modifier.size(if (tile) 13.dp else 16.dp))
+                    TelegramStar(Modifier.size(if (tile) 13.dp else 16.dp))
                     Spacer(Modifier.width(3.dp))
                     Text(
                         formatStars(media.paidStars),
@@ -237,9 +239,9 @@ fun PaidMediaPurchaseDialog(
                 Text("Доступ откроется после оплаты. Звёзды спишутся с баланса Telegram.")
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Star, contentDescription = null, tint = Color(0xFFFFC107), modifier = Modifier.size(18.dp))
+                    TelegramStar(Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Стоимость: ${formatStars(media.paidStars)} ⭐", style = MaterialTheme.typography.titleMedium)
+                    TelegramStarText("Стоимость: ${formatStars(media.paidStars)} ⭐", style = MaterialTheme.typography.titleMedium)
                 }
                 if (error != null) {
                     Spacer(Modifier.height(10.dp))
@@ -252,9 +254,9 @@ fun PaidMediaPurchaseDialog(
                 if (buying) {
                     LoadingIndicator(Modifier.size(18.dp))
                 } else {
-                    Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(18.dp))
+                    TelegramStar(Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (media.paidStars > 0) "Купить за ${formatStars(media.paidStars)} ⭐" else "Купить")
+                    TelegramStarText(if (media.paidStars > 0) "Купить за ${formatStars(media.paidStars)} ⭐" else "Купить")
                 }
             }
         },

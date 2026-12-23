@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -572,10 +573,15 @@ fun RoundCameraLayer(
     val lifecycleOwner = LocalLifecycleOwner.current
     val scheme = MaterialTheme.colorScheme
     val rootView = LocalView.current
+    val density = LocalDensity.current
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
     var appeared by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { appeared = true }
-    val enter by animateFloatAsState(if (appeared) 1f else 0f, tween(180), label = "roundCameraEnter")
+    val enter by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0f,
+        animationSpec = tween(180, easing = RecordEnterEasing),
+        label = "roundCameraEnter",
+    )
 
     DisposableEffect(Unit) {
         val previousKeep = rootView.keepScreenOn
@@ -606,8 +612,6 @@ fun RoundCameraLayer(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.86f))
-            .graphicsLayer { alpha = enter }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
@@ -619,18 +623,27 @@ fun RoundCameraLayer(
                 }
             },
     ) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer { alpha = enter }
+                .background(Color.Black.copy(alpha = 0.86f)),
+        )
         BoxWithConstraints(
             Modifier.fillMaxSize().padding(top = topInset, bottom = bottomInset),
             contentAlignment = Alignment.Center,
         ) {
             val previewSize = minOf(maxWidth * 0.68f, maxHeight * 0.62f, 300.dp).coerceAtLeast(160.dp)
+            val halfHeightPx = with(density) { maxHeight.toPx() / 2f }
             Box(
                 Modifier
                     .size(previewSize + 28.dp)
                     .graphicsLayer {
-                        val s = 0.8f + 0.2f * enter
+                        val s = 0.1f + 0.9f * enter
                         scaleX = s
                         scaleY = s
+                        alpha = enter
+                        translationY = (1f - enter) * halfHeightPx
                     },
                 contentAlignment = Alignment.Center,
             ) {

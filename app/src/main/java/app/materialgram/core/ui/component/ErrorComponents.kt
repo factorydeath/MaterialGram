@@ -73,7 +73,7 @@ fun ErrorDialog(
                 Modifier.animateContentSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
+                TelegramStarText(
                     current.message,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

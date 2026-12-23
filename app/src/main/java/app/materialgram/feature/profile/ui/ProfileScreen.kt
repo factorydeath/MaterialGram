@@ -98,6 +98,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.Videocam
 import app.materialgram.core.ui.formatAnonymousPhone
@@ -155,6 +156,7 @@ import app.materialgram.core.ui.component.ProfileBanner
 import app.materialgram.core.ui.component.rememberFileBitmap
 import app.materialgram.core.ui.component.rememberMiniThumb
 import app.materialgram.core.ui.glass.SystemBarsGlass
+import app.materialgram.feature.account.data.AccountManager
 import app.materialgram.feature.badge.ui.LocalMaterialGramBanners
 import app.materialgram.feature.badge.ui.MaterialGramBadge
 import app.materialgram.feature.chat.data.FileState
@@ -164,6 +166,7 @@ import app.materialgram.feature.chat.data.MessageItem
 import app.materialgram.feature.chat.data.ProfileDetails
 import app.materialgram.feature.chat.data.ProfileKind
 import app.materialgram.feature.chat.data.SimilarChatItem
+import app.materialgram.feature.settings.AccountSwitcherSheet
 import app.materialgram.feature.settings.component.SectionLabel
 import app.materialgram.feature.settings.component.SettingGroup
 import app.materialgram.feature.settings.component.SettingRow
@@ -202,6 +205,7 @@ fun ProfileScreen(
     /** Открыть чат по id (например, только что созданный секретный чат). */
     onOpenChatId: ((chatId: Long) -> Unit)? = null,
     settings: SettingsRepository? = null,
+    accountManager: AccountManager? = null,
 ) {
     val state by viewModel.state.collectAsState()
     val chatPrefs = settings?.chatPrefs?.collectAsState()?.value
@@ -232,6 +236,7 @@ fun ProfileScreen(
     var showAccentColors by remember { mutableStateOf(false) }
     var showPublicChats by remember { mutableStateOf(false) }
     var showAutoDelete by remember { mutableStateOf(false) }
+    var showAccounts by remember { mutableStateOf(false) }
     var selectedGiftId by remember { mutableStateOf<String?>(null) }
     var collectibleDetails by remember { mutableStateOf<CollectibleDetails?>(null) }
     var collectibleLoading by remember { mutableStateOf(false) }
@@ -423,6 +428,14 @@ fun ProfileScreen(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 item { ProfileHeader(details, viewModel, onAvatarClick = { if (state.avatars.isNotEmpty()) showAvatars = true }, onAvatarLongClick = saveAvatar) }
+                if (details.isSelf && accountManager != null) {
+                    item(key = "accounts") {
+                        AccountSwitcherCard(
+                            accountManager = accountManager,
+                            onClick = { showAccounts = true },
+                        )
+                    }
+                }
                 item { ActionsGroup(actions) }
                 if (pinnedTrack != null) {
                     item(key = "pinned-music") {
@@ -681,6 +694,14 @@ fun ProfileScreen(
         ) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Назад"))
         }
+    }
+
+    if (showAccounts && accountManager != null) {
+        AccountSwitcherSheet(
+            accountManager = accountManager,
+            fileState = viewModel.chatRepository::fileState,
+            onDismiss = { showAccounts = false },
+        )
     }
 
     if (showEdit) {
@@ -1214,6 +1235,63 @@ private fun ProfileHeader(
                     textAlign = TextAlign.Center,
                 )
             }
+        }
+    }
+}
+
+/** Быстрый переход к списку аккаунтов из собственного профиля. */
+@Composable
+private fun AccountSwitcherCard(
+    accountManager: AccountManager,
+    onClick: () -> Unit,
+) {
+    val accounts by accountManager.accounts.collectAsState()
+    val activeId by accountManager.activeAccountId.collectAsState()
+    val active = accounts.firstOrNull { it.id == activeId }
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = scheme.surfaceContainerHigh,
+        contentColor = scheme.onSurface,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = scheme.primaryContainer,
+                contentColor = scheme.onPrimaryContainer,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.SwitchAccount, contentDescription = null, modifier = Modifier.size(22.dp))
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    tr("Аккаунты ({0})", accounts.size),
+                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    active?.name?.takeIf { it.isNotBlank() } ?: tr("Аккаунт"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = scheme.onSurfaceVariant,
+            )
         }
     }
 }

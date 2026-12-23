@@ -64,6 +64,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Surface
 import app.materialgram.core.ui.component.LoadingIndicator
+import app.materialgram.core.ui.component.TelegramStar
+import app.materialgram.core.ui.component.TelegramStarText
 import app.materialgram.core.ui.format.formatStars
 import app.materialgram.feature.gift.data.GiftRepository
 import app.materialgram.feature.gift.data.StarTransactionUi
@@ -72,6 +74,7 @@ import java.text.DateFormat
 import java.util.Date
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -107,7 +110,7 @@ internal fun openUrl(context: android.content.Context, url: String) {
 }
 
 @Composable
-private fun Hero(icon: ImageVector, title: String, subtitle: String) {
+private fun Hero(icon: ImageVector, title: String, subtitle: String, star: Boolean = false) {
     Column(
         Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -116,7 +119,11 @@ private fun Hero(icon: ImageVector, title: String, subtitle: String) {
             Modifier.size(96.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, null, Modifier.size(52.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            if (star) {
+                TelegramStar(Modifier.size(52.dp))
+            } else {
+                Icon(icon, null, Modifier.size(52.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
         }
         Spacer(Modifier.height(16.dp))
         Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -151,11 +158,12 @@ private fun StarBalanceCard(balance: Long?, loading: Boolean) {
                 .height(70.dp)
                 .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.Transparent))),
         )
-        Icon(
-            Icons.Filled.Star,
-            contentDescription = null,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 2.dp).size(108.dp),
-            tint = Color.White.copy(alpha = 0.18f),
+        TelegramStar(
+            Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 6.dp, bottom = 2.dp)
+                .size(108.dp)
+                .alpha(0.18f),
         )
         Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 20.dp, vertical = 20.dp)) {
             Text(
@@ -165,7 +173,7 @@ private fun StarBalanceCard(balance: Long?, loading: Boolean) {
             )
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(26.dp), tint = ink)
+                TelegramStar(Modifier.size(26.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
                     balance?.let { formatStars(it) } ?: "—",
@@ -215,7 +223,7 @@ private fun StarTransactionRow(tx: StarTransactionUi, fmt: DateFormat) {
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(
+                TelegramStarText(
                     tx.title,
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
@@ -236,12 +244,7 @@ private fun StarTransactionRow(tx: StarTransactionUi, fmt: DateFormat) {
                     color = accent,
                 )
                 Spacer(Modifier.width(2.dp))
-                Icon(
-                    Icons.Filled.Star,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                    tint = Color(0xFFFFB300),
-                )
+                TelegramStar(Modifier.size(14.dp))
             }
         }
     }
@@ -308,6 +311,7 @@ fun StarsScreen(
             Icons.Filled.Star,
             tr("Звёзды Telegram"),
             "Покупайте звёзды, отправляйте подарки и покупайте коллекционные NFT на маркете.",
+            star = true,
         )
         StarBalanceCard(balanceState, loading = !balanceSettled)
         Button(onClick = { showMarket = true }, enabled = giftRepository != null && chatRepository != null, modifier = Modifier.fillMaxWidth()) {
@@ -317,7 +321,7 @@ fun StarsScreen(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { openLink(PREMIUM_BOT) }, modifier = Modifier.weight(1f)) {
-                Text("Купить ⭐")
+                TelegramStarText("Купить ⭐")
             }
             OutlinedButton(onClick = onGift, modifier = Modifier.weight(1f)) {
                 Text("Подарить")

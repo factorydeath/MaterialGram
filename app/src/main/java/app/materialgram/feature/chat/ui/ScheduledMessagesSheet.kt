@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.materialgram.core.i18n.Text
 import app.materialgram.core.i18n.tr
+import app.materialgram.core.ui.component.TelegramStarText
 import app.materialgram.feature.chat.data.ScheduledItem
 import app.materialgram.feature.chat.data.SendSchedule
 import java.time.Instant
@@ -80,7 +81,7 @@ fun ScheduledMessagesSheet(
                         ) {
                             Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(
+                                    TelegramStarText(
                                         item.text.ifBlank { tr("Сообщение") },
                                         style = MaterialTheme.typography.bodyLarge,
                                         maxLines = 3,

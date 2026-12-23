@@ -72,6 +72,7 @@ import app.materialgram.core.ui.component.FileAvatar
 import app.materialgram.core.ui.component.LoadingIndicator
 import app.materialgram.core.ui.component.LocalOpenLink
 import app.materialgram.core.ui.component.OutlinedButton
+import app.materialgram.core.ui.component.TelegramStarText
 import app.materialgram.core.ui.component.rememberFileBitmap
 import app.materialgram.core.ui.format.formatStars
 import app.materialgram.core.ui.rememberDeviceTier
@@ -200,10 +201,10 @@ fun RecipientPickerDialog(
 
     AppDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        title = { TelegramStarText(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TelegramStarText(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },

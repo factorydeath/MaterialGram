@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.ui.component.LoadingIndicator
+import app.materialgram.core.ui.component.TelegramStar
 import app.materialgram.core.ui.component.TextButton
 import app.materialgram.core.ui.format.formatStars
 import app.materialgram.core.ui.DeviceTier
@@ -273,12 +274,7 @@ internal fun GiftTile(
                     horizontalArrangement = Arrangement.Center,
                 ) {
                     if (priceIsStars) {
-                        Icon(
-                            Icons.Filled.Star,
-                            contentDescription = null,
-                            tint = Color(0xFFFFD76A),
-                            modifier = Modifier.size(11.dp),
-                        )
+                        TelegramStar(Modifier.size(11.dp))
                         Spacer(Modifier.width(3.dp))
                     }
                     Text(

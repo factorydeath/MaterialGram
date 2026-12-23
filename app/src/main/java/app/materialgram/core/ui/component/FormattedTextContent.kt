@@ -49,6 +49,8 @@ fun FormattedTextContent(
     if (text.isEmpty()) return
     val blocks = remember(text, styles) { splitQuoteBlocks(text, styles) }
     val quoteColor = if (textColor != Color.Unspecified) textColor else linkColor
+    val starInline = rememberTelegramStarInlineMap()
+    val allInline = remember(inlineContent, starInline) { inlineContent + starInline }
     Column(modifier) {
         blocks.forEach { block ->
             key(block.start, block.end, block.quoted) {
@@ -76,6 +78,7 @@ fun FormattedTextContent(
                     onToggleSpoiler = onToggleSpoiler,
                     textColor = textColor,
                 )
+                val starAnnotated = remember(annotated) { annotated.withTelegramStars() }
                 if (block.quoted) {
                     Box(
                         Modifier
@@ -94,16 +97,16 @@ fun FormattedTextContent(
                             .padding(start = 10.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
                     ) {
                         BasicText(
-                            text = annotated,
+                            text = starAnnotated,
                             style = style,
-                            inlineContent = inlineContent,
+                            inlineContent = allInline,
                         )
                     }
                 } else {
                     BasicText(
-                        text = annotated,
+                        text = starAnnotated,
                         style = style,
-                        inlineContent = inlineContent,
+                        inlineContent = allInline,
                     )
                 }
             }

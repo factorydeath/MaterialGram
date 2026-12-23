@@ -59,6 +59,8 @@ import androidx.compose.ui.unit.dp
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.ui.component.Button
 import app.materialgram.core.ui.component.LoadingIndicator
+import app.materialgram.core.ui.component.TelegramStar
+import app.materialgram.core.ui.component.TelegramStarText
 import app.materialgram.core.ui.format.formatStars
 import app.materialgram.core.ui.DeviceTier
 import app.materialgram.core.ui.rememberDeviceTier
@@ -240,7 +242,7 @@ fun SendGiftSheet(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             ExpressiveCheckbox(checked = payUpgrade, onCheckedChange = { if (!sending) payUpgrade = it })
-                            Text(
+                            TelegramStarText(
                                 tr("Оплатить улучшение (+{0} ⭐)", formatStars(picked.upgradeStarCount)),
                                 style = MaterialTheme.typography.bodySmall,
                             )
@@ -260,7 +262,7 @@ fun SendGiftSheet(
                             Spacer(Modifier.width(8.dp))
                             Text(tr("Отправка…"))
                         } else {
-                            Text(tr("Отправить · ⭐ {0}", formatStars(totalStars)))
+                            TelegramStarText(tr("Отправить · ⭐ {0}", formatStars(totalStars)))
                         }
                     }
                 }
@@ -299,12 +301,7 @@ private fun SelectedGiftPreview(item: GiftCatalogItem, chatRepository: ChatRepos
                     overflow = TextOverflow.Ellipsis,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Filled.Star,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp),
-                    )
+                    TelegramStar(Modifier.size(14.dp))
                     Spacer(Modifier.width(3.dp))
                     Text(
                         formatStars(item.starCount),
@@ -323,7 +320,7 @@ private fun SelectedGiftPreview(item: GiftCatalogItem, chatRepository: ChatRepos
                     )
                 }
                 if (item.upgradeStarCount > 0L) {
-                    Text(
+                    TelegramStarText(
                         tr("Улучшение до NFT: +⭐ {0}", formatStars(item.upgradeStarCount)),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.tertiary,

@@ -1,7 +1,9 @@
 package app.materialgram.feature.chat.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -10,6 +12,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -65,6 +70,9 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 
+/** Плавное замедление в конце, как у DecelerateInterpolator в Telegram. */
+internal val RecordEnterEasing = CubicBezierEasing(0f, 0f, 0.2f, 1f)
+
 /** Панель записи вместо поля ввода: красная точка, таймер и подсказка/отмена. */
 @Composable
 internal fun RecordPanel(
@@ -84,6 +92,13 @@ internal fun RecordPanel(
         label = "recordDotPulse",
     )
     val dotColor = if (recording.cancelled) scheme.error else Color(0xFFE53935)
+    var appeared by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { appeared = true }
+    val enter by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0f,
+        animationSpec = tween(150, easing = RecordEnterEasing),
+        label = "recordPanelEnter",
+    )
     Surface(
         modifier = modifier.height(ComposerHeight),
         shape = RoundedCornerShape(24.dp),
@@ -92,15 +107,24 @@ internal fun RecordPanel(
     ) {
         Box(Modifier.fillMaxSize().padding(start = 12.dp, end = 32.dp)) {
             Row(
-                Modifier.align(Alignment.CenterStart),
+                Modifier
+                    .align(Alignment.CenterStart)
+                    .graphicsLayer {
+                        alpha = enter
+                        translationX = (1f - enter) * 20.dp.toPx()
+                    },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     Modifier
                         .size(10.dp)
+                        .graphicsLayer {
+                            scaleX = enter
+                            scaleY = enter
+                            alpha = enter * if (recording.cancelled) 1f else pulse
+                        }
                         .clip(CircleShape)
-                        .background(dotColor)
-                        .graphicsLayer { alpha = if (recording.cancelled) 1f else pulse },
+                        .background(dotColor),
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -112,7 +136,13 @@ internal fun RecordPanel(
                 )
             }
             Box(
-                Modifier.fillMaxSize().padding(start = 64.dp),
+                Modifier
+                    .fillMaxSize()
+                    .padding(start = 64.dp)
+                    .graphicsLayer {
+                        alpha = enter
+                        translationX = (1f - enter) * 20.dp.toPx()
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 when {
@@ -179,13 +209,20 @@ internal fun RecordCircleOverlay(
     val x = centerInRoot.x - rootOrigin.x - sizePx / 2f
     val y = centerInRoot.y - rootOrigin.y - sizePx / 2f
     var showLockHint by remember { mutableStateOf(true) }
-    LaunchedEffect(recording.locked, recording.cancelled) {
-        if (recording.locked || recording.cancelled) showLockHint = false
-    }
+    var appeared by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
+        appeared = true
         delay(2600)
         showLockHint = false
     }
+    LaunchedEffect(recording.locked, recording.cancelled) {
+        if (recording.locked || recording.cancelled) showLockHint = false
+    }
+    val controlsEnter by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0f,
+        animationSpec = tween(300, easing = RecordEnterEasing),
+        label = "recordControlsEnter",
+    )
     Box(
         modifier = modifier
             .offset { IntOffset(x.roundToInt(), y.roundToInt()) }
@@ -204,6 +241,11 @@ internal fun RecordCircleOverlay(
                     .align(Alignment.TopCenter)
                     .offset(y = (-34).dp + 10.dp * (1f - recording.lockProgress.coerceIn(0f, 1f)))
                     .size(36.dp)
+                    .graphicsLayer {
+                        scaleX = controlsEnter
+                        scaleY = controlsEnter
+                        alpha = controlsEnter
+                    }
                     .clip(RoundedCornerShape(18.dp))
                     .background(Color.Black.copy(alpha = 0.5f)),
                 contentAlignment = Alignment.Center,
@@ -258,12 +300,18 @@ private fun RecordCircle(
     LaunchedEffect(Unit) { appeared = true }
     val appear by animateFloatAsState(
         targetValue = if (appeared) 1f else 0f,
-        animationSpec = tween(180),
+        animationSpec = tween(300, easing = RecordEnterEasing),
         label = "recordCircleAppear",
+    )
+    val wavesEnter by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0f,
+        animationSpec = tween(400, easing = RecordEnterEasing),
+        label = "recordWavesEnter",
     )
     val color = if (recording.cancelled) scheme.error else scheme.primary
     val slide = recording.slideProgress.coerceIn(0f, 1f)
     val scale = appear * (if (recording.cancelled) 0.7f else 0.7f + 0.3f * slide)
+    val waveScale = scale * wavesEnter
     val iconState = when {
         recording.cancelled -> 2
         recording.locked -> 1
@@ -275,17 +323,17 @@ private fun RecordCircle(
             val center = Offset(size.width / 2f, size.height / 2f)
             val baseRadius = 41.dp.toPx()
             val level = amplitude().coerceIn(0f, 1f)
-            val waveAlpha = if (recording.cancelled) slide else 1f
+            val waveAlpha = (if (recording.cancelled) slide else 1f) * wavesEnter
             if (waveAlpha > 0.01f) {
                 drawBlob(
                     center = center,
-                    radius = (47.dp.toPx() + 8.dp.toPx() * level) * scale,
+                    radius = (47.dp.toPx() + 8.dp.toPx() * level) * waveScale,
                     phase = phase,
                     color = color.copy(alpha = 0.22f * waveAlpha),
                 )
                 drawBlob(
                     center = center,
-                    radius = (50.dp.toPx() + 6.dp.toPx() * level) * scale,
+                    radius = (50.dp.toPx() + 6.dp.toPx() * level) * waveScale,
                     phase = phase + 1.7f,
                     color = color.copy(alpha = 0.14f * waveAlpha),
                 )
@@ -296,7 +344,16 @@ private fun RecordCircle(
                 center = center,
             )
         }
-        Crossfade(targetState = iconState, animationSpec = tween(120), label = "recordIcon") { state ->
+        AnimatedContent(
+            targetState = iconState,
+            transitionSpec = {
+                (fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.4f))
+                    .togetherWith(fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.4f))
+                    .using(SizeTransform(clip = false))
+            },
+            contentAlignment = Alignment.Center,
+            label = "recordIcon",
+        ) { state ->
             val icon = when (state) {
                 1 -> Icons.AutoMirrored.Filled.Send
                 2 -> Icons.Filled.Close

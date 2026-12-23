@@ -601,6 +601,7 @@ fun MaterialGramNavHost(container: AppContainer) {
                         onOpenAdmin = { id -> navController.navigate("groupadmin/$id") },
                         onOpenChatId = { id -> navController.navigate("chat/$id") },
                         settings = container.settings,
+                        accountManager = container.accountManager,
                     )
                 }
                 composable(
@@ -720,6 +721,7 @@ private fun DetailPane(
                         onOpenAdmin = { id -> navController.navigate("groupadmin/$id") },
                         onOpenChatId = { id -> setStack(stack + DetailRoute.Chat(id)) },
                         settings = container.settings,
+                        accountManager = container.accountManager,
                     )
                 }
             }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CardGiftcard
 import app.materialgram.core.ui.component.AppDialog
+import app.materialgram.core.ui.component.TelegramStarText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -79,7 +80,7 @@ private fun InfoRow(label: String, value: String) {
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(12.dp))
-        Text(
+        TelegramStarText(
             value,
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.End,

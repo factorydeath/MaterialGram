@@ -32,12 +32,16 @@ import androidx.compose.material.icons.filled.PersonAdd
 import app.materialgram.core.ui.component.AppDialog
 import app.materialgram.core.ui.component.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberBottomSheetState
 import app.materialgram.core.i18n.Text
 import app.materialgram.core.ui.component.TextButton
 import androidx.compose.runtime.Composable
@@ -199,6 +203,29 @@ fun AccountManagerContent(
                     onClick = { removeTarget = null },
                         ) { Text("Отмена") }
             },
+        )
+    }
+}
+
+/** Нижняя панель со списком аккаунтов для экрана «Мой профиль». */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AccountSwitcherSheet(
+    accountManager: AccountManager,
+    fileState: (Int) -> Flow<FileState>,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        ),
+    ) {
+        AccountManagerContent(
+            accountManager = accountManager,
+            fileState = fileState,
+            onDismiss = onDismiss,
         )
     }
 }

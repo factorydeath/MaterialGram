@@ -76,6 +76,8 @@ import androidx.compose.ui.unit.sp
 import app.materialgram.core.settings.PlateArea
 import app.materialgram.core.ui.component.Avatar
 import app.materialgram.core.ui.component.LocalOpenLink
+import app.materialgram.core.ui.component.rememberTelegramStarInlineMap
+import app.materialgram.core.ui.component.withTelegramStars
 import app.materialgram.core.ui.chatplate.ChatPlateImage
 import app.materialgram.core.ui.chatplate.ChatPlateStore
 import app.materialgram.core.ui.DeviceTier
@@ -592,6 +594,8 @@ private fun ChatRow(
                 } else remember(singleLineClean, chat.lastMessageEmojis) {
                     annotatedWithCustomEmojis(singleLineClean, chat.lastMessageEmojis)
                 }
+                val starPreview = remember(previewText) { previewText.withTelegramStars() }
+                val starInline = rememberTelegramStarInlineMap()
                 if (draft.isEmpty() && chat.lastMessageEmojis.isNotEmpty()) {
                     val inlineContent = rememberEmojiInlineContent(
                         emojis = chat.lastMessageEmojis,
@@ -602,20 +606,21 @@ private fun ChatRow(
                         animated = rememberDeviceTier() != DeviceTier.Low,
                     )
                     BasicText(
-                        text = previewText,
+                        text = starPreview,
                         style = MaterialTheme.typography.bodyMedium.copy(color = secondary),
-                        inlineContent = inlineContent,
+                        inlineContent = inlineContent + starInline,
                         maxLines = if (lines >= 3) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
                 } else {
                     Text(
-                        previewText,
+                        starPreview,
                         style = MaterialTheme.typography.bodyMedium,
                         color = secondary,
                         maxLines = if (lines >= 3) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
+                        inlineContent = starInline,
                         modifier = Modifier.weight(1f),
                     )
                 }

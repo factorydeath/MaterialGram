@@ -51,6 +51,8 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import app.materialgram.core.ui.component.AppDialog
 import app.materialgram.core.ui.component.ExpressiveCheckbox
+import app.materialgram.core.ui.component.TelegramStar
+import app.materialgram.core.ui.component.TelegramStarText
 import app.materialgram.core.ui.format.formatStars
 import app.materialgram.core.ui.format.formatThousands
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -197,7 +199,7 @@ internal fun GiftDetailsContent(
         scope.launch {
             runCatching { block() }
                 .onSuccess {
-                    Toast.makeText(context, successToast, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, successToast.replace("⭐ ", ""), Toast.LENGTH_SHORT).show()
                     onMutated()
                     onBusyChange(false)
                     if (closeAfter) onClose()
@@ -429,7 +431,7 @@ internal fun GiftDetailsContent(
                                     ) {
                                         Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text(
+                                        TelegramStarText(
                                             if (profileGift.upgradeStarCount > 0L) tr("Улучшить до NFT · ⭐ {0}", formatStars(profileGift.upgradeStarCount))
                                             else tr("Улучшить до NFT"),
                                         )
@@ -444,9 +446,9 @@ internal fun GiftDetailsContent(
                                         },
                                         enabled = !busy,
                                     ) {
-                                        Icon(Icons.Filled.Star, null, Modifier.size(18.dp))
+                                        TelegramStar(Modifier.size(18.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text(tr("Обменять · ⭐ {0}", formatStars(profileGift.sellStarCount)))
+                                        TelegramStarText(tr("Обменять · ⭐ {0}", formatStars(profileGift.sellStarCount)))
                                     }
                                 }
                             }
@@ -511,7 +513,7 @@ internal fun GiftDetailsContent(
                             style = MaterialTheme.typography.labelSmall,
                             color = scheme.onSurfaceVariant,
                         )
-                        Text(
+                        TelegramStarText(
                             priceLabel,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
@@ -533,7 +535,7 @@ internal fun GiftDetailsContent(
             title = { Text(tr("Улучшить подарок до NFT")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
+                    TelegramStarText(
                         if (profileGift.upgradeStarCount > 0L) {
                             tr(
                                 "Улучшение превратит подарок в уникальный коллекционный NFT с моделью, узором и фоном. Стоимость: ⭐ {0}.",
@@ -578,7 +580,7 @@ internal fun GiftDetailsContent(
                     OutlinedTextField(
                         value = starsText,
                         onValueChange = { starsText = it.filter(Char::isDigit) },
-                        label = { Text(tr("Цена в ⭐")) },
+                        label = { TelegramStarText(tr("Цена в ⭐")) },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -795,7 +797,7 @@ private fun GiftHero(
                     }
                 }
             } else if (profileGift != null && profileGift.starCount > 0L) {
-                HeroChip(icon = Icons.Filled.Star, text = formatStars(profileGift.starCount))
+                HeroChip(star = true, text = formatStars(profileGift.starCount))
             }
         }
     }
@@ -805,6 +807,7 @@ private fun GiftHero(
 private fun HeroChip(
     text: String,
     icon: ImageVector? = null,
+    star: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     Surface(
@@ -817,11 +820,14 @@ private fun HeroChip(
             Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (icon != null) {
+            if (star) {
+                TelegramStar(Modifier.size(11.dp))
+                Spacer(Modifier.width(4.dp))
+            } else if (icon != null) {
                 Icon(icon, null, tint = Color(0xFFFFD76A), modifier = Modifier.size(11.dp))
                 Spacer(Modifier.width(4.dp))
             }
-            Text(
+            TelegramStarText(
                 text,
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White,
@@ -873,7 +879,7 @@ private fun MarketValueSection(info: UpgradedGiftValueUi) {
             }
         }
         if (info.lastSalePrice > 0L) {
-            Text(
+            TelegramStarText(
                 tr("Последняя продажа: {0}", formatMarketPrice(info.currency, info.lastSalePrice)) +
                     if (info.lastSaleDate > 0) " · " + DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(info.lastSaleDate * 1000L)) else "",
                 style = MaterialTheme.typography.labelSmall,
@@ -895,7 +901,7 @@ private fun MarketStatTile(label: String, value: String, modifier: Modifier = Mo
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(
+            TelegramStarText(
                 value,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
@@ -1019,7 +1025,7 @@ internal fun AttributeTable(
                     Text(k, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                     Spacer(Modifier.width(8.dp))
                     Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
+                        TelegramStarText(
                             v,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,

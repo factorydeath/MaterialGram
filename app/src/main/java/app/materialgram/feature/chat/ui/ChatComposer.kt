@@ -8,8 +8,9 @@ package app.materialgram.feature.chat.ui
 
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -27,6 +28,9 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.spring
@@ -115,6 +119,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.pointerInput
@@ -125,12 +133,23 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.materialgram.R
 import app.materialgram.core.i18n.Text
 import app.materialgram.core.i18n.tr
+import com.airbnb.lottie.AsyncUpdates
+import com.airbnb.lottie.LottieProperty
+import com.airbnb.lottie.RenderMode
+import com.airbnb.lottie.SimpleColorFilter
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.rememberLottieComposition
+import com.airbnb.lottie.compose.rememberLottieDynamicProperties
+import com.airbnb.lottie.compose.rememberLottieDynamicProperty
 import app.materialgram.core.ui.Haptics
 import app.materialgram.core.ui.component.CustomEmojiSpan
 import app.materialgram.core.ui.component.FileAvatar
 import app.materialgram.core.ui.component.LoadingIndicator
+import app.materialgram.core.ui.component.TelegramStarText
 import app.materialgram.core.ui.component.TextButton
 import app.materialgram.feature.chat.data.ChatRepository.InlineQueryButton
 import app.materialgram.feature.chat.data.ChatRepository.InlineResultItem
@@ -459,7 +478,9 @@ internal fun Composer(
     val hasText = draft.text.isNotBlank()
     // Пустую подпись к медиа можно отправить в режиме правки — это удаляет подпись.
     val canSubmit = hasText || (mode is ComposerMode.Edit && mode.message.media != null)
-    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val density = LocalDensity.current
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val inputSlidePx = with(density) { 20.dp.roundToPx() }
 
     Surface(
         color = Color.Transparent,
@@ -553,7 +574,7 @@ internal fun Composer(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
+                            TelegramStarText(
                                 preview,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White.copy(alpha = 0.80f),
@@ -598,157 +619,176 @@ internal fun Composer(
                 Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
-                if (recording != null) {
-                    RecordPanel(
-                        recording = recording,
-                        elapsedMs = recordElapsedMs,
-                        onCancel = onRecordCancel,
-                        modifier = Modifier.weight(1f),
-                    )
-                } else {
-                    if (botMenu != null) {
-                        FilledIconButton(
-                            onClick = { onOpenBotMenu(botMenu) },
-                            modifier = Modifier.size(ComposerHeight),
-                            shape = CircleShape,
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = scheme.primaryContainer,
-                                contentColor = scheme.onPrimaryContainer,
-                            ),
-                        ) {
-                            Icon(Icons.Filled.SmartButton, botMenu.text)
-                        }
-                        Spacer(Modifier.size(6.dp))
-                    }
-                    FilledIconButton(
-                        onClick = onAttach,
-                        modifier = Modifier.size(ComposerHeight),
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = Color.Black.copy(alpha = 0.5f),
-                            contentColor = Color.White,
-                        ),
-                    ) {
-                        Icon(Icons.Filled.AttachFile, tr("Прикрепить"))
-                    }
-
-                    Spacer(Modifier.size(6.dp))
-
-                    val currentDraft by rememberUpdatedState(draft)
-                    val currentOnDraft by rememberUpdatedState(onDraft)
-                    TextField(
-                        value = draft,
-                        onValueChange = onDraft,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = ComposerHeight)
-                            .onFocusChanged { if (it.isFocused) onFieldFocus() }
-                            .appendTextContextMenuComponents {
-                                if (!currentDraft.selection.collapsed) {
-                                    separator()
-                                    item(key = "fmt_bold", label = tr("Жирный")) {
-                                        currentOnDraft(wrapSelectionWithMarker(currentDraft, "**"))
-                                        close()
-                                    }
-                                    item(key = "fmt_italic", label = tr("Курсив")) {
-                                        currentOnDraft(wrapSelectionWithMarker(currentDraft, "__"))
-                                        close()
-                                    }
-                                    item(key = "fmt_underline", label = tr("Подчёркнутый")) {
-                                        currentOnDraft(wrapSelectionWithMarker(currentDraft, "++"))
-                                        close()
-                                    }
-                                    item(key = "fmt_strike", label = tr("Зачёркнутый")) {
-                                        currentOnDraft(wrapSelectionWithMarker(currentDraft, "~~"))
-                                        close()
-                                    }
-                                    item(key = "fmt_mono", label = tr("Моноширинный")) {
-                                        currentOnDraft(wrapSelectionWithMarker(currentDraft, "`"))
-                                        close()
-                                    }
-                                    item(key = "fmt_spoiler", label = tr("Спойлер")) {
-                                        currentOnDraft(wrapSelectionWithMarker(currentDraft, "||"))
-                                        close()
-                                    }
-                                    item(key = "fmt_quote", label = tr("Цитата")) {
-                                        currentOnDraft(quoteSelectionLines(currentDraft))
-                                        close()
-                                    }
-                                    item(key = "fmt_plain", label = tr("Обычный")) {
-                                        currentOnDraft(stripSelectionFormatting(currentDraft))
-                                        close()
-                                    }
-                                }
-                            },
-                        placeholder = {
-                            Text(
-                                if (paidStars > 0) tr("Сообщение · {0} ★", paidStars)
-                                else (placeholderOverride ?: tr("Сообщение")),
+                Box(Modifier.weight(1f)) {
+                    AnimatedContent(
+                        targetState = recording != null,
+                        transitionSpec = {
+                            (fadeIn(tween(150)) + slideInHorizontally(tween(150)) { inputSlidePx })
+                                .togetherWith(fadeOut(tween(150)) + slideOutHorizontally(tween(150)) { inputSlidePx })
+                                .using(SizeTransform(clip = false))
+                        },
+                        contentAlignment = Alignment.BottomStart,
+                        label = "composerRecordPanel",
+                    ) { isRecording ->
+                        val rec = recording
+                        if (isRecording && rec != null) {
+                            RecordPanel(
+                                recording = rec,
+                                elapsedMs = recordElapsedMs,
+                                onCancel = onRecordCancel,
+                                modifier = Modifier.fillMaxWidth(),
                             )
-                        },
-                        shape = RoundedCornerShape(24.dp),
-                        maxLines = 6,
-                        keyboardOptions = if (enterToSend) KeyboardOptions(imeAction = ImeAction.Send) else KeyboardOptions.Default,
-                        keyboardActions = if (enterToSend) KeyboardActions(onSend = { if (canSubmit) onSend() }) else KeyboardActions.Default,
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Black.copy(alpha = 0.5f),
-                            unfocusedContainerColor = Color.Black.copy(alpha = 0.5f),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            focusedPlaceholderColor = Color.White.copy(alpha = 0.6f),
-                            unfocusedPlaceholderColor = Color.White.copy(alpha = 0.6f),
-                            focusedLeadingIconColor = Color.White.copy(alpha = 0.7f),
-                            unfocusedLeadingIconColor = Color.White.copy(alpha = 0.7f),
-                            focusedTrailingIconColor = Color.White.copy(alpha = 0.75f),
-                            unfocusedTrailingIconColor = Color.White.copy(alpha = 0.75f),
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            disabledIndicatorColor = Color.Transparent,
-                        ),
-                        trailingIcon = if (hasReplyKeyboard || hasBotCommands) ({
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (hasBotCommands) {
-                                    IconButton(onClick = onToggleBotCommands, modifier = Modifier.size(40.dp)) {
-                                        Icon(
-                                            Icons.Filled.Terminal,
-                                            tr("Команды"),
-                                            tint = if (botCommandsOpen) scheme.primary else Color.White.copy(alpha = 0.75f),
-                                            modifier = Modifier.size(20.dp),
-                                        )
+                        } else {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Bottom,
+                            ) {
+                                if (botMenu != null) {
+                                    FilledIconButton(
+                                        onClick = { onOpenBotMenu(botMenu) },
+                                        modifier = Modifier.size(ComposerHeight),
+                                        shape = CircleShape,
+                                        colors = IconButtonDefaults.filledIconButtonColors(
+                                            containerColor = scheme.primaryContainer,
+                                            contentColor = scheme.onPrimaryContainer,
+                                        ),
+                                    ) {
+                                        Icon(Icons.Filled.SmartButton, botMenu.text)
                                     }
+                                    Spacer(Modifier.size(6.dp))
                                 }
-                                if (hasReplyKeyboard) {
-                                    IconButton(onClick = onToggleReplyKeyboard, modifier = Modifier.size(40.dp)) {
-                                        Icon(
-                                            if (replyKeyboardOpen) Icons.Filled.Keyboard else Icons.Filled.SmartButton,
-                                            tr("Клавиатура бота"),
-                                            tint = if (replyKeyboardOpen) scheme.primary else Color.White.copy(alpha = 0.75f),
-                                            modifier = Modifier.size(20.dp),
+                                FilledIconButton(
+                                    onClick = onAttach,
+                                    modifier = Modifier.size(ComposerHeight),
+                                    shape = CircleShape,
+                                    colors = IconButtonDefaults.filledIconButtonColors(
+                                        containerColor = Color.Black.copy(alpha = 0.5f),
+                                        contentColor = Color.White,
+                                    ),
+                                ) {
+                                    Icon(Icons.Filled.AttachFile, tr("Прикрепить"))
+                                }
+
+                                Spacer(Modifier.size(6.dp))
+
+                                val currentDraft by rememberUpdatedState(draft)
+                                val currentOnDraft by rememberUpdatedState(onDraft)
+                                TextField(
+                                    value = draft,
+                                    onValueChange = onDraft,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = ComposerHeight)
+                                        .onFocusChanged { if (it.isFocused) onFieldFocus() }
+                                        .appendTextContextMenuComponents {
+                                            if (!currentDraft.selection.collapsed) {
+                                                separator()
+                                                item(key = "fmt_bold", label = tr("Жирный")) {
+                                                    currentOnDraft(wrapSelectionWithMarker(currentDraft, "**"))
+                                                    close()
+                                                }
+                                                item(key = "fmt_italic", label = tr("Курсив")) {
+                                                    currentOnDraft(wrapSelectionWithMarker(currentDraft, "__"))
+                                                    close()
+                                                }
+                                                item(key = "fmt_underline", label = tr("Подчёркнутый")) {
+                                                    currentOnDraft(wrapSelectionWithMarker(currentDraft, "++"))
+                                                    close()
+                                                }
+                                                item(key = "fmt_strike", label = tr("Зачёркнутый")) {
+                                                    currentOnDraft(wrapSelectionWithMarker(currentDraft, "~~"))
+                                                    close()
+                                                }
+                                                item(key = "fmt_mono", label = tr("Моноширинный")) {
+                                                    currentOnDraft(wrapSelectionWithMarker(currentDraft, "`"))
+                                                    close()
+                                                }
+                                                item(key = "fmt_spoiler", label = tr("Спойлер")) {
+                                                    currentOnDraft(wrapSelectionWithMarker(currentDraft, "||"))
+                                                    close()
+                                                }
+                                                item(key = "fmt_quote", label = tr("Цитата")) {
+                                                    currentOnDraft(quoteSelectionLines(currentDraft))
+                                                    close()
+                                                }
+                                                item(key = "fmt_plain", label = tr("Обычный")) {
+                                                    currentOnDraft(stripSelectionFormatting(currentDraft))
+                                                    close()
+                                                }
+                                            }
+                                        },
+                                    placeholder = {
+                                        TelegramStarText(
+                                            if (paidStars > 0) tr("Сообщение · {0} ★", paidStars)
+                                            else (placeholderOverride ?: tr("Сообщение")),
                                         )
-                                    }
-                                }
-                            }
-                        }) else null,
-                        leadingIcon = {
-                            // Иконка смещена правее без изменения раскладки: текст остаётся на месте.
-                            IconButton(onClick = onTogglePicker, modifier = Modifier.offset(x = 3.dp)) {
-                                AnimatedContent(
-                                    targetState = pickerOpen,
-                                    transitionSpec = {
-                                        (fadeIn(tween(160, delayMillis = 70)) + scaleIn(spring(0.6f, 500f), initialScale = 0.5f))
-                                            .togetherWith(fadeOut(tween(70)) + scaleOut(tween(70), targetScale = 0.5f))
-                                            .using(SizeTransform(clip = false))
                                     },
-                                    label = "pickerToggleIcon",
-                                ) { open ->
-                                    Icon(
-                                        if (open) Icons.Filled.Keyboard else Icons.Filled.EmojiEmotions,
-                                        tr(if (open) "Клавиатура" else "Эмодзи"),
-                                    )
-                                }
+                                    shape = RoundedCornerShape(24.dp),
+                                    maxLines = 6,
+                                    keyboardOptions = if (enterToSend) KeyboardOptions(imeAction = ImeAction.Send) else KeyboardOptions.Default,
+                                    keyboardActions = if (enterToSend) KeyboardActions(onSend = { if (canSubmit) onSend() }) else KeyboardActions.Default,
+                                    colors = TextFieldDefaults.colors(
+                                        focusedContainerColor = Color.Black.copy(alpha = 0.5f),
+                                        unfocusedContainerColor = Color.Black.copy(alpha = 0.5f),
+                                        focusedTextColor = Color.White,
+                                        unfocusedTextColor = Color.White,
+                                        focusedPlaceholderColor = Color.White.copy(alpha = 0.6f),
+                                        unfocusedPlaceholderColor = Color.White.copy(alpha = 0.6f),
+                                        focusedLeadingIconColor = Color.White.copy(alpha = 0.7f),
+                                        unfocusedLeadingIconColor = Color.White.copy(alpha = 0.7f),
+                                        focusedTrailingIconColor = Color.White.copy(alpha = 0.75f),
+                                        unfocusedTrailingIconColor = Color.White.copy(alpha = 0.75f),
+                                        focusedIndicatorColor = Color.Transparent,
+                                        unfocusedIndicatorColor = Color.Transparent,
+                                        disabledIndicatorColor = Color.Transparent,
+                                    ),
+                                    trailingIcon = if (hasReplyKeyboard || hasBotCommands) ({
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (hasBotCommands) {
+                                                IconButton(onClick = onToggleBotCommands, modifier = Modifier.size(40.dp)) {
+                                                    Icon(
+                                                        Icons.Filled.Terminal,
+                                                        tr("Команды"),
+                                                        tint = if (botCommandsOpen) scheme.primary else Color.White.copy(alpha = 0.75f),
+                                                        modifier = Modifier.size(20.dp),
+                                                    )
+                                                }
+                                            }
+                                            if (hasReplyKeyboard) {
+                                                IconButton(onClick = onToggleReplyKeyboard, modifier = Modifier.size(40.dp)) {
+                                                    Icon(
+                                                        if (replyKeyboardOpen) Icons.Filled.Keyboard else Icons.Filled.SmartButton,
+                                                        tr("Клавиатура бота"),
+                                                        tint = if (replyKeyboardOpen) scheme.primary else Color.White.copy(alpha = 0.75f),
+                                                        modifier = Modifier.size(20.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }) else null,
+                                    leadingIcon = {
+                                        // Иконка смещена правее без изменения раскладки: текст остаётся на месте.
+                                        IconButton(onClick = onTogglePicker, modifier = Modifier.offset(x = 3.dp)) {
+                                            AnimatedContent(
+                                                targetState = pickerOpen,
+                                                transitionSpec = {
+                                                    (fadeIn(tween(160, delayMillis = 70)) + scaleIn(spring(0.6f, 500f), initialScale = 0.5f))
+                                                        .togetherWith(fadeOut(tween(70)) + scaleOut(tween(70), targetScale = 0.5f))
+                                                        .using(SizeTransform(clip = false))
+                                                },
+                                                label = "pickerToggleIcon",
+                                            ) { open ->
+                                                Icon(
+                                                    if (open) Icons.Filled.Keyboard else Icons.Filled.EmojiEmotions,
+                                                    tr(if (open) "Клавиатура" else "Эмодзи"),
+                                                )
+                                            }
+                                        }
+                                    },
+                                )
                             }
-                        },
-                    )
+                        }
+                    }
                 }
 
                 Spacer(Modifier.size(8.dp))
@@ -855,42 +895,34 @@ internal fun Composer(
                         .then(sendOptionsGesture),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (recording == null) {
-                        FilledIconButton(
-                            onClick = {
-                                when (kind) {
-                                    // Голосовое и кружок живут в holdGesture: тап переключает режим, удержание пишет.
-                                    ComposerButtonKind.Round, ComposerButtonKind.Voice -> {}
-                                    else -> if (canSubmit) onSend()
-                                }
-                            },
-                            modifier = Modifier.size(ComposerHeight),
-                            shape = CircleShape,
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = scheme.primary,
-                                contentColor = scheme.onPrimary,
-                            ),
-                        ) {
-                            Crossfade(targetState = kind, animationSpec = tween(120), label = "composerIcon") { k ->
-                                Icon(
-                                    when (k) {
-                                        ComposerButtonKind.Confirm -> Icons.Filled.Check
-                                        ComposerButtonKind.Send -> Icons.AutoMirrored.Filled.Send
-                                        ComposerButtonKind.Round -> Icons.Filled.Videocam
-                                        ComposerButtonKind.Voice -> Icons.Filled.Mic
-                                    },
-                                    contentDescription = tr(
-                                        when (k) {
-                                            ComposerButtonKind.Confirm, ComposerButtonKind.Send -> "Отправить"
-                                            ComposerButtonKind.Round -> "Видеосообщение"
-                                            ComposerButtonKind.Voice -> "Голосовое сообщение"
-                                        },
-                                    ),
-                                )
+                    val buttonAlpha by animateFloatAsState(
+                        targetValue = if (recording == null) 1f else 0f,
+                        animationSpec = tween(150, easing = RecordEnterEasing),
+                        label = "recordButtonAlpha",
+                    )
+                    FilledIconButton(
+                        onClick = {
+                            when (kind) {
+                                // Голосовое и кружок живут в holdGesture: тап переключает режим, удержание пишет.
+                                ComposerButtonKind.Round, ComposerButtonKind.Voice -> {}
+                                else -> if (canSubmit) onSend()
                             }
-                        }
-                    } else {
-                        Spacer(Modifier.size(ComposerHeight))
+                        },
+                        modifier = Modifier
+                            .size(ComposerHeight)
+                            .graphicsLayer {
+                                alpha = buttonAlpha
+                                val s = 0.85f + 0.15f * buttonAlpha
+                                scaleX = s
+                                scaleY = s
+                            },
+                        shape = CircleShape,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = scheme.primary,
+                            contentColor = scheme.onPrimary,
+                        ),
+                    ) {
+                        ComposerButtonIcon(kind = kind, roundMode = roundMode)
                     }
                     DropdownMenu(
                         expanded = sendMenuOpen,
@@ -928,6 +960,82 @@ internal fun Composer(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ComposerButtonIcon(kind: ComposerButtonKind, roundMode: Boolean) {
+    val recordMode = kind == ComposerButtonKind.Voice || kind == ComposerButtonKind.Round
+    AnimatedContent(
+        targetState = recordMode,
+        transitionSpec = {
+            (fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.6f))
+                .togetherWith(fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.6f))
+                .using(SizeTransform(clip = false))
+        },
+        contentAlignment = Alignment.Center,
+        label = "composerButtonIcon",
+    ) { isRecordMode ->
+        if (isRecordMode) {
+            RecordModeIcon(roundMode = roundMode, modifier = Modifier.size(24.dp))
+        } else {
+            Icon(
+                if (kind == ComposerButtonKind.Confirm) Icons.Filled.Check else Icons.AutoMirrored.Filled.Send,
+                contentDescription = tr("Отправить"),
+            )
+        }
+    }
+}
+
+/** Мини-анимация переключения «голосовое ↔ кружок» из Exteragram: Lottie voice_and_video, 500 мс. */
+@Composable
+private fun RecordModeIcon(roundMode: Boolean, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val compositionResult = rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.voice_and_video))
+    val composition = compositionResult.value
+    val progress = remember { Animatable(if (roundMode) 0f else 0.5f) }
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(roundMode) {
+        if (first) {
+            first = false
+            progress.snapTo(if (roundMode) 0f else 0.5f)
+            return@LaunchedEffect
+        }
+        val start = if (roundMode) {
+            progress.value.takeIf { it in 0.5f..1f } ?: 0.5f
+        } else {
+            progress.value.takeIf { it in 0f..0.5f } ?: 0f
+        }
+        val target = if (roundMode) 1f else 0.5f
+        progress.snapTo(start)
+        progress.animateTo(target, tween(500, easing = LinearEasing))
+    }
+    val description = tr(if (roundMode) "Видеосообщение" else "Голосовое сообщение")
+    if (composition != null) {
+        val dynamicProperties = rememberLottieDynamicProperties(
+            rememberLottieDynamicProperty(
+                LottieProperty.COLOR_FILTER,
+                SimpleColorFilter(scheme.onPrimary.toArgb()),
+                "**",
+            ),
+        )
+        LottieAnimation(
+            composition = composition,
+            progress = { progress.value },
+            modifier = modifier.semantics { contentDescription = description },
+            dynamicProperties = dynamicProperties,
+            asyncUpdates = AsyncUpdates.DISABLED,
+            safeMode = true,
+            renderMode = RenderMode.SOFTWARE,
+            applyShadowToLayers = false,
+        )
+    } else {
+        Icon(
+            if (roundMode) Icons.Filled.Videocam else Icons.Filled.Mic,
+            contentDescription = description,
+            tint = scheme.onPrimary,
+            modifier = modifier,
+        )
     }
 }
 

@@ -3877,6 +3877,7 @@ class ChatRepository(
     /** Текущий пользователь. */
     suspend fun loadProfile(): ProfileItem {
         val me = client.getMe().getOrThrow()
+        _ownUserId.value = me.id
         val avatar = me.profilePhoto?.big ?: me.profilePhoto?.small
         if (avatar != null) {
             track(avatar)

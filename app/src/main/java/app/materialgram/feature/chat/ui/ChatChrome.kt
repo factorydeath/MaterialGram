@@ -85,6 +85,8 @@ import app.materialgram.core.i18n.tr
 import app.materialgram.core.ui.component.CustomEmojiSpan
 import app.materialgram.core.ui.component.FileAvatar
 import app.materialgram.core.ui.component.TextButton
+import app.materialgram.core.ui.component.rememberTelegramStarInlineMap
+import app.materialgram.core.ui.component.withTelegramStars
 import app.materialgram.feature.badge.ui.MaterialGramBadge
 import kotlinx.coroutines.flow.Flow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -425,8 +427,11 @@ internal fun PinnedMessagesSheet(
             Spacer(Modifier.height(8.dp))
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                 items(items, key = { it.id }, contentType = { "pin" }) { pin ->
-                    val annotated = remember(pin.text, pin.emojis) { annotatedWithCustomEmojis(pin.text, pin.emojis) }
+                    val annotated = remember(pin.text, pin.emojis) {
+                        annotatedWithCustomEmojis(pin.text, pin.emojis).withTelegramStars()
+                    }
                     val inline = rememberEmojiInlineContent(pin.emojis, viewModel, 14.sp, viewModel.animateEmoji)
+                    val starInline = rememberTelegramStarInlineMap()
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -438,7 +443,7 @@ internal fun PinnedMessagesSheet(
                         BasicText(
                             text = annotated,
                             style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                            inlineContent = inline,
+                            inlineContent = inline + starInline,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),

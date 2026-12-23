@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -134,6 +135,21 @@ private fun SettingIconTile(icon: ImageVector) {
     }
 }
 
+@Composable
+private fun SettingIconTile(painter: Painter) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        Modifier.size(40.dp).clip(CircleShape).background(scheme.secondaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.foundation.Image(
+            painter = painter,
+            contentDescription = null,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
 /**
  * Строка настроек: название, пояснение, необязательные иконка, значение справа, элемент справа и блок под текстом.
  * [belowFullWidth] = true — блок [below] занимает всю ширину строки (ползунки, группы кнопок), а не колонку текста.
@@ -144,6 +160,7 @@ fun SettingRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     icon: ImageVector? = null,
+    iconPainter: Painter? = null,
     iconImage: androidx.compose.ui.graphics.ImageBitmap? = null,
     leading: (@Composable () -> Unit)? = null,
     value: String? = null,
@@ -164,6 +181,7 @@ fun SettingRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             when {
                 leading != null -> leading()
+                iconPainter != null -> SettingIconTile(iconPainter)
                 iconImage != null -> androidx.compose.foundation.Image(
                     iconImage, null,
                     Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape),
