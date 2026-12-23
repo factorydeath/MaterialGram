@@ -18,8 +18,6 @@ import app.materialgram.core.telegram.getOrThrow
 import app.materialgram.core.telegram.okOrNull
 import app.materialgram.feature.badge.data.MaterialGramBadge
 import app.materialgram.feature.badge.data.MaterialGramBanner
-import app.materialgram.plugin.NativePluginManager
-import app.materialgram.plugin.PluginMessage
 import app.materialgram.feature.browser.instantview.InstantViewPage
 import app.materialgram.feature.browser.instantview.mapInstantView
 import dev.g000sha256.tdl.TdlResult
@@ -280,7 +278,6 @@ class ChatRepository(
     private val settings: SettingsRepository,
     private val spy: SpyStore,
     private val context: Context,
-    private val plugins: NativePluginManager? = null,
 ) {
     private val client get() = telegram.client
 
@@ -923,7 +920,6 @@ class ChatRepository(
                 scope.launch { preloadCustomEmojisForMessages(listOf(item)) }
             }
             _newMessages.tryEmit(item)
-            plugins?.emitMessageReceived(PluginMessage.from(item, update.message.content))
             onSpyMessage(item)
         }
         client.messageInteractionInfoUpdates.collectSafe("interactionInfo") { update ->
@@ -970,7 +966,6 @@ class ChatRepository(
             sentIdMap[update.oldMessageId] = update.message.id
             if (sentIdMap.size > 4096) sentIdMap.clear()
             val sent = update.message.toItem()
-            plugins?.emitMessageSent(PluginMessage.from(sent, update.message.content), update.oldMessageId)
             _sendSucceeded.tryEmit(
                 SendSucceededEvent(update.message.chatId, update.oldMessageId, sent),
             )
@@ -993,7 +988,6 @@ class ChatRepository(
                 io { spy.markDeleted(update.chatId, rest, now()) }
             } else emptySet()
             _deletions.tryEmit(DeleteEvent(update.chatId, kept, ids.toSet() - kept))
-            plugins?.emitMessageDeleted(update.chatId, ids)
         }
         client.messageContentUpdates.collectSafe("messageContent") { update ->
             val content = update.newContent
@@ -1018,14 +1012,6 @@ class ChatRepository(
                     styles = stylesOf(content),
                 ),
             )
-            plugins?.events?.emit("message_edited", linkedMapOf(
-                "chat_id" to update.chatId,
-                "message_id" to update.messageId,
-                "text" to text,
-                "type" to content.javaClass.simpleName.removePrefix("Message"),
-                "content" to app.materialgram.plugin.TdObjectMapper.toMap(content),
-                "media" to media?.let { m -> linkedMapOf("kind" to m.kind.name, "file_id" to m.fileId, "preview_file_id" to m.previewFileId, "width" to m.width, "height" to m.height, "name" to m.name, "mime_type" to m.mimeType, "size" to m.size, "duration" to m.duration) },
-            ))
         }
         client.chatReadOutboxUpdates.collectSafe("chatReadOutbox") { update ->
             if (!chatStates.value.containsKey(update.chatId)) {
@@ -2318,7 +2304,6 @@ class ChatRepository(
         chatId: Long,
         rawText: String,
         replyToId: Long? = null,
-        fromPlugin: Boolean = false,
         /** Упоминания людей без username: текст «@Имя» → id пользователя. */
         mentions: Map<String, Long> = emptyMap(),
         /** Премиум-эмодзи в тексте (offset/length в символах [rawText]). */
@@ -2334,15 +2319,8 @@ class ChatRepository(
         /** Эффект сообщения (id из availableMessageEffects); 0 — без эффекта. */
         effectId: Long = 0L,
     ) {
-        // Плагинные отправки идут мимо хука, иначе плагин зациклится на собственных сообщениях.
-        val pluginText = if (fromPlugin) null else plugins?.beforeSend(chatId, rawText, replyToId)
-        if (plugins != null && !fromPlugin && pluginText == null) {
-            error(tr("Плагин заблокировал отправку сообщения"))
-        }
-        val text = pluginText ?: rawText
-        val formatted = if (text == rawText) {
-            buildFormattedText(text, mentions, customEmojis, styles)
-        } else FormattedText(text = text, entities = emptyArray())
+        val text = rawText
+        val formatted = buildFormattedText(text, mentions, customEmojis, styles)
         val quoteObj = replyQuote?.trim()?.takeIf { it.isNotEmpty() }?.let { q ->
             InputTextQuote(text = FormattedText(text = q, entities = emptyArray()), position = 0)
         }
@@ -3072,12 +3050,10 @@ class ChatRepository(
         chatId: Long,
         messageId: Long,
         text: String,
-        fromPlugin: Boolean = false,
         customEmojis: List<CustomEmojiSpan> = emptyList(),
     ) {
-        // Правки плагина идут мимо хука before_edit, иначе плагин зациклится на собственных правках.
-        val finalText = if (fromPlugin) text else plugins?.beforeEdit(chatId, messageId, text) ?: return
-        val effectiveEmojis = if (fromPlugin || finalText == text) customEmojis else emptyList()
+        val finalText = text
+        val effectiveEmojis = customEmojis
         var messageId = messageId
         // Сразу после отправки TDLib иногда ещё не успевает синхронизировать сообщение
         // с серверной историей. В этот короткий момент editMessageText может вернуть
@@ -3116,11 +3092,10 @@ class ChatRepository(
         chatId: Long,
         messageId: Long,
         text: String,
-        fromPlugin: Boolean = false,
         customEmojis: List<CustomEmojiSpan> = emptyList(),
     ) {
-        val finalText = if (fromPlugin) text else plugins?.beforeEdit(chatId, messageId, text) ?: return
-        val effectiveEmojis = if (fromPlugin || finalText == text) customEmojis else emptyList()
+        val finalText = text
+        val effectiveEmojis = customEmojis
         var id = messageId
         var last: Throwable? = null
         repeat(4) { attempt ->
@@ -3503,7 +3478,17 @@ class ChatRepository(
                 StickerSetItem(
                     id = info.id,
                     title = info.title,
-                    cover = info.covers.orEmpty().filterNotNull().firstOrNull()?.let(::mapSticker),
+                    cover = info.covers.orEmpty().filterNotNull().firstOrNull()?.let(::mapSticker)
+                        ?: info.thumbnail?.let { setThumb ->
+                            track(setThumb.file)
+                            StickerItem(
+                                fileId = setThumb.file.id,
+                                width = setThumb.width,
+                                height = setThumb.height,
+                                emoji = "",
+                                thumbFileId = setThumb.file.id,
+                            )
+                        },
                 )
             }
     }
@@ -3525,6 +3510,15 @@ class ChatRepository(
 
     suspend fun loadStickerSetStickers(setId: Long): List<StickerItem> = withContext(Dispatchers.IO) {
         client.getStickerSet(setId = setId).getOrThrow().stickers.orEmpty().filterNotNull().map(::mapSticker)
+    }
+
+    /** ID превью первого стикера набора — запасной вариант, если TDLib не прислал обложку в StickerSetInfo. */
+    suspend fun loadStickerSetCoverFileId(setId: Long): Int? = withContext(Dispatchers.IO) {
+        runCatching {
+            val set = client.getStickerSet(setId = setId).getOrThrow()
+            val first = set.stickers.orEmpty().filterNotNull().firstOrNull() ?: return@runCatching null
+            first.thumbnail?.file?.id ?: first.sticker?.id
+        }.getOrNull()
     }
 
     suspend fun loadRecentStickers(): List<StickerItem> = withContext(Dispatchers.IO) {

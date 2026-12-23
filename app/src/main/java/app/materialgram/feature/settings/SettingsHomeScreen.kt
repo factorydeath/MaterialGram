@@ -108,9 +108,6 @@ enum class SettingsPage(val title: String) {
     NetworkUsage("Использование сети"),
     Stickers("Стикеры и реакции"),
     NotificationExceptions("Исключения уведомлений"),
-    Plugins("Плагины"),
-    PluginsNew("Новые плагины"),
-    PluginManager("Менеджер плагинов"),
     Archive("Архив"),
     Devices("Устройства"),
     PowerSaving("Энергосбережение"),
@@ -227,17 +224,12 @@ fun SettingsHomeScreen(
             onOpenProfile = { state.profile?.id?.let(onOpenProfile) },
         )
 
-        app.materialgram.plugin.PluginSlot(app.materialgram.plugin.PluginUi.SETTINGS_HOME, layout = app.materialgram.plugin.PluginSlotLayout.Column)
-
-        val pluginHidden = app.materialgram.plugin.rememberPluginHiddenSet()
-
         // «О приложении» и обновление — сразу под профилем, в одной группе.
         SectionLabel("Обновление")
         val openUpdate = { onNavigate(SettingsPage.Update) }
         SettingGroup {
             item { SettingRow("О приложении", subtitle = "Версия, баннер, информация", icon = Icons.Filled.Info, onClick = { onNavigate(SettingsPage.About) }) }
-            item { SettingRow("Плагины", subtitle = "Оформление, безопасность и т.д.", icon = Icons.Filled.Extension, onClick = { onNavigate(SettingsPage.Plugins) }) }
-            if (app.materialgram.plugin.PluginUi.SETTINGS_UPDATE !in pluginHidden) item {
+            item {
                 when (val u = update) {
                     UpdateState.Idle, UpdateState.Checking -> SettingRow(
                         title = "Проверка обновлений…", icon = Icons.Filled.SystemUpdate,
@@ -280,12 +272,10 @@ fun SettingsHomeScreen(
         val layout = remember(savedLayout) { HomeLayout.normalize(HomeLayout.parse(savedLayout), all.map { it.id }) }
 
         layout.forEach { section ->
-            // Вкладки, скрытые плагинами, не рисуем; секция без видимых вкладок пропадает целиком.
-            val visible = section.entries.filter { (app.materialgram.plugin.PluginUi.SETTINGS_ENTRY_PREFIX + it) !in pluginHidden }
-            if (visible.isNotEmpty()) {
+            if (section.entries.isNotEmpty()) {
                 SectionLabel(section.title)
                 SettingGroup {
-                    visible.forEach { id ->
+                    section.entries.forEach { id ->
                         val e = byId[id] ?: return@forEach
                         item { HomeEntryRow(e, onNavigate) }
                     }

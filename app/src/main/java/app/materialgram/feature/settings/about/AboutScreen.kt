@@ -70,7 +70,6 @@ import app.materialgram.feature.account.data.AccountManager
 import app.materialgram.feature.settings.SettingsPage
 import app.materialgram.feature.settings.component.SectionLabel
 import app.materialgram.feature.settings.component.SettingGroup
-import app.materialgram.plugin.PluginApiVersion
 import app.materialgram.feature.settings.component.SettingRow
 import app.materialgram.feature.settings.component.SettingsPageColumn
 import app.materialgram.feature.settings.extras.PrimeEasterEgg
@@ -208,14 +207,6 @@ fun AboutScreen(
                     subtitle = "Telegram API (TDLib)",
                     value = tdlibVersion,
                     icon = Icons.Filled.Info,
-                )
-            }
-            item {
-                SettingRow(
-                    title = "Версия API плагинов",
-                    subtitle = tr("Поддерживаются плагины {0}–{1}", PluginApiVersion.MIN, PluginApiVersion.CURRENT),
-                    value = PluginApiVersion.CURRENT,
-                    icon = Icons.Filled.Extension,
                 )
             }
             item {
@@ -373,7 +364,7 @@ fun AboutScreen(
             DebugConfirm.ResetSettings ->
                 "Сбросить настройки?" to
                     "Сбросятся тема, оформление, плашки, уведомления, прокси и другие настройки интерфейса. " +
-                    "Аккаунты, блокировка, скрытые чаты, черновики и плагины останутся. Приложение перезапустится."
+                    "Аккаунты, блокировка, скрытые чаты и черновики останутся. Приложение перезапустится."
             DebugConfirm.ClearDatabase ->
                 "Очистить базу данных?" to "Локальная база и файлы активного аккаунта будут удалены, потребуется войти заново. Приложение перезапустится."
         }

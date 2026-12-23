@@ -92,6 +92,8 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import app.materialgram.core.ui.error.UiErrorReporter
+import app.materialgram.core.ui.error.toUserError
 
 /** Чат поддержки форка: та же ссылка, что в «О проекте». */
 private const val SUPPORT_CHAT_URL = "https://t.me/materialgramfork"
@@ -135,7 +137,9 @@ fun ChatListScreen(
             .toList()
     }
 
-    LaunchedEffect(error) { error?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() } }
+    LaunchedEffect(error) {
+        error?.let { UiErrorReporter.report(it.toUserError(tr("Не удалось загрузить чаты"))) }
+    }
 
     val listState = rememberLazyListState()
     val motion = MaterialTheme.motionScheme
@@ -189,14 +193,6 @@ fun ChatListScreen(
                             modifier = Modifier.padding(bottom = 6.dp),
                         )
                     }
-                }
-            }
-            item(key = "plugin-header", contentType = "plugin-header") {
-                Box(animateItemSmooth()) {
-                    app.materialgram.plugin.PluginSlot(
-                        app.materialgram.plugin.PluginUi.CHAT_LIST_HEADER,
-                        Modifier.padding(bottom = 6.dp),
-                    )
                 }
             }
             if (key == null && query.isBlank() && archivedChats.isNotEmpty() && onOpenArchive != null) {

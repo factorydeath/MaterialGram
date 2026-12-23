@@ -40,6 +40,7 @@ import dev.g000sha256.tdl.dto.NotificationSettingsScopeChannelChats
 import dev.g000sha256.tdl.dto.NotificationSettingsScopeGroupChats
 import dev.g000sha256.tdl.dto.NotificationSettingsScopePrivateChats
 import kotlinx.coroutines.launch
+import app.materialgram.core.ui.error.UiErrorReporter
 
 private data class ExceptionRow(val chatId: Long, val title: String, val muted: Boolean)
 
@@ -78,7 +79,7 @@ fun NotificationExceptionsScreen(
                 )
             }
         }.getOrElse {
-            Toast.makeText(context, it.message ?: tr("Ошибка"), Toast.LENGTH_SHORT).show()
+            UiErrorReporter.report(it, tr("Не удалось загрузить исключения"))
             emptyList()
         }
     }

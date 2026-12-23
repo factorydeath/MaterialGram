@@ -2,6 +2,7 @@ package app.materialgram.feature.chat.ui
 
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.ui.error.UiErrorReporter
+import app.materialgram.core.ui.error.toUserError
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -1658,9 +1659,25 @@ class ChatViewModel(
     /** Открытый список поставивших реакцию; null — диалог закрыт. */
     val reactionPeople: StateFlow<ReactionPeopleUi?> = _reactionPeople.asStateFlow()
     private var reactionPeopleJob: Job? = null
+    private var reactionPeopleMoreJob: Job? = null
 
     fun openReactionPeople(messageId: Long, emoji: String) {
         reactionPeopleJob?.cancel()
+        reactionPeopleMoreJob?.cancel()
+        // Платные реакции в каналах анонимны: getMessageAddedReactions для них TDLib отклоняет.
+        if (emoji == "paid") {
+            val message = _state.value.messages.firstOrNull { it.id == messageId }
+            val paid = message?.reactions?.firstOrNull { it.paidStars > 0L || it.emoji == "⭐" }
+            _reactionPeople.value = ReactionPeopleUi(
+                messageId = messageId,
+                emoji = emoji,
+                loading = false,
+                total = paid?.count ?: 0,
+                paid = true,
+                paidStars = paid?.paidStars ?: 0L,
+            )
+            return
+        }
         _reactionPeople.value = ReactionPeopleUi(messageId = messageId, emoji = emoji, loading = true)
         reactionPeopleJob = viewModelScope.launch {
             try {
@@ -1677,23 +1694,31 @@ class ChatViewModel(
                 throw e
             } catch (e: Exception) {
                 _reactionPeople.update {
-                    it?.copy(loading = false, error = e.message ?: tr("Не удалось загрузить реакции"))
+                    it?.copy(loading = false, error = e.toUserError(tr("Не удалось загрузить реакции")).message)
                 }
             }
         }
     }
 
+    fun retryReactionPeople() {
+        val current = _reactionPeople.value ?: return
+        if (!current.paid) openReactionPeople(current.messageId, current.emoji)
+    }
+
     fun loadMoreReactionPeople() {
         val current = _reactionPeople.value ?: return
-        if (current.loading || current.loadingMore || current.nextOffset.isEmpty()) return
+        if (current.loading || current.loadingMore || current.paid || current.nextOffset.isEmpty()) return
+        if (reactionPeopleMoreJob?.isActive == true) return
         val messageId = current.messageId
         val emoji = current.emoji
+        val offset = current.nextOffset
         _reactionPeople.update { it?.copy(loadingMore = true) }
-        viewModelScope.launch {
+        reactionPeopleMoreJob = viewModelScope.launch {
             try {
-                val page = repository.addedReactions(chatId, messageId, emoji, offset = current.nextOffset)
+                val page = repository.addedReactions(chatId, messageId, emoji, offset = offset)
                 _reactionPeople.update { state ->
-                    state?.copy(
+                    if (state?.messageId != messageId || state.emoji != emoji || state.paid) state
+                    else state.copy(
                         loadingMore = false,
                         total = page.totalCount,
                         items = state.items + page.items,
@@ -1704,8 +1729,12 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _reactionPeople.update {
-                    it?.copy(loadingMore = false, error = e.message ?: tr("Не удалось загрузить ещё"))
+                _reactionPeople.update { state ->
+                    if (state?.messageId != messageId || state.emoji != emoji || state.paid) state
+                    else state.copy(
+                        loadingMore = false,
+                        error = e.toUserError(tr("Не удалось загрузить ещё")).message,
+                    )
                 }
             }
         }
@@ -1713,6 +1742,7 @@ class ChatViewModel(
 
     fun dismissReactionPeople() {
         reactionPeopleJob?.cancel()
+        reactionPeopleMoreJob?.cancel()
         _reactionPeople.value = null
     }
 

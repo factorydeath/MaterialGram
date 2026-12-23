@@ -16,7 +16,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "MaterialGram"
 include(":app")
-include(":plugin-host")
 include(":voip")
 include(":navbar")
 include(":ota")

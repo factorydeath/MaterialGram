@@ -207,7 +207,6 @@ class MainActivity : ComponentActivity() {
                     androidx.compose.ui.platform.LocalDensity provides scaledDensity,
                     LocalGlass provides glass,
                     LocalPlates provides plates,
-                    app.materialgram.plugin.LocalPluginApi provides container.pluginApi,
                     LocalMaterialGramUsers provides materialgramUsers,
                     LocalGoldUsers provides goldUsers,
                     LocalCreatorUsers provides creatorUsers,

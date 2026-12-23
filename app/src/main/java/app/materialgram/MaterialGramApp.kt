@@ -94,8 +94,7 @@ class MaterialGramApp : Application() {
         reloadScope.launch {
             reloadMutex.withLock {
                 val old = mutableContainer.value
-                // Сначала останавливаем старый контейнер, его TDLib и мост плагинов,
-                // чтобы новый контейнер не перетирал plugins.api и не грузил плагины поверх живого старого.
+                // Сначала останавливаем старый контейнер и его TDLib, чтобы новый не перетирал его состояние.
                 old.shutdown()
                 old.accountManager.flushPendingDeletes()
                 val fresh = AppContainer(this@MaterialGramApp, old)

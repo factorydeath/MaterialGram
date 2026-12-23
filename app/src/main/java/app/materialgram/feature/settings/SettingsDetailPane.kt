@@ -40,8 +40,6 @@ import app.materialgram.feature.settings.player.MusicPlayerSheetState
 import app.materialgram.feature.settings.player.rememberMusicMiniInset
 import app.materialgram.feature.main.ui.BottomBarHeight
 import app.materialgram.feature.main.ui.BottomBarMargin
-import app.materialgram.feature.main.ui.PluginsGlassBar
-import app.materialgram.feature.settings.extras.PluginStoreTopBar
 
 /**
  * Страница настроек в правой панели планшета: заголовок со стрелкой «назад» (если есть куда вернуться)
@@ -59,8 +57,6 @@ fun SettingsDetailPane(
     val backdrop = rememberBackdropState()
     val glass by container.settings.glass.collectAsState()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val isPluginStore = page == SettingsPage.Plugins || page == SettingsPage.PluginsNew
-    val isPluginBar = isPluginStore || page == SettingsPage.PluginManager
     val isUpdate = page == SettingsPage.Update
     val musicMiniInset = rememberMusicMiniInset(sectionVisible = true)
     val musicPlayer = rememberSaveable(saver = MusicPlayerSheetState.Saver) { MusicPlayerSheetState() }
@@ -101,20 +97,11 @@ fun SettingsDetailPane(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    if (page == SettingsPage.Plugins) {
-                        IconButton(onClick = { onNavigate(SettingsPage.PluginManager) }) {
-                            Icon(Icons.Filled.Extension, contentDescription = tr("Менеджер плагинов"))
-                        }
-                    }
-                }
-                if (isPluginStore) {
-                    PluginStoreTopBar()
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth().backdropSource(backdrop)) {
                 val bottomExtra = when {
                     isUpdate -> 128.dp
-                    isPluginBar -> BottomBarHeight + 24.dp
                     page == SettingsPage.Music -> 16.dp
                     else -> 8.dp
                 }
@@ -136,23 +123,8 @@ fun SettingsDetailPane(
             modifier = Modifier.align(Alignment.BottomCenter),
             collapsedMaxWidth = 640.dp,
             horizontalMargin = 0.dp,
-            bottomBarReserve = when {
-                isUpdate -> 124.dp
-                isPluginBar -> BottomBarHeight + BottomBarMargin
-                else -> 0.dp
-            },
+            bottomBarReserve = if (isUpdate) 124.dp else 0.dp,
         )
-        if (isPluginBar) {
-            PluginsGlassBar(
-                selected = page,
-                onSelect = onNavigate,
-                backdrop = backdrop,
-                glass = glass,
-                bottomInset = navBottom,
-                progress = { 1f },
-                modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp),
-            )
-        }
         if (isUpdate) {
             UpdateGlassBar(
                 updater = container.updater,

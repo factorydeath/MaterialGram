@@ -20,8 +20,6 @@ import app.materialgram.feature.settings.about.UpdateScreen
 import app.materialgram.feature.settings.extras.ExtrasScreen
 import app.materialgram.feature.settings.extras.GhostModeScreen
 import app.materialgram.feature.settings.extras.MessageFiltersScreen
-import app.materialgram.feature.settings.extras.PluginsScreen
-import app.materialgram.feature.settings.extras.PluginStoreScreen
 import app.materialgram.feature.settings.extras.ShadowBanScreen
 import app.materialgram.feature.settings.extras.SharedFiltersScreen
 import app.materialgram.feature.settings.extras.SpyModeScreen
@@ -113,11 +111,8 @@ fun SettingsPageContent(
             container.telegram::clearProxyError,
             contentPadding,
         )
-        SettingsPage.Stickers -> StickersScreen(container.telegram.client, contentPadding)
+        SettingsPage.Stickers -> StickersScreen(container.telegram.client, container.chatRepository, contentPadding)
         SettingsPage.NetworkUsage -> NetworkUsageScreen(container.telegram.client, contentPadding)
-        SettingsPage.Plugins -> PluginStoreScreen(container.plugins, contentPadding)
-        SettingsPage.PluginsNew -> PluginStoreScreen(container.plugins, contentPadding, newOnly = true)
-        SettingsPage.PluginManager -> PluginsScreen(container.plugins, contentPadding)
         SettingsPage.Archive -> ArchiveScreen(container.chatRepository, contentPadding, onOpenChat)
         SettingsPage.Devices -> DevicesScreen(details, contentPadding)
         SettingsPage.PowerSaving -> PowerSavingScreen(container.settings, contentPadding)

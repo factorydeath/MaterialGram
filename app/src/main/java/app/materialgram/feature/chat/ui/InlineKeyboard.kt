@@ -49,6 +49,7 @@ import app.materialgram.feature.miniapp.ui.LocalOpenMiniApp
 import app.materialgram.feature.miniapp.ui.MiniAppRequest
 import app.materialgram.feature.chat.data.MessageItem
 import kotlinx.coroutines.launch
+import app.materialgram.core.ui.error.UiErrorReporter
 
 /**
  * Inline-клавиатура бота под сообщением: ряды кнопок одинаковой ширины внутри ряда.
@@ -101,7 +102,7 @@ fun InlineKeyboard(
                             }
                         }
                         .onFailure { e ->
-                            Toast.makeText(context, e.message ?: tr("Бот не ответил"), Toast.LENGTH_SHORT).show()
+                            UiErrorReporter.report(e, tr("Бот не ответил"))
                         }
                     pending = null
                 }

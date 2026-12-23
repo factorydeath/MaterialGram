@@ -76,6 +76,7 @@ import app.materialgram.feature.settings.component.SettingGroup
 import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import app.materialgram.core.ui.error.UiErrorReporter
 
 private val EditUsernameRegex = Regex("^[A-Za-z][A-Za-z0-9_]{4,31}$")
 private const val EditUsernameHint = "От 5 до 32 символов: латиница, цифры и «_», первая — буква"
@@ -376,8 +377,8 @@ fun EditChatDialog(
                                                 scope.launch {
                                                     runCatching { viewModel.revokeLink() }
                                                         .onSuccess { link = it }
-                                                        .onFailure {
-                                                            Toast.makeText(context, tr("Не удалось обновить ссылку"), Toast.LENGTH_SHORT).show()
+                                                        .onFailure { e ->
+                                                            UiErrorReporter.report(e, tr("Не удалось обновить ссылку"))
                                                         }
                                                 }
                                             }) { Text("Сбросить") }
@@ -404,9 +405,9 @@ fun EditChatDialog(
                             try {
                                 val newPerms = perms
                                 if (permsChanged && newPerms != null) {
-                                    val permOk = runCatching { viewModel.savePerms(newPerms) }.isSuccess
-                                    if (!permOk) {
-                                        Toast.makeText(context, tr("Не удалось сохранить права"), Toast.LENGTH_SHORT).show()
+                                    val permResult = runCatching { viewModel.savePerms(newPerms) }
+                                    if (permResult.isFailure) {
+                                        UiErrorReporter.report(permResult.exceptionOrNull()!!, tr("Не удалось сохранить права"))
                                         busy = false
                                         return@launch
                                     }
@@ -424,7 +425,7 @@ fun EditChatDialog(
                                 photoPath?.let { File(it).delete() }
                                 onDismiss()
                             } catch (e: Exception) {
-                                Toast.makeText(context, e.message ?: tr("Не удалось сохранить"), Toast.LENGTH_LONG).show()
+                                UiErrorReporter.report(e, tr("Не удалось сохранить"))
                                 busy = false
                             }
                         }

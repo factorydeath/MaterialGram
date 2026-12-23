@@ -70,6 +70,9 @@ data class ReactionPeopleUi(
     val nextOffset: String = "",
     val loadingMore: Boolean = false,
     val error: String? = null,
+    /** Платная реакция: Telegram не отдаёт список поставивших, показываем пояснение. */
+    val paid: Boolean = false,
+    val paidStars: Long = 0L,
 )
 
 /** Состояние листа «Публикации»: куда разошёлся пост канала. */

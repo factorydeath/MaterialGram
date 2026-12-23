@@ -60,7 +60,6 @@ MaterialGram — самостоятельный клиент Telegram для And
 ### Звонки и расширения
 
 - Аудио- и видеозвонки через нативный VoIP-движок на C++/JNI (`:voip`).
-- Нативные плагины (`:plugin-host`) с проверкой манифеста и прав.
 - Встроенный браузер, Instant View и обновления через GitHub Releases (`:ota`).
 
 ## Технологии
@@ -81,8 +80,7 @@ MaterialGram
 ├── :app          # UI, навигация, чаты, профили, подарки и NFT, Stars, настройки, Stories
 ├── :voip         # Нативный VoIP-движок (C++ / JNI / WebRTC / tgcalls)
 ├── :navbar       # Нижняя навигационная панель
-├── :ota          # Проверка и установка обновлений из GitHub Releases
-└── :plugin-host  # Хост нативных плагинов
+└── :ota          # Проверка и установка обновлений из GitHub Releases
 ```
 
 ## Сборка
@@ -91,7 +89,7 @@ MaterialGram
 
 - JDK 25 для Gradle (Gradle wrapper умеет скачать его автоматически).
 - Android SDK Platform 37.0 (`platforms;android-37.0`) и Build-Tools 37.0.0.
-- Android NDK 28.2.13676358 (`ndk;28.2.13676358`) и CMake 3.22.1 (`cmake;3.22.1`) для модулей `:voip` и `:plugin-host`.
+- Android NDK 28.2.13676358 (`ndk;28.2.13676358`) и CMake 3.22.1 (`cmake;3.22.1`) для модуля `:voip`.
 - Минимальная версия Android — 10 (API 29), targetSdk 36, compileSdk 37.
 
 Исходный код компилируется в Java/Kotlin 17, но сам Gradle 9.3.1 запускается на JDK 25.
@@ -169,7 +167,7 @@ bash scripts/check-repo-hygiene.sh
 
 ## Покрытие TDLib API
 
-Клиент использует **277 из 1001** метода TDLib. Полный инвентарь и решения по остальным методам ведутся в [`docs/TDLIB_COVERAGE.md`](docs/TDLIB_COVERAGE.md), [`docs/TDLIB_DECISIONS.md`](docs/TDLIB_DECISIONS.md) и [`docs/TDLIB_METHOD_DECISIONS.md`](docs/TDLIB_METHOD_DECISIONS.md) (решение по каждому из неиспользуемых методов). Плагины могут вызывать любой метод TDLib через raw-мост `tdlib.raw` (`sendCustomRequest`), поэтому отсутствие готового экрана не блокирует сценарии расширений.
+Клиент использует **277 из 1001** метода TDLib. Полный инвентарь и решения по остальным методам ведутся в [`docs/TDLIB_COVERAGE.md`](docs/TDLIB_COVERAGE.md), [`docs/TDLIB_DECISIONS.md`](docs/TDLIB_DECISIONS.md) и [`docs/TDLIB_METHOD_DECISIONS.md`](docs/TDLIB_METHOD_DECISIONS.md) (решение по каждому из неиспользуемых методов).
 
 | Область | Что поддерживается | Статус |
 |---|---|---|
@@ -192,7 +190,6 @@ bash scripts/check-repo-hygiene.sh
 | Паспорт Telegram | авторизационная форма и элементы | не поддержано |
 | Люди рядом | поиск по геолокации | неприменимо (нет API в TDLib 13) |
 | Боты и inline | inline-запросы, mini apps, клавиатуры, команды | поддержано |
-| Плагины | нативные плагины и raw-мост TDLib | поддержано |
 | OTA | обновления через GitHub Releases и Cloudflare R2 | поддержано |
 
 ## Лицензия

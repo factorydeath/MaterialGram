@@ -32,6 +32,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -45,6 +47,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -72,6 +75,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -145,9 +152,9 @@ const val HOLD_CANCELLED = 4 // свайп влево: отмена «взвед
 const val HOLD_RELEASE_CANCEL = 5 // палец отпущен после свайпа влево: отменить запись
 
 /**
- * Полноэкранный экран записи кружка: тёмный фон, крупное круглое превью с кольцом прогресса
- * и кнопками съёмки, отмены и смены камеры.
- * Это не Dialog: окно живёт в том же composition, поэтому начатый на кнопке жест продолжает
+ * Компактная панель записи кружка поверх затемнённого чата: небольшое круглое превью с кольцом прогресса,
+ * таймер, переключатель на голосовое и компактные кнопки съёмки, отмены и смены камеры.
+ * Это не Dialog: панель живёт в том же composition, поэтому начатый на кнопке жест продолжает
  * приходить сюда — удержание, свайп вверх для закрепа, свайп влево для отмены и отпускание
  * работают как в Telegram. Видео обрезается до квадрата (ViewPort 1:1), поэтому Telegram
  * принимает его как видеосообщение. Разрешения CAMERA и RECORD_AUDIO запрашиваются снаружи.
@@ -499,8 +506,8 @@ fun VideoNoteRecorderOverlay(
     val scheme = MaterialTheme.colorScheme
     // Кружок слегка «втягивается», когда отмена взведена.
     val circleScale by animateFloatAsState(
-        targetValue = if (cancelling) 0.92f else 1f,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
+        targetValue = if (cancelling) 0.95f else 1f,
+        animationSpec = tween(120),
         label = "roundCircleScale",
     )
 
@@ -555,167 +562,192 @@ fun VideoNoteRecorderOverlay(
         }
     }
 
-    Surface(
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer { alpha = enter }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = { dismissIfIdle() },
-            ),
-        color = Color(0xFF101014),
-        contentColor = Color.White,
-    ) {
-        Column(Modifier.fillMaxSize().systemBarsPadding()) {
-            // Верхняя панель: закрыть и таймер.
-            Row(
+    val circleSize = (LocalConfiguration.current.screenWidthDp * 0.40f).coerceIn(112f, 164f).dp
+    val panelTint = Color(0xFF15151A)
+
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.55f * enter))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = { dismissIfIdle() },
+                ),
+        )
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .widthIn(max = 380.dp)
+                .fillMaxWidth()
+                .graphicsLayer {
+                    alpha = enter
+                    translationY = (1f - enter) * 24.dp.toPx()
+                }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                ),
+            shape = RoundedCornerShape(28.dp),
+            color = panelTint,
+            contentColor = Color.White,
+            tonalElevation = 3.dp,
+            shadowElevation = 8.dp,
+        ) {
+            Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                IconButton(
-                    onClick = cancelRecording,
-                    enabled = !sending,
-                    modifier = Modifier.size(44.dp),
-                ) {
-                    Icon(
-                        Icons.Filled.Close,
-                        contentDescription = tr("Закрыть"),
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-                Spacer(Modifier.weight(1f))
                 Row(
+                    Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(
-                        Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(if (recordingState) scheme.error else Color.White.copy(alpha = 0.4f)),
-                    )
-                    Text(
-                        "%d:%02d".format(seconds / 60, seconds % 60),
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.widthIn(min = 40.dp),
-                    )
-                    Text(
-                        "/ %d:%02d".format(MAX_SECONDS / 60, MAX_SECONDS % 60),
-                        color = Color.White.copy(alpha = 0.5f),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Spacer(Modifier.size(44.dp))
-            }
-
-            // Центр: крупное круглое превью с кольцом прогресса.
-            Box(
-                Modifier.weight(1f).fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                BoxWithConstraints(contentAlignment = Alignment.Center) {
-                    val circleSize = minOf(maxWidth - 48.dp, maxHeight - 16.dp, 320.dp).coerceAtLeast(96.dp)
-                    Box(
-                        Modifier
-                            .size(circleSize + 24.dp)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = {},
-                            ),
-                        contentAlignment = Alignment.Center,
+                    IconButton(
+                        onClick = cancelRecording,
+                        enabled = !sending,
+                        modifier = Modifier.size(40.dp),
                     ) {
-                        Canvas(Modifier.fillMaxSize()) {
-                            val center = Offset(size.width / 2f, size.height / 2f)
-                            val radius = circleSize.toPx() / 2f + 6.dp.toPx()
-                            // Трек кольца.
-                            drawCircle(
-                                color = Color.White.copy(alpha = 0.14f),
-                                radius = radius,
-                                center = center,
-                                style = Stroke(width = 3.dp.toPx()),
-                            )
-                            val sweep = if (recordingState) recordProgress * 360f else 0f
-                            if (sweep > 0.5f) {
-                                drawArc(
-                                    color = if (cancelling) scheme.error else scheme.primary,
-                                    startAngle = -90f,
-                                    sweepAngle = sweep,
-                                    useCenter = false,
-                                    topLeft = Offset(center.x - radius, center.y - radius),
-                                    size = Size(radius * 2f, radius * 2f),
-                                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = tr("Закрыть"),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Row(
+                        Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(if (recordingState) scheme.error else Color.White.copy(alpha = 0.35f)),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "%d:%02d".format(seconds / 60, seconds % 60),
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.widthIn(min = 40.dp),
+                        )
+                        Text(
+                            " / %d:%02d".format(MAX_SECONDS / 60, MAX_SECONDS % 60),
+                            color = Color.White.copy(alpha = 0.5f),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                    if (!recordingState && !sending && !cancelling && hold != HOLD_RELEASED &&
+                        cameraError == null && onSwitchToVoice != null
+                    ) {
+                        Surface(
+                            onClick = {
+                                handle.finish(send = false)
+                                onSwitchToVoice()
+                            },
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.10f),
+                            contentColor = Color.White,
+                        ) {
+                            Row(
+                                Modifier.height(36.dp).padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    Icons.Filled.Mic,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    tr("Голосовое"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
                                 )
                             }
                         }
-                        Box(
-                            Modifier
-                                .size(circleSize)
-                                .clip(CircleShape)
-                                .graphicsLayer {
-                                    scaleX = circleScale
-                                    scaleY = circleScale
-                                },
-                        ) {
-                            AndroidView(
-                                modifier = Modifier.fillMaxSize(),
-                                factory = { ctx ->
-                                    PreviewView(ctx).apply {
-                                        implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                                        scaleType = PreviewView.ScaleType.FILL_CENTER
-                                        previewView = this
-                                    }
-                                },
+                    } else {
+                        Spacer(Modifier.size(40.dp))
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+
+                Box(Modifier.size(circleSize + 18.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        val radius = circleSize.toPx() / 2f + 5.dp.toPx()
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.14f),
+                            radius = radius,
+                            center = center,
+                            style = Stroke(width = 3.dp.toPx()),
+                        )
+                        val sweep = if (recordingState) recordProgress * 360f else 0f
+                        if (sweep > 0.5f) {
+                            drawArc(
+                                color = if (cancelling) scheme.error else scheme.primary,
+                                startAngle = -90f,
+                                sweepAngle = sweep,
+                                useCenter = false,
+                                topLeft = Offset(center.x - radius, center.y - radius),
+                                size = Size(radius * 2f, radius * 2f),
+                                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
                             )
-                            if (!cameraReady && !recordingState && cameraError == null) {
-                                Box(
-                                    Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    app.materialgram.core.ui.component.LoadingIndicator(Modifier.size(32.dp))
+                        }
+                    }
+                    Box(
+                        Modifier
+                            .size(circleSize)
+                            .clip(CircleShape)
+                            .graphicsLayer {
+                                scaleX = circleScale
+                                scaleY = circleScale
+                            },
+                    ) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { ctx ->
+                                PreviewView(ctx).apply {
+                                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                                    scaleType = PreviewView.ScaleType.FILL_CENTER
+                                    previewView = this
                                 }
+                            },
+                        )
+                        if (!cameraReady && !recordingState && cameraError == null) {
+                            Box(
+                                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                app.materialgram.core.ui.component.LoadingIndicator(Modifier.size(28.dp))
                             }
-                            if (cameraError != null) {
-                                Box(
-                                    Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.75f)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        Icons.Filled.ErrorOutline,
-                                        contentDescription = cameraError,
-                                        tint = scheme.error,
-                                        modifier = Modifier.size(40.dp),
-                                    )
-                                }
+                        }
+                        if (cameraError != null) {
+                            Box(
+                                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.75f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Filled.ErrorOutline,
+                                    contentDescription = cameraError,
+                                    tint = scheme.error,
+                                    modifier = Modifier.size(34.dp),
+                                )
                             }
                         }
                     }
                 }
-            }
 
-            // Нижняя панель: зум, подсказка и кнопки управления.
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
                 if (advanced && camera.zoomSlider && (cameraReady || recordingState)) {
                     val zoomState = rememberSliderState(value = zoom)
                     zoomState.value = zoom
@@ -723,18 +755,17 @@ fun VideoNoteRecorderOverlay(
                         state = zoomState,
                         onValueChange = { zoom = it },
                         onValueChangeFinished = { if (!camera.staticZoom) zoom = 0f },
-                        modifier = Modifier.widthIn(max = 240.dp).fillMaxWidth().height(32.dp),
+                        modifier = Modifier.widthIn(max = 200.dp).fillMaxWidth().height(28.dp),
                         colors = SliderDefaults.colors(
                             thumbColor = Color.White,
                             activeTrackColor = Color.White.copy(alpha = 0.85f),
                             inactiveTrackColor = Color.White.copy(alpha = 0.22f),
                         ),
                     )
-                    Spacer(Modifier.height(4.dp))
                 }
 
                 Box(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 32.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     when {
@@ -742,81 +773,75 @@ fun VideoNoteRecorderOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            app.materialgram.core.ui.component.LoadingIndicator(Modifier.size(20.dp))
-                            Text("Отправка кружка…", color = Color.White, style = MaterialTheme.typography.titleSmall)
+                            app.materialgram.core.ui.component.LoadingIndicator(Modifier.size(18.dp))
+                            Text(tr("Отправка кружка…"), color = Color.White, style = MaterialTheme.typography.titleSmall)
                         }
                         cancelling -> Text(
-                            "Отпустите, чтобы отменить",
+                            tr("Отпустите, чтобы отменить"),
                             color = scheme.error,
                             style = MaterialTheme.typography.titleSmall,
                         )
                         hold == HOLD_RELEASED -> Text(
-                            "Завершаем запись…",
-                            color = Color.White.copy(alpha = 0.75f),
-                            style = MaterialTheme.typography.bodyMedium,
+                            tr("Завершаем запись…"),
+                            color = Color.White.copy(alpha = 0.7f),
+                            style = MaterialTheme.typography.bodySmall,
                         )
                         cameraError != null -> Text(
-                            "Проверьте доступ к камере и попробуйте ещё раз",
+                            cameraError.orEmpty(),
                             color = Color.White.copy(alpha = 0.7f),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             textAlign = TextAlign.Center,
                         )
                         !cameraReady && !recordingState -> Text(
-                            "Включаем камеру…",
+                            tr("Включаем камеру…"),
                             color = Color.White.copy(alpha = 0.7f),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall,
                         )
-                        hold == HOLD_ACTIVE && !locked -> Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(
-                                "Отпустите — отправить",
-                                color = Color.White,
-                                style = MaterialTheme.typography.titleSmall,
-                            )
-                            Text(
-                                "Вверх — закрепить · влево — отмена",
-                                color = Color.White.copy(alpha = 0.55f),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
+                        hold == HOLD_ACTIVE && !locked -> Text(
+                            "Отпустите — отправить · вверх — закрепить · влево — отмена",
+                            color = Color.White.copy(alpha = 0.72f),
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.Center,
+                        )
                         locked -> Text(
-                            "Запись закреплена",
+                            tr("Запись закреплена"),
                             color = Color.White,
                             style = MaterialTheme.typography.titleSmall,
+                        )
+                        recordingState -> Text(
+                            tr("Запись идёт · отправьте или отмените"),
+                            color = Color.White.copy(alpha = 0.75f),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        else -> Text(
+                            tr("Нажмите на красную кнопку, чтобы записать кружок"),
+                            color = Color.White.copy(alpha = 0.65f),
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.Center,
                         )
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(4.dp))
 
                 if (!sending) {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // Левый слот: отмена во время записи или переключатель на голосовое.
-                        when {
-                            recordingState && (locked || hold == HOLD_NONE) -> CircleControlButton(
-                                icon = Icons.Filled.Close,
-                                description = tr("Отменить запись"),
-                                onClick = cancelRecording,
-                                tint = scheme.error,
-                            )
-                            !recordingState && onSwitchToVoice != null -> CircleControlButton(
-                                icon = Icons.Filled.Mic,
-                                description = tr("Голосовое сообщение"),
-                                onClick = {
-                                    handle.finish(send = false)
-                                    onSwitchToVoice()
-                                },
-                            )
-                            else -> Spacer(Modifier.size(48.dp))
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            if (recordingState && (locked || hold == HOLD_NONE)) {
+                                CircleControlButton(
+                                    icon = Icons.Filled.Close,
+                                    description = tr("Отменить запись"),
+                                    onClick = cancelRecording,
+                                    tint = scheme.error,
+                                )
+                            } else {
+                                Spacer(Modifier.size(44.dp))
+                            }
                         }
-
-                        // Центральная кнопка: запись, отправка или повтор камеры.
                         when {
                             recordingState -> {
                                 val canTap = locked || hold == HOLD_NONE
@@ -848,28 +873,27 @@ fun VideoNoteRecorderOverlay(
                                 dimmed = !cameraReady,
                             )
                         }
-
-                        // Правый слот: смена камеры.
-                        CircleControlButton(
-                            icon = Icons.Filled.FlipCameraAndroid,
-                            description = tr("Сменить камеру"),
-                            onClick = {
-                                if (recordingState) {
-                                    if (!handle.switching && handle.recording != null) {
-                                        handle.switching = true
-                                        runCatching { handle.recording?.stop() }
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            CircleControlButton(
+                                icon = Icons.Filled.FlipCameraAndroid,
+                                description = tr("Сменить камеру"),
+                                onClick = {
+                                    if (recordingState) {
+                                        if (!handle.switching && handle.recording != null) {
+                                            handle.switching = true
+                                            runCatching { handle.recording?.stop() }
+                                        }
+                                    } else {
+                                        front = !front
+                                        onCameraUsed(front)
                                     }
-                                } else {
-                                    front = !front
-                                    onCameraUsed(front)
-                                }
-                            },
-                        )
+                                },
+                            )
+                        }
                     }
                 } else {
-                    Spacer(Modifier.height(80.dp))
+                    Spacer(Modifier.height(64.dp))
                 }
-                Spacer(Modifier.height(8.dp))
             }
         }
     }
@@ -892,7 +916,7 @@ private fun RecordControlButton(
 ) {
     Box(
         modifier
-            .size(80.dp)
+            .size(68.dp)
             .graphicsLayer { alpha = if (dimmed) 0.45f else 1f }
             .clip(CircleShape)
             .clickable(
@@ -909,13 +933,13 @@ private fun RecordControlButton(
         Box(Modifier.fillMaxSize().border(3.dp, ring, CircleShape))
         Box(
             Modifier
-                .size(60.dp)
+                .size(52.dp)
                 .clip(CircleShape)
                 .background(container),
             contentAlignment = Alignment.Center,
         ) {
             if (icon != null) {
-                Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(26.dp))
+                Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(22.dp))
             }
         }
     }
@@ -934,7 +958,7 @@ private fun CircleControlButton(
     FilledIconButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.size(48.dp),
+        modifier = modifier.size(44.dp),
         shape = CircleShape,
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = Color.White.copy(alpha = 0.10f),
@@ -943,7 +967,7 @@ private fun CircleControlButton(
             disabledContentColor = Color.White.copy(alpha = 0.4f),
         ),
     ) {
-        Icon(icon, contentDescription = description, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = description, modifier = Modifier.size(20.dp))
     }
 }
 

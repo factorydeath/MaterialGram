@@ -8,10 +8,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.time.LocalDateTime
 
+/** Вид падающих частиц в верхней панели и на фонах. */
+enum class ParticleStyle { HALLOWEEN, SNOW }
+
 /**
- * Хэллоуинский ивент: идёт с 1 октября до 23:59:59 31 октября 2026.
- * Оформление под ивенты можно выключить в настройках (по умолчанию включено);
- * тогда [isActive] всегда false и приложение выглядит как обычный MaterialGram.
+ * Праздничное оформление и падающие частицы.
+ * Хэллоуинское оформление идёт с 1 октября до 23:59:59 31 октября 2026 и выключается
+ * в настройках; вне этого периода вместо тыкв рисуется снег. Падающие частицы
+ * включаются отдельным переключателем и не зависят от хэллоуинского оформления.
  */
 object HalloweenEvent {
     val Start: LocalDateTime = LocalDateTime.of(2026, 10, 1, 0, 0, 0)
@@ -48,15 +52,19 @@ object HalloweenEvent {
             .edit { putBoolean(KeyParticles, enabled) }
     }
 
-    /** Идёт ли ивент по датам (без учёта настройки). */
+    /** Идёт ли хэллоуинский период по датам (без учёта настройки). */
     fun isInPeriod(now: LocalDateTime = LocalDateTime.now()): Boolean =
         !now.isBefore(Start) && !now.isAfter(End)
 
-    /** Нужно ли сейчас рисовать ивентовое оформление: ивент идёт и оно не выключено в настройках. */
+    /** Нужно ли сейчас рисовать хэллоуинское оформление: период идёт и оно не выключено. */
     fun isActive(now: LocalDateTime = LocalDateTime.now()): Boolean =
         themingEnabled && isInPeriod(now)
 
+    /** Какие частицы рисовать: в хэллоуинский период — тыквы, в остальное время — снег. */
+    fun particleStyle(now: LocalDateTime = LocalDateTime.now()): ParticleStyle =
+        if (isInPeriod(now)) ParticleStyle.HALLOWEEN else ParticleStyle.SNOW
+
     /** Нужно ли рисовать падающий снег/частицы в шапке и на заставках. */
     fun shouldDrawParticles(now: LocalDateTime = LocalDateTime.now()): Boolean =
-        particlesEnabled && isActive(now)
+        particlesEnabled
 }

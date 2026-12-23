@@ -27,8 +27,6 @@ import app.materialgram.feature.security.data.AppLock
 import app.materialgram.feature.stories.data.StoriesRepository
 import app.materialgram.feature.update.materialgramOtaConfig
 import app.materialgram.ota.AppUpdater
-import app.materialgram.plugin.NativePluginManager
-import app.materialgram.plugin.PluginApi
 import app.materialgram.core.i18n.tr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -50,7 +48,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Простой ручной DI-контейнер: один TDLib-клиент на активный аккаунт. При смене аккаунта создаётся новый контейнер
- * ([previous] — старый): общие объекты (настройки, плагины, блокировка, список аккаунтов) переиспользуются.
+ * ([previous] — старый): общие объекты (настройки, блокировка, список аккаунтов) переиспользуются.
  */
 class AppContainer(private val context: Context, previous: AppContainer? = null) {
 
@@ -76,7 +74,6 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
     val settings: SettingsRepository = previous?.settings ?: SettingsRepository(context.applicationContext)
     /** Встроенный обход блокировок живёт весь процесс и переживает смену аккаунта. */
     val bypass: BypassManager = previous?.bypass ?: BypassManager(context.applicationContext, settings, processScope)
-    val plugins: NativePluginManager = previous?.plugins ?: NativePluginManager(context.applicationContext)
     val plates: PlateRepository = previous?.plates ?: PlateRepository(context.applicationContext)
     val appLock: AppLock = previous?.appLock ?: AppLock(context.applicationContext)
     val accountManager: AccountManager = previous?.accountManager ?: AccountManager(context.applicationContext)
@@ -98,14 +95,10 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
     )
     val stories = StoriesRepository(telegram, appScope)
     val groupAdmin = GroupAdminRepository(telegram)
-    val chatRepository = ChatRepository(telegram, appScope, settings, spy, context.applicationContext, plugins)
+    val chatRepository = ChatRepository(telegram, appScope, settings, spy, context.applicationContext)
     val giftRepository = app.materialgram.feature.gift.data.GiftRepository(telegram, appScope, chatRepository)
     val wallpaperSync = app.materialgram.feature.chat.data.WallpaperSync(telegram, appScope, settings, context.applicationContext)
     val autoReply = app.materialgram.feature.extras.AutoReplyManager(context.applicationContext, appScope, chatRepository)
-
-    /** API плагинов: команды, пункты меню, хуки. UI читает pluginApi.commands / pluginApi.actions. */
-    val pluginApi = PluginApi(context.applicationContext, telegram, chatRepository, plugins)
-        .also { plugins.api = it }
 
     val accountRepository = AccountRepository(telegram, accountManager)
     val callAudio = CallAudio(context.applicationContext)
@@ -173,9 +166,6 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
 
     fun start() {
         CallLog.init(context.applicationContext)
-        // dlopen плагинов — тяжёлая операция: не блокируем главный поток при холодном старте.
-        // PluginApi уже создан, поэтому загруженные плагины сразу получают рабочий мост.
-        appScope.launch(Dispatchers.IO) { plugins.loadAll() }
         bypass.start()
         // Служба с уведомлением нужна, пока обход включён: она же держит процесс живым в фоне.
         appScope.launch {
@@ -231,14 +221,13 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
         }
     }
 
-    /** Останавливает всё, что связано с аккаунтом контейнера: звонок, TDLib-клиент, плагины и корутины. Общие объекты не трогает. */
+    /** Останавливает всё, что связано с аккаунтом контейнера: звонок, TDLib-клиент и корутины. Общие объекты не трогает. */
     suspend fun shutdown() {
         runCatching {
             withContext(Dispatchers.Main.immediate) {
                 app.materialgram.feature.settings.player.MusicPlayer.detach(chatRepository)
             }
         }
-        runCatching { pluginApi.shutdown() }
         runCatching { callManager.hangUp() }
         runCatching { callAudio.stop() }
         notificationCenter.appVisible = false

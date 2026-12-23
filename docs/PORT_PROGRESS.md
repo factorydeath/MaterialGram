@@ -9,7 +9,6 @@
 | 2 | Стикеры и реакции | сделано | — |
 | 3 | Исключения уведомлений | сделано | — |
 | — | Анимации открытия/закрытия | сделано | — |
-| — | Магазин плагинов: поиск и категории | сделано | — |
 | 4 | Saved Messages по темам | сделано (без скрытия ввода в темах-источниках) | 2026-11-07 |
 | 5 | Хэштеги | сделано | 2026-11-07 |
 | 6 | Instant View | сделано | 2026-11-07 |
@@ -34,7 +33,7 @@
 - Новые: `feature/settings/general/StickersScreen.kt`
 - Изменены: `SettingsHomeScreen.kt` (SettingsPage.Stickers), `SettingsPages.kt`, `hub/SystemHubScreen.kt` (раздел «Контент»)
 - Что делает: вкладки «Мои / Архив / Популярные», перестановка, архивация, удаление, добавление; быстрая реакция (setDefaultReactionType).
-- Риски: текущая реакция из TDLib не читается; имена getArchivedStickerSets / getTrendingStickerSets / reorderInstalledStickerSets не проверены компилятором.
+- Риски: текущая реакция читается из option `default_reaction` и `defaultReactionTypeUpdates`; список быстрых реакций фильтруется через `getEmojiReaction` (неактивные реакции не предлагаются).
 
 ### Этап 3 — Исключения уведомлений
 - Новые: `feature/settings/general/NotificationExceptionsScreen.kt`
@@ -44,9 +43,6 @@
 
 ### Анимации
 - Изменены: `feature/main/ui/MainScreen.kt` (направление по глубине страницы: открытие справа налево, закрытие слева направо, закрываемый экран уезжает поверх), `navigation/MaterialGramNavHost.kt` (истории), `core/ui/adaptive/TwoPane.kt` (правая панель на планшете).
-
-### Магазин плагинов
-- Изменены: `plugin/PluginStoreScreen.kt` (PluginStoreTopBar, состояние поиска и категории в PluginStoreSearch), `feature/main/ui/MainScreen.kt` (поиск и категории в верхней панели, плавная высота).
 
 ### Этап 4 — Saved Messages по темам — 2026-11-07 (частично)
 - Файлы (новые): `core/settings/SavedViewPrefs.kt`, `feature/chat/ui/SavedTopicsScreen.kt`
@@ -143,22 +139,22 @@
 - Файлы (новые): `feature/chat/ui/ReactionPeopleDialog.kt`
 - Файлы (изменены): `feature/chat/data/ChatModels.kt` (ReactionPerson, ReactionPeoplePage), `feature/chat/data/ChatRepository.kt` (addedReactions, archiveSettings, setArchiveSettings), `feature/chat/ui/ChatUiState.kt` (ReactionPeopleUi), `feature/chat/ui/ChatViewModel.kt`, `feature/chat/ui/ChatMessageRow.kt`, `feature/chat/ui/ChatScreen.kt`, `feature/groupadmin/data/GroupAdminRepository.kt` (paidMessagePrice, setPaidMessagePrice, forumState, setForum), `feature/groupadmin/ui/GroupAdminViewModel.kt`, `feature/groupadmin/ui/GroupAdminScreen.kt`, `feature/settings/general/ArchiveScreen.kt`.
 - Что делает:
-  - долгое нажатие на реакцию открывает полный список поставивших её (getMessageAddedReactions) с аватарами, именами и догрузкой страниц по nextOffset; поддерживаются обычные, кастомные и платные реакции;
+  - долгое нажатие на реакцию открывает полный список поставивших её (getMessageAddedReactions) с аватарами, именами и догрузкой страниц по nextOffset; поддерживаются обычные и кастомные реакции, а для платных показывается пояснение об анонимности;
   - в управлении чатом (вкладка «Режим») — карточка «Платные сообщения»: текущая цена и изменение через setChatPaidMessageStarCount (0–10000, 0 — выключить), если SupergroupFullInfo.canEnablePaidMessages;
   - там же — переключатель «Режим форума» для супергрупп (toggleSupergroupIsForum, с вкладками тем);
   - в настройках архива — три переключателя ArchiveChatListSettings (оставлять архивными чаты с уведомлениями, чаты из папок, архивировать неизвестные чаты).
-- Допущения: список реакций грузится страницами по 50; для платных реакций используется ReactionTypePaid, для кастомных — ReactionTypeCustomEmoji; при смене режима форума hasForumTabs = isForum.
+- Допущения: список реакций грузится страницами по 50; для кастомных реакций используется ReactionTypeCustomEmoji, платные реакции не запрашиваются через getMessageAddedReactions; при смене режима форума hasForumTabs = isForum.
 - Риски / не проверено на устройстве: новые методы компилируются, но не проверены на живом TDLib.
 
 ### Дополнительно — 2026-12-23 (единые диалоги и плавные анимации)
 - Новые: `core/ui/component/AppDialog.kt` (`AppDialog`, `DialogActionButton`, `LocalAppDialogDismiss`, `Modifier.dialogFadeIn`), `core/ui/ScrollAppear.kt` (`LazyItemScope.animateItemSmooth`).
-- Изменены: все вызовы `AlertDialog` (46 файлов) переведены на `AppDialog`; основные действия диалогов — на `DialogActionButton` (заполненная основная кнопка, текстовая второстепенная, красная для опасных действий); системное окно мини-приложения (`MiniAppScreen`) — на `AppDialog`; полноэкранные диалоги (`WallpaperDialog`, `PluginSettingsDialog`, `QrScannerDialog`, `EditChatDialog`, `PollDialog`, `MediaPlayers`, `PhotoViewer`, `MediaComposer`, `SecurityScreen`, PIN-диалог) получили плавное появление; `PhotoViewer` и `StoriesScreen` — пружинный возврат при смахивании и плавный зум по двойному тапу; списки форума, тегов, участников/админов/ссылок/бустов, историй, подарков, поиска, комментариев, отложенных сообщений, пересылок, аккаунтов, акцентов, плагинов, премиум-подарков, опросов и Instant View — `animateItemSmooth()`.
+- Изменены: все вызовы `AlertDialog` (46 файлов) переведены на `AppDialog`; основные действия диалогов — на `DialogActionButton` (заполненная основная кнопка, текстовая второстепенная, красная для опасных действий); системное окно мини-приложения (`MiniAppScreen`) — на `AppDialog`; полноэкранные диалоги (`WallpaperDialog`, `QrScannerDialog`, `EditChatDialog`, `PollDialog`, `MediaPlayers`, `PhotoViewer`, `MediaComposer`, `SecurityScreen`, PIN-диалог) получили плавное появление; `PhotoViewer` и `StoriesScreen` — пружинный возврат при смахивании и плавный зум по двойному тапу; списки форума, тегов, участников/админов/ссылок/бустов, историй, подарков, поиска, комментариев, отложенных сообщений, пересылок, аккаунтов, акцентов, премиум-подарков, опросов и Instant View — `animateItemSmooth()`.
 - Что делает: диалоги — крупная скруглённая карточка 28 dp на `surfaceContainerHigh` с тонкой обводкой, иконка в цветном круге, пружинное появление (масштаб 0.86→1, сдвиг 28 dp, затемнение фона), плавное закрытие по кнопке/фону/«Назад» с возвратом карточки, если родитель запретил закрытие (например, идёт загрузка); кнопки действий переносятся на новую строку при нехватке ширины; анимации уважают `rememberReduceMotion()` и слабые устройства.
 - Проверка: `:app:compileDebugKotlin`, `:app:testDebugUnitTest` (68 тестов), `:app:lintDebug` (0 ошибок, 0 предупреждений), `:app:compileDebugAndroidTestKotlin` — успешно.
 - Риски / не проверено на устройстве: анимации и внешний вид диалогов не проверены на реальном устройстве/эмуляторе (нет устройства).
 
 ### Дополнительно — 2026-12-23 (чистый интерфейс в духе Material You)
-- Изменены (основное): `core/ui/component/{ExpressiveButtons,AppDialog,Avatar,FileAvatar,ExpressiveCheckbox,ExpressiveProgress,ChatBarKit}.kt`, `core/ui/ScrollAppear.kt`, `feature/chat/ui/{VideoNoteRecorder,ChatComposer,ChatChrome,ChatScreen,AttachPanel,GlassPickerPanel,VoiceAndRound,ReplyKeyboard,InlineKeyboard}.kt`, `feature/chat/comments/ui/CommentsScreen.kt`, `feature/chatlist/ui/ChatListScreen.kt`, `feature/main/ui/MainScreen.kt`, `feature/profile/ui/{ProfileScreen,EditChatDialog}.kt`, `feature/calls/ui/{CallOverlay,CallActionButton,CallsScreen}.kt`, `feature/auth/ui/{AuthBackground,AuthLogo,AuthGlassCard,AuthNotice,AuthInputStep,AuthScreen}.kt`, `feature/security/ui/{LockScreen,LockInputs}.kt`, `feature/stories/ui/StoriesScreen.kt`, `feature/settings/**` (включая `AccountManagerSheet`, `SettingsComponents`, `SettingsHomeScreen`, `SettingsDetailPane`, `SettingsSearch`, `ChatSettingsScreen`, `AppIconSection`, `ThemeSection`, `PluginListKit`, `MusicEmpty`, плеер `MusicScreen`/`MusicUiKit`/`MusicPlayerFullContent`), `plugin/PluginStoreScreen.kt`, `navigation/MaterialGramNavHost.kt`; удалены неиспользуемые импорты в ряде файлов.
+- Изменены (основное): `core/ui/component/{ExpressiveButtons,AppDialog,Avatar,FileAvatar,ExpressiveCheckbox,ExpressiveProgress,ChatBarKit}.kt`, `core/ui/ScrollAppear.kt`, `feature/chat/ui/{VideoNoteRecorder,ChatComposer,ChatChrome,ChatScreen,AttachPanel,GlassPickerPanel,VoiceAndRound,ReplyKeyboard,InlineKeyboard}.kt`, `feature/chat/comments/ui/CommentsScreen.kt`, `feature/chatlist/ui/ChatListScreen.kt`, `feature/main/ui/MainScreen.kt`, `feature/profile/ui/{ProfileScreen,EditChatDialog}.kt`, `feature/calls/ui/{CallOverlay,CallActionButton,CallsScreen}.kt`, `feature/auth/ui/{AuthBackground,AuthLogo,AuthGlassCard,AuthNotice,AuthInputStep,AuthScreen}.kt`, `feature/security/ui/{LockScreen,LockInputs}.kt`, `feature/stories/ui/StoriesScreen.kt`, `feature/settings/**` (включая `AccountManagerSheet`, `SettingsComponents`, `SettingsHomeScreen`, `SettingsDetailPane`, `SettingsSearch`, `ChatSettingsScreen`, `AppIconSection`, `ThemeSection`, `MusicEmpty`, плеер `MusicScreen`/`MusicUiKit`/`MusicPlayerFullContent`), `navigation/MaterialGramNavHost.kt`; удалены неиспользуемые импорты в ряде файлов.
 - Удалён мёртвый декор: `core/ui/component/ShapeLoader.kt`, `core/ui/shapes/{AvatarShape,ShapeBag,RandomShapes}.kt`, `feature/calls/ui/ExpressiveCallComponents.kt`, `WavyCircleRing` из `ExpressiveProgress.kt`; убраны провайдеры `ShapeBag` в `MainScreen` и `SettingsDetailPane`.
 - Что делает (сохранён характер Material 3 / Material You — тональные поверхности, крупные скругления, акцентные контейнеры, выразительная типографика, плавные переходы):
   - запись: кружок — спокойный тёмный экран камеры с тонким кольцом прогресса, таймером и тремя простыми кнопками; голосовое — точка, таймер, ровная волна, одна подсказка и тональные кнопки без пульсации, градиентов и «чипов»; кнопка отправки — обычный круг без морфинга;
@@ -171,3 +167,17 @@
 - i18n: удалена неиспользуемая строка «Нажмите, чтобы записать кружок» из всех 14 файлов `assets/i18n/*.json` (в `en.json` 2335 ключей, остальные локали полны).
 - Проверка: `:app:compileDebugKotlin`, `:app:testDebugUnitTest` (68 тестов), `:app:lintDebug` (0 ошибок, 0 предупреждений, 18 подсказок), `:app:compileDebugAndroidTestKotlin` — успешно; `scripts/check-repo-hygiene.sh` — OK; проверка JSON и полноты 14 локалей — OK.
 - Риски / не проверено на устройстве: внешний вид и анимации не проверены на реальном устройстве/эмуляторе (нет устройства).
+
+### Дополнительно — 2026-12-23 (стабилизация: движок расширений, запись, ошибки, стикеры, реакции, снег)
+- Удалён встроенный движок нативных расширений и все его следы: отдельный модуль хоста, пакет интеграции, экран магазина и менеджера, пункты настроек и поиска, хуки в `ChatRepository`, `AppContainer` и `MainActivity`, правила JNI и ProGuard, встроенные примеры и связанные i18n-строки. В интерфейсе и документации больше нет упоминаний движка расширений.
+- Запись кружка переделана в компактную нижнюю панель поверх затемнённого чата: круглое превью 40% ширины (112–164 dp), таймер, компактные кнопки, сворачиваемый блок зума и кнопка «Голосовое» для мгновенного перехода к голосовому с кнопками отправки/отмены. В композере появилась отдельная маленькая кнопка переключения «голосовое ↔ кружок», а тап по микрофону теперь запускает голосовое с кнопками, не открывая кружок.
+- Ошибки:
+  - `StickersScreen` больше не показывает сырые TDLib-ошибки тостами: загрузка списка и реакций — с `InlineErrorCard` и повтором, изменения — через общий диалог `UiErrorReporter` с подробностями и повтором; состояние откатывается при ошибке.
+  - быстрая реакция по умолчанию выбирается только из активных эмодзи (`getEmojiReaction().isActive`), поэтому TDLib больше не отвечает `Can't set inactive reaction as default`; текущая реакция подтягивается из `default_reaction` и обновлений TDLib.
+  - в наборах стикеров вместо стандартной иконки строки показывается обложка/превью первого стикера (`StickerSetInfo.thumbnail` / `covers`, запасной запрос `getStickerSet`); в чате обложка также подхватывается из `thumbnail`, если `covers` пуст.
+  - платные реакции в каналах больше не вызывают `getMessageAddedReactions` (TDLib отклоняет его для `ReactionTypePaid`): долгое нажатие и тап открывают понятное пояснение об анонимности с количеством и суммой звёзд; ошибки списка реакций показываются человеческим текстом с кнопкой «Повторить»; `loadMore` не может перезаписать открытый другой список.
+  - часть сырых ошибок из тостов переведена на общий диалог ошибок (подарки, опросы, темы форума, стикер-пак, чаты, настройки уведомлений и др.).
+- Снег и падающие частицы: `HalloweenEvent` теперь выбирает стиль частиц по календарю — тыквы/паутинки в хэллоуинский период и снежинки в остальное время (включая декабрь), а переключатель «Снег и падающие эффекты» больше не зависит от хэллоуинского оформления. Снег рисуется в верхней панели и на фоне экрана входа.
+- Исправлены состояния переключения кружок/голосовое (`roundMode` синхронизируется при открытии кружка, выборе голосового из вложений и в оверлее), гонки загрузки списка наборов при смене вкладок и диалога реакций.
+- Проверка: `:app:compileDebugKotlin`, `:app:testDebugUnitTest` (67 тестов), `:app:lintDebug`, `:app:compileDebugAndroidTestKotlin` — успешно; `scripts/check-repo-hygiene.sh` — OK; 14 локалей JSON валидны и полны.
+- Риски / не проверено на устройстве: визуальный вид компактной панели записи, жесты переключения и снег не проверены на реальном устройстве/эмуляторе (нет устройства).

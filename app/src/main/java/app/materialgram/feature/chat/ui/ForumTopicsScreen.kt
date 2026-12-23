@@ -85,6 +85,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
 import app.materialgram.core.ui.animateItemSmooth
+import app.materialgram.core.ui.error.UiErrorReporter
 
 /**
  * Вход в чат: если это форум (группа с темами) и тема не выбрана, показываем список тем,
@@ -210,7 +211,7 @@ fun ForumTopicsScreen(
             runCatching { block() }
                 .onSuccess { reloadKey++ }
                 .onFailure { e ->
-                    Toast.makeText(context, e.message ?: tr("Не удалось выполнить действие"), Toast.LENGTH_SHORT).show()
+                    UiErrorReporter.report(e, tr("Не удалось выполнить действие"))
                 }
         }
     }
@@ -341,7 +342,7 @@ fun ForumTopicsScreen(
                     runCatching { repository.createForumTopic(chatId, name, color) }
                         .onSuccess { id -> reloadKey++; onOpenTopic(id) }
                         .onFailure { e ->
-                            Toast.makeText(context, e.message ?: tr("Не удалось создать тему"), Toast.LENGTH_SHORT).show()
+                            UiErrorReporter.report(e, tr("Не удалось создать тему"))
                         }
                 }
             },

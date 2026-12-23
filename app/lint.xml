@@ -18,7 +18,7 @@
     <!-- targetSdk 36 выбран намеренно: compileSdk 37 нужен только Material3 1.5.0-beta01. -->
     <issue id="OldTargetApi" severity="ignore" />
 
-    <!-- Нативных библиотек под x86_64 нет: :voip и :plugin-host собираются под ARM. -->
+    <!-- Нативных библиотек под x86_64 нет: :voip собирается под ARM. -->
     <issue id="ChromeOsAbiSupport" severity="ignore" />
 
     <!-- Константы новых API подставляются компилятором по значению, на старых версиях они не исполняются. -->

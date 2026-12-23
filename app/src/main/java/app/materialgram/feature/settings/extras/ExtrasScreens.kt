@@ -43,6 +43,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.materialgram.core.ui.error.UiErrorReporter
 
 /** Хаб с категориями: призрак, шпион, фильтры. */
 @Composable
@@ -269,11 +270,12 @@ fun SpyModeScreen(settings: SettingsRepository, spy: SpyStore, contentPadding: P
     }
 }
 
-/** Выполняет [block] в IO и показывает тост об успехе или тексте ошибки. */
+/** Выполняет [block] в IO: успех показывает коротким тостом, ошибку — общим диалогом. */
 private fun CoroutineScope.launchToast(context: Context, success: String, block: () -> Unit) {
     launch {
         val error = withContext(Dispatchers.IO) { runCatching { block() }.exceptionOrNull() }
-        Toast.makeText(context, error?.message?.let { tr("Ошибка: {0}", it) } ?: success, Toast.LENGTH_SHORT).show()
+        if (error == null) Toast.makeText(context, success, Toast.LENGTH_SHORT).show()
+        else UiErrorReporter.report(error, tr("Не удалось выполнить действие"))
     }
 }
 

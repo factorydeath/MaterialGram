@@ -49,7 +49,7 @@ import app.materialgram.core.i18n.tr
 import app.materialgram.core.settings.PlateArea
 import app.materialgram.core.ui.glass.plateColor
 
-/** Состояние раздела «Музыка», общее для экранов и верхней панели (как PluginStoreSearch у магазина плагинов). */
+/** Состояние раздела «Музыка», общее для экранов и верхней панели. */
 object MusicUi {
     var query by mutableStateOf("")
 
@@ -222,7 +222,7 @@ internal fun <T> MusicDrillDeep(target: T, depth: (T) -> Int, content: @Composab
     ) { content(it) }
 }
 
-/** Строка трека в связанной группе: те же плашки и скругления, что у карточек магазина плагинов. */
+/** Строка трека в связанной группе: те же плашки и скругления, что у карточек раздела. */
 @Composable
 internal fun MusicTrackCard(
     track: MusicTrack,

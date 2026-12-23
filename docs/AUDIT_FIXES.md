@@ -25,7 +25,6 @@
 - Счётчик поиска берёт `page.total`, а не количество уникальных id.
 - `paidStarsCache` сбрасывается служебным сообщением `MessagePaidMessagePriceChanged`.
 - Ограничены `"когда либо"` растущие кэши: `fileFlows` (8192), `senderCache` (4096), `customEmojiCache` (2048), `sentIdMap` (4096).
-- Плагин, запретивший отправку, теперь вызывает ошибку вместо тихой потери сообщения.
 - Видео из галереи отправляется нативным `InputMessageVideo` (`sendVideoFile` + `ChatViewModel.sendVideo`) вместо «документа».
 - Мини-приложение из reply-клавиатуры получает id бота из `botMenu`, а не id чата.
 

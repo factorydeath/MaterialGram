@@ -30,9 +30,6 @@ import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.runtime.rememberCoroutineScope
 import app.materialgram.MaterialGramApp
 import app.materialgram.core.ui.component.TextButton
-import app.materialgram.feature.settings.extras.PendingPlugin
-import app.materialgram.feature.settings.extras.PluginScanDialog
-import app.materialgram.plugin.SuspiciousPluginException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -110,24 +107,6 @@ fun MessageMedia(
     var viewer by remember { mutableStateOf(false) }
     var stickerSetOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    var pluginConfirm by remember { mutableStateOf(false) }
-    var pluginPending by remember { mutableStateOf<PendingPlugin?>(null) }
-    val isPlugin = media.kind == MediaKind.DOCUMENT && media.name.endsWith(".ygplugin", ignoreCase = true)
-    // Установка читает файл TDLib прямо из его кэша: в память устройства (Загрузки и т. п.) ничего не сохраняется.
-    fun installPlugin(file: File, allowSuspicious: Boolean) {
-        scope.launch {
-            val manager = (context.applicationContext as MaterialGramApp).container.plugins
-            val result = withContext(Dispatchers.IO) { runCatching { manager.installFromZip(file, allowSuspicious) } }
-            val err = result.exceptionOrNull()
-            if (err is SuspiciousPluginException) {
-                pluginPending = PendingPlugin(file, err.report)
-                return@launch
-            }
-            result
-                .onSuccess { Toast.makeText(context, tr("Плагин «{0}» установлен", it.manifest.name), Toast.LENGTH_SHORT).show() }
-                .onFailure { Toast.makeText(context, tr("Ошибка плагина: {0}", it.message), Toast.LENGTH_LONG).show() }
-        }
-    }
     val onClick: () -> Unit = {
         val path = full.path
         val playable = ((media.kind == MediaKind.VIDEO || media.kind == MediaKind.ANIMATION) &&
@@ -136,8 +115,6 @@ fun MessageMedia(
             media.kind == MediaKind.STICKER -> Unit
             // Фото открывается сразу: просмотрщик сам показывает превью и докачивает оригинал.
             media.kind == MediaKind.PHOTO -> onOpenPhoto(media)
-            // Плагин (.ygplugin) ставим прямо в MaterialGram, не сохраняя файл на устройство.
-            path != null && isPlugin -> pluginConfirm = true
             // APK (скачанный) отдаём системному установщику.
             path != null && media.kind == MediaKind.DOCUMENT && ApkInstaller.isApk(media.name, media.mimeType) ->
                 ApkInstaller.install(context, path)
@@ -156,25 +133,6 @@ fun MessageMedia(
             StickerView(media, viewModel, full)
         }
         else -> VisualMedia(media, viewModel, full, onClick, tile)
-    }
-    val pluginPath = full.path
-    if (pluginConfirm && pluginPath != null) {
-        AppDialog(
-            onDismissRequest = { pluginConfirm = false },
-            title = { Text("Установить плагин?") },
-            text = { Text(tr("Файл «{0}» будет установлен прямо в MaterialGram, без сохранения в память устройства.", media.name)) },
-            confirmButton = {
-                DialogActionButton(text = "Установить", onClick = { pluginConfirm = false; installPlugin(File(pluginPath), false) })
-            },
-            dismissButton = { DialogActionButton(text = "Отмена", onClick = { pluginConfirm = false }, primary = false) },
-        )
-    }
-    pluginPending?.let { p ->
-        PluginScanDialog(
-            p,
-            onInstall = { pluginPending = null; installPlugin(p.file, true) },
-            onCancel = { pluginPending = null }, // файл принадлежит TDLib, его не удаляем
-        )
     }
     if (stickerSetOpen && media.stickerSetId != 0L) StickerSetSheet(media.stickerSetId, viewModel) { stickerSetOpen = false }
     val viewerPath = full.path
@@ -563,8 +521,8 @@ internal suspend fun openFile(context: Context, path: String, mimeType: String) 
         context.startActivity(intent)
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(context, tr("Нет приложения для открытия файла"), Toast.LENGTH_SHORT).show()
-    } catch (_: Exception) {
-        Toast.makeText(context, tr("Не удалось открыть файл"), Toast.LENGTH_SHORT).show()
+    } catch (e: Exception) {
+        app.materialgram.core.ui.error.UiErrorReporter.report(e, tr("Не удалось открыть файл"))
     }
 }
 

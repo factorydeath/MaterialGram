@@ -429,6 +429,7 @@ internal fun Composer(
     botMenu: app.materialgram.feature.chat.data.BotMenu? = null,
     onOpenBotMenu: (app.materialgram.feature.chat.data.BotMenu) -> Unit = {},
     voiceRecording: Boolean = false,
+    onVoiceClick: () -> Unit = {},
     onVoicePress: () -> Unit = {},
     onVoiceDrag: (Float, Float) -> Unit = { _, _ -> },
     onVoiceRelease: () -> Unit = {},
@@ -750,9 +751,10 @@ internal fun Composer(
                     else -> ComposerButtonKind.Voice
                 }
 
-                // Жест голосового: тап — переключить на кружок, удержание ≥280 мс — запись,
-                // свайп вверх во время записи — закреп, влево — отмена, отпустил — отправка.
-                // pointerInput ловит всё удержание целиком: onClick у кнопки в режиме Voice отключён.
+                // Жест голосового: тап — запись с кнопками отправки, удержание ≥280 мс — запись
+                // с отпусканием, свайп вверх — закреп, влево — отмена. Режим круг/голос переключает
+                // отдельная маленькая кнопка рядом, поэтому тап по микрофону больше не уводит в кружок.
+                val clickV by rememberUpdatedState(onVoiceClick)
                 val pressV by rememberUpdatedState(onVoicePress)
                 val dragV by rememberUpdatedState(onVoiceDrag)
                 val releaseV by rememberUpdatedState(onVoiceRelease)
@@ -798,10 +800,10 @@ internal fun Composer(
                             if (recording) {
                                 if (isRound) releaseR() else releaseV()
                             } else if (isRound) {
-                                // В режиме кружка тап открывает панель записи, а не прячет её.
+                                // В режиме кружка тап открывает компактную панель записи.
                                 tapR()
                             } else {
-                                modeChangeR(true) // в режиме микрофона тап переключает на кружок
+                                clickV()
                             }
                         }
                     }
@@ -836,15 +838,32 @@ internal fun Composer(
                     }
                 } else Modifier
 
+                if (!voiceRecording && (kind == ComposerButtonKind.Voice || kind == ComposerButtonKind.Round)) {
+                    FilledIconButton(
+                        onClick = { modeChangeR(!roundMode) },
+                        modifier = Modifier.align(Alignment.CenterVertically).size(40.dp),
+                        shape = CircleShape,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = Color.Black.copy(alpha = 0.5f),
+                            contentColor = Color.White,
+                        ),
+                    ) {
+                        Icon(
+                            if (kind == ComposerButtonKind.Round) Icons.Filled.Mic else Icons.Filled.Videocam,
+                            contentDescription = tr(if (kind == ComposerButtonKind.Round) "Голосовое сообщение" else "Видеосообщение"),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Spacer(Modifier.size(6.dp))
+                }
+
                 Box {
                     FilledIconButton(
                         onClick = {
                             when (kind) {
-                                // Голосовое и кружок живут в holdGesture: тап = смена режима, удержание = запись.
+                                // Голосовое и кружок живут в holdGesture: тап — запись/панель, удержание — запись.
                                 ComposerButtonKind.Round, ComposerButtonKind.Voice -> {}
-                                else -> {
-                                    if (canSubmit) onSend() else onRoundModeChange(!roundMode)
-                                }
+                                else -> if (canSubmit) onSend()
                             }
                         },
                         modifier = Modifier.size(ComposerHeight).then(holdGesture).then(sendOptionsGesture),

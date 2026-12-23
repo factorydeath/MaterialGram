@@ -176,7 +176,7 @@ fun MessageMenu(
     onPublicForwards: (() -> Unit)? = null,
     /** Выбрать сообщение (режим множественного выделения); null — пункта нет. */
     onSelect: (() -> Unit)? = null,
-    /** Чат сообщения: передаётся пунктам плагинов в событии action. */
+    /** Чат сообщения. */
     chatId: Long = 0L,
     /** Показывать секунды во времени сообщения. */
     showTimeSeconds: Boolean = false,
@@ -206,12 +206,9 @@ fun MessageMenu(
     }
     val lowTier = rememberDeviceTier() == DeviceTier.Low
 
-    val pluginApi = app.materialgram.plugin.LocalPluginApi.current
-    val pluginActions = pluginApi?.actions?.collectAsState()?.value.orEmpty().filter { it.where == "message_menu" }
-    val hidden = app.materialgram.plugin.rememberPluginHiddenSet()
     val actions = buildList {
-        if (app.materialgram.plugin.PluginUi.MENU_REPLY !in hidden) add(MenuAction(Icons.AutoMirrored.Filled.Reply, tr("Ответить")) { onReply() })
-        if (onReplyWithQuote != null && app.materialgram.plugin.PluginUi.MENU_REPLY !in hidden) {
+        add(MenuAction(Icons.AutoMirrored.Filled.Reply, tr("Ответить")) { onReply() })
+        if (onReplyWithQuote != null) {
             add(MenuAction(Icons.Filled.FormatQuote, tr("Ответить с цитатой")) { onReplyWithQuote() })
         }
         if (onResend != null) add(MenuAction(Icons.Filled.Refresh, tr("Отправить ещё раз")) { onResend() })
@@ -222,15 +219,15 @@ fun MessageMenu(
         if (onStatistics != null) add(MenuAction(Icons.Filled.BarChart, tr("Статистика")) { onStatistics() })
         if (onGiveawayInfo != null) add(MenuAction(Icons.Filled.CardGiftcard, tr("Информация о розыгрыше")) { onGiveawayInfo() })
         if (onPaidReaction != null) add(MenuAction(Icons.Filled.Stars, tr("Платная реакция")) { onPaidReaction() })
-        if (canSave && app.materialgram.plugin.PluginUi.MENU_SAVE !in hidden) add(MenuAction(Icons.Filled.Download, tr("Сохранить в галерею")) { onSave() })
-        if (canSave && onExport != null && app.materialgram.plugin.PluginUi.MENU_EXPORT !in hidden) add(MenuAction(Icons.Filled.FolderOpen, tr("Сохранить в файлы")) { onExport() })
+        if (canSave) add(MenuAction(Icons.Filled.Download, tr("Сохранить в галерею")) { onSave() })
+        if (canSave && onExport != null) add(MenuAction(Icons.Filled.FolderOpen, tr("Сохранить в файлы")) { onExport() })
         if (onSaveToSaved != null) add(MenuAction(Icons.Filled.Bookmark, tr("В Избранное")) { onSaveToSaved() })
         if (onNote != null) add(MenuAction(Icons.Filled.Bookmark, tr(if (hasNote) "Заметка (есть)" else "Добавить заметку")) { onNote() })
         if (onSelect != null) add(MenuAction(Icons.Filled.CheckCircle, tr("Выбрать")) { onSelect() })
-        if (app.materialgram.plugin.PluginUi.MENU_FORWARD !in hidden) add(MenuAction(Icons.AutoMirrored.Filled.Send, tr("Переслать")) { onForward() })
-        if (app.materialgram.plugin.PluginUi.MENU_PIN !in hidden) add(MenuAction(Icons.Filled.PushPin, if (isPinned) "Открепить" else "Закрепить") { onPin() })
-        if (canEdit && app.materialgram.plugin.PluginUi.MENU_EDIT !in hidden) add(MenuAction(Icons.Filled.Edit, tr("Изменить")) { onEdit() })
-        if (canWatchTyping && app.materialgram.plugin.PluginUi.MENU_TYPING_WATCH !in hidden) {
+        add(MenuAction(Icons.AutoMirrored.Filled.Send, tr("Переслать")) { onForward() })
+        add(MenuAction(Icons.Filled.PushPin, if (isPinned) "Открепить" else "Закрепить") { onPin() })
+        if (canEdit) add(MenuAction(Icons.Filled.Edit, tr("Изменить")) { onEdit() })
+        if (canWatchTyping) {
             add(
                 MenuAction(
                     Icons.Filled.Visibility,
@@ -238,13 +235,9 @@ fun MessageMenu(
                 ) { onToggleTypingWatch() },
             )
         }
-        if (canShadowBan && app.materialgram.plugin.PluginUi.MENU_SHADOW_BAN !in hidden) add(MenuAction(Icons.Filled.VisibilityOff, tr("Теневой бан автора")) { onShadowBan() })
-        // Пункты плагинов (register_action, where = message_menu).
-        pluginActions.forEach { a ->
-            add(MenuAction(app.materialgram.plugin.PluginUi.icon(a.icon), a.title) { pluginApi?.invokeAction(a, chatId, message.id) })
-        }
+        if (canShadowBan) add(MenuAction(Icons.Filled.VisibilityOff, tr("Теневой бан автора")) { onShadowBan() })
         if (onReport != null && !message.isOutgoing) add(MenuAction(Icons.Filled.Report, tr("Пожаловаться")) { onReport() })
-        if (app.materialgram.plugin.PluginUi.MENU_DELETE !in hidden) add(MenuAction(Icons.Filled.Delete, tr("Удалить"), danger = true) { onDelete() })
+        add(MenuAction(Icons.Filled.Delete, tr("Удалить"), danger = true) { onDelete() })
     }
 
     // Окно на весь экран: всё, что за ним (чат, панели, шапка), размывается; сообщение рисуется поверх чётко.

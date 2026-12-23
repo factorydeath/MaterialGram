@@ -74,6 +74,7 @@ import app.materialgram.feature.settings.component.SettingsFootnote
 import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import app.materialgram.core.ui.error.UiErrorReporter
 
 private val UsernameRegex = Regex("^[A-Za-z][A-Za-z0-9_]{4,31}$")
 private const val UsernameHint = "От 5 до 32 символов: латиница, цифры и «_», первая — буква"
@@ -384,7 +385,7 @@ fun CreateChatScreen(
                         }
                         onCreated(res.chatId)
                     } catch (e: Exception) {
-                        Toast.makeText(context, e.message ?: tr("Не удалось создать"), Toast.LENGTH_LONG).show()
+                        UiErrorReporter.report(e, tr("Не удалось создать"))
                         busy = false
                     }
                 }

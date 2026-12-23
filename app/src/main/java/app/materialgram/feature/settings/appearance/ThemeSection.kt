@@ -107,7 +107,7 @@ fun ThemeSection(settings: SettingsRepository) {
             item {
                 SwitchRow(
                     title = "Снег и падающие эффекты",
-                    checked = HalloweenEvent.particlesEnabled && HalloweenEvent.themingEnabled,
+                    checked = HalloweenEvent.particlesEnabled,
                     onChange = { HalloweenEvent.setParticlesEnabled(context, it) },
                     subtitle = "Анимация падающих частиц в верхней панели и на экранах входа",
                 )

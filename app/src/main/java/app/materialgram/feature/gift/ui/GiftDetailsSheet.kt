@@ -100,6 +100,7 @@ import app.materialgram.feature.gift.data.UpgradedGiftValueUi
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
+import app.materialgram.core.ui.error.UiErrorReporter
 
 /**
  * Страница подарка/NFT: выезжает снизу на всю высоту, как в Telegram.
@@ -202,7 +203,7 @@ internal fun GiftDetailsContent(
                     if (closeAfter) onClose()
                 }
                 .onFailure { e ->
-                    Toast.makeText(context, e.message ?: tr("Не удалось выполнить действие"), Toast.LENGTH_LONG).show()
+                    UiErrorReporter.report(e, tr("Не удалось выполнить действие"))
                     onBusyChange(false)
                 }
             if (busy) onBusyChange(false)

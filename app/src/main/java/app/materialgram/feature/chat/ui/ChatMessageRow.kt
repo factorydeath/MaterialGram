@@ -849,7 +849,9 @@ internal fun ReactionsRow(
                 Modifier.animateContentSize(tween(180))
                     .clip(CircleShape).background(bg)
                     .combinedClickable(
-                        onClick = { onReact(r.emoji) },
+                        onClick = {
+                            if (r.paidStars > 0L) viewModel.openReactionPeople(m.id, "paid") else onReact(r.emoji)
+                        },
                         onLongClick = { viewModel.openReactionPeople(m.id, if (r.paidStars > 0L) "paid" else r.emoji) },
                     )
                     .padding(horizontal = 8.dp, vertical = 3.dp),

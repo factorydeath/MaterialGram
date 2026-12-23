@@ -44,6 +44,6 @@ class AutoReplyManager(
         if (System.currentTimeMillis() - last < p.cooldownMinutes * 60_000L) return
         // Отмечаем до отправки: два сообщения подряд не должны вызвать два ответа.
         store.markReplied(m.chatId)
-        chats.sendText(m.chatId, p.text, fromPlugin = true)
+        chats.sendText(m.chatId, p.text)
     }
 }

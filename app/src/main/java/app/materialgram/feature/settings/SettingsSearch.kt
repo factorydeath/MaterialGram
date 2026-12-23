@@ -83,8 +83,6 @@ private val searchEntries = listOf(
     SearchEntry(SettingsPage.ShadowBan.title, null, Icons.Filled.VisibilityOff, SettingsPage.ShadowBan, "бан теневой"),
     SearchEntry(SettingsPage.Bypass.title, "Встроенный прокси для Telegram", Icons.Filled.Shield, SettingsPage.Bypass,
         "обход блокировок прокси впн vpn тг ws proxy cloudflare заблокирован не работает телеграм"),
-    SearchEntry("Плагины", "Оформление, безопасность и т.д.", Icons.Filled.Extension, SettingsPage.Plugins, "плагин модуль расширение ygplugin"),
-    SearchEntry(SettingsPage.PluginManager.title, "Установленные нативные плагины", Icons.Filled.Extension, SettingsPage.PluginManager, "менеджер плагинов .so c++"),
     SearchEntry("Музыка", "Треки, плейлисты и плеер", Icons.Filled.MusicNote, SettingsPage.Music, "музыка аудио плеер треки плейлист"),
     SearchEntry(SettingsPage.Stickers.title, "Наборы стикеров и быстрая реакция", Icons.Filled.EmojiEmotions, SettingsPage.Stickers, "стикеры быстрая реакция"),
     SearchEntry("Энергосбережение", "Экономия заряда", Icons.Filled.BatterySaver, SettingsPage.PowerSaving, "батарея заряд"),

@@ -472,23 +472,28 @@ fun ChatScreen(
         }
     }
 
-    // Нажатие на микрофон: старт записи. Если запись уже идёт — ничего не делаем (Pill ею управляет).
-    val startVoiceTap = {
-        if (voiceHold == HOLD_NONE) {
-            val mic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-            if (!mic) {
-                voicePermissions.launch(Manifest.permission.RECORD_AUDIO)
-            } else if (voiceRecorder.start()) {
-                focusManager.clearFocus()
-                keyboard?.hide()
-                voiceSeconds = 0
-                voiceHold = HOLD_ACTIVE
-                haptics(Haptics.Kind.Tick)
-            } else {
-                voiceTapMode = false
-            }
+    // Старт голосового: tapMode — запись с кнопками «отправить/отмена» (тап по микрофону),
+    // иначе запись удержанием (отпустил палец — отправили). Если запись уже идёт — ничего не делаем.
+    fun startVoiceRecording(tapMode: Boolean) {
+        if (voiceHold != HOLD_NONE) return
+        roundMode = false
+        voiceTapMode = tapMode
+        val mic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (!mic) {
+            voicePermissions.launch(Manifest.permission.RECORD_AUDIO)
+        } else if (voiceRecorder.start()) {
+            focusManager.clearFocus()
+            keyboard?.hide()
+            voiceSeconds = 0
+            voiceHold = HOLD_ACTIVE
+            haptics(Haptics.Kind.Tick)
+        } else {
+            voiceTapMode = false
+            Toast.makeText(context, tr("Не удалось начать запись"), Toast.LENGTH_SHORT).show()
         }
     }
+    val startVoiceTap = { startVoiceRecording(tapMode = true) }
+    val startVoiceHold = { startVoiceRecording(tapMode = false) }
     startVoiceRef = startVoiceTap
 
     val roundPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -496,6 +501,7 @@ fun ChatScreen(
             // Клавиатура не должна остаться открытой под панелью записи.
             focusManager.clearFocus()
             keyboard?.hide()
+            roundMode = true
             roundOpen = true
         } else {
             Toast.makeText(context, tr("Нужны доступ к камере и микрофону"), Toast.LENGTH_SHORT).show()
@@ -510,6 +516,7 @@ fun ChatScreen(
         if (granted) {
             focusManager.clearFocus()
             keyboard?.hide()
+            roundMode = true
             roundOpen = true
         } else roundPermissions.launch(needed)
     }
@@ -522,6 +529,7 @@ fun ChatScreen(
             keyboard?.hide()
             roundAuto = true
             roundHold = HOLD_ACTIVE
+            roundMode = true
             roundOpen = true
             haptics(Haptics.Kind.Tick)
         } else {
@@ -1160,7 +1168,8 @@ fun ChatScreen(
                                 )
                             },
                             voiceRecording = voiceDragging,
-                            onVoicePress = startVoiceTap,
+                            onVoiceClick = startVoiceTap,
+                            onVoicePress = startVoiceHold,
                             onVoiceDrag = onVoiceDrag,
                             onVoiceRelease = onVoiceRelease,
                             onRoundClick = openRound,
@@ -1416,7 +1425,6 @@ fun ChatScreen(
                                     onLocation = { attachOpen = false; locationOpen = true },
                                     onVoice = {
                                         attachOpen = false
-                                        voiceTapMode = true
                                         startVoiceTap()
                                     },
                                     onRound = { attachOpen = false; openRound() },
@@ -1472,6 +1480,8 @@ fun ChatScreen(
                     roundHold = HOLD_NONE
                     roundAuto = false
                     roundMode = false
+                    // Сразу переходим к записи голосового с кнопками отправки и отмены.
+                    startVoiceTap.invoke()
                 },
             )
         }
@@ -1792,6 +1802,7 @@ fun ChatScreen(
             state = people,
             fileState = viewModel::fileState,
             onLoadMore = viewModel::loadMoreReactionPeople,
+            onRetry = viewModel::retryReactionPeople,
             onDismiss = viewModel::dismissReactionPeople,
         )
     }

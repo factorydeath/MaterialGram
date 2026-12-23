@@ -138,8 +138,7 @@ kotlin {
 }
 
 dependencies {
-    // Нативный код (плагины, tgcalls/libmaterialgram_voip) вынесен в модуль :cpp
-    implementation(project(":plugin-host"))
+    // Нативный код (tgcalls/libmaterialgram_voip) вынесен в модуль :cpp
     implementation(project(":voip"))
     implementation(project(":navbar"))
     implementation(project(":ota"))
@@ -191,7 +190,7 @@ dependencies {
 
     implementation(libs.androidx.graphics.shapes)
 
-    // JVM-тесты чистой логики (OTA-версии, сканер плагинов, ключи сообщений).
+    // JVM-тесты чистой логики (OTA-версии, ключи сообщений).
     testImplementation(libs.junit)
     testImplementation("org.json:json:20240303")
 

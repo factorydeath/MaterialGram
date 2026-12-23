@@ -34,7 +34,7 @@
 - Управление участниками: `getSupergroupMembers`, `searchChatMembers`, `getChatMember`,
   `addChatMember`, `addChatMembers`, `banChatMember`, `setChatMemberStatus`.
 - Базовые сообщения, медиа, стикеры, реакции, опросы, истории, звонки, папки, поиск,
-  настройки приватности, прокси, сессии, плагины.
+  настройки приватности, прокси, сессии.
 
 ### P1 — в работе
 

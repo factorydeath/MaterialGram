@@ -410,7 +410,6 @@ fun ProfileScreen(
             val visibleTabs = remember(supportsGifts) {
                 ProfileTab.entries.filter { it != ProfileTab.GIFTS || supportsGifts }
             }
-            val pluginHidden = app.materialgram.plugin.rememberPluginHiddenSet()
 
             LazyColumn(
                 Modifier.fillMaxSize(),
@@ -424,25 +423,21 @@ fun ProfileScreen(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 item { ProfileHeader(details, viewModel, onAvatarClick = { if (state.avatars.isNotEmpty()) showAvatars = true }, onAvatarLongClick = saveAvatar) }
-                if (app.materialgram.plugin.PluginUi.PROFILE_ACTIONS !in pluginHidden) {
-                    item { ActionsGroup(actions) }
-                }
+                item { ActionsGroup(actions) }
                 if (pinnedTrack != null) {
                     item(key = "pinned-music") {
                         ProfileMusicStrip(pinnedTrack, viewModel, onOpenAll = { tab = ProfileTab.MUSIC })
                     }
                 }
-                if (app.materialgram.plugin.PluginUi.PROFILE_INFO !in pluginHidden) {
-                    item {
-                        InfoGroup(
-                            details = details,
-                            context = context,
-                            showId = chatPrefs?.showProfileIds ?: true,
-                            onDossier = { viewModel.loadDossier(); showDossier = true },
-                            onCollectibleUsername = { uname -> openCollectible(uname, null) },
-                            onCollectiblePhone = { phone -> openCollectible(null, phone) },
-                        )
-                    }
+                item {
+                    InfoGroup(
+                        details = details,
+                        context = context,
+                        showId = chatPrefs?.showProfileIds ?: true,
+                        onDossier = { viewModel.loadDossier(); showDossier = true },
+                        onCollectibleUsername = { uname -> openCollectible(uname, null) },
+                        onCollectiblePhone = { phone -> openCollectible(null, phone) },
+                    )
                 }
                 val similar = state.similar
                 if (!similar.isNullOrEmpty() && onOpenChatId != null &&
@@ -456,18 +451,8 @@ fun ProfileScreen(
                         )
                     }
                 }
-                item(key = "plugin-slot") {
-                    app.materialgram.plugin.PluginSlot(
-                        app.materialgram.plugin.PluginUi.PROFILE,
-                        Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        layout = app.materialgram.plugin.PluginSlotLayout.Column,
-                    )
-                }
-                if (app.materialgram.plugin.PluginUi.PROFILE_TABS !in pluginHidden) {
-                    item { TabSwitcher(visibleTabs, tab) { tab = it } }
-                }
-                if (app.materialgram.plugin.PluginUi.PROFILE_TABS !in pluginHidden) {
-                    when {
+                item { TabSwitcher(visibleTabs, tab) { tab = it } }
+                when {
                         // Вкладка «Музыка» грузится отдельно (profileMusic), общий список её не блокирует.
                         state.sharedLoading && tab != ProfileTab.DELETED && tab != ProfileTab.GIFTS &&
                                 tab != ProfileTab.MUSIC -> item(key = "loading") {
@@ -686,7 +671,6 @@ fun ProfileScreen(
                             if (state.deleted.isEmpty()) item(key = "empty") { EmptyHint(Modifier.animateItem()) }
                             else item(key = "deleted") { Box(Modifier.animateItem()) { DeletedGroup(state.deleted) } }
                         }
-                    }
                 }
             }
         }
@@ -746,7 +730,7 @@ fun ProfileScreen(
                         Toast.makeText(context, tr("Подарок отправлен"), Toast.LENGTH_SHORT).show()
                         showSendGift = false
                     } catch (e: Exception) {
-                        Toast.makeText(context, e.message ?: tr("Не удалось отправить подарок"), Toast.LENGTH_LONG).show()
+                        UiErrorReporter.report(e, tr("Не удалось отправить подарок"))
                     }
                 }
             },

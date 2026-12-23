@@ -92,6 +92,7 @@ import app.materialgram.feature.settings.component.SettingsFootnote
 import app.materialgram.feature.settings.component.SettingsPageColumn
 import kotlinx.coroutines.launch
 import app.materialgram.core.ui.animateItemSmooth
+import app.materialgram.core.ui.error.UiErrorReporter
 
 /** Официальный бот Telegram: оформление Premium и покупка звёзд проходят там, а не в приложении. */
 private const val PREMIUM_BOT = "https://t.me/PremiumBot"
@@ -408,7 +409,7 @@ fun GiftSheet(
                 onOpenChat(repository.openPrivateChat(userId))
                 onDismiss()
             } catch (e: Exception) {
-                Toast.makeText(context, e.message ?: tr("Ошибка"), Toast.LENGTH_SHORT).show()
+                UiErrorReporter.report(e, tr("Не удалось открыть чат"))
             }
         }
     }

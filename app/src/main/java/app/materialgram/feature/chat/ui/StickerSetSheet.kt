@@ -17,11 +17,13 @@ import app.materialgram.core.ui.component.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import app.materialgram.core.ui.component.TextButton
 import app.materialgram.core.ui.component.OutlinedButton
 import app.materialgram.core.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import app.materialgram.core.ui.component.LoadingIndicator
 import app.materialgram.feature.chat.data.StickerSetFull
 import kotlinx.coroutines.launch
+import app.materialgram.core.ui.error.UiErrorReporter
 
 /** Лист со всеми стикерами набора: открывается тапом по стикеру в чате. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -42,9 +45,11 @@ fun StickerSetSheet(setId: Long, viewModel: ChatViewModel, onDismiss: () -> Unit
     val scope = rememberCoroutineScope()
     var set by remember(setId) { mutableStateOf<StickerSetFull?>(null) }
     var failed by remember(setId) { mutableStateOf(false) }
+    var reload by remember(setId) { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
 
-    LaunchedEffect(setId) {
+    LaunchedEffect(setId, reload) {
+        failed = false
         runCatching { viewModel.loadStickerSetFull(setId) }
             .onSuccess { set = it }
             .onFailure { failed = true }
@@ -55,7 +60,10 @@ fun StickerSetSheet(setId: Long, viewModel: ChatViewModel, onDismiss: () -> Unit
             val current = set
             when {
                 failed -> Box(Modifier.fillMaxWidth().heightIn(min = 160.dp), contentAlignment = Alignment.Center) {
-                    Text("Не удалось загрузить набор", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Не удалось загрузить набор", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = { reload++ }) { Text("Повторить") }
+                    }
                 }
                 current == null -> Box(Modifier.fillMaxWidth().heightIn(min = 160.dp), contentAlignment = Alignment.Center) {
                     LoadingIndicator(Modifier.size(32.dp))
@@ -87,7 +95,7 @@ fun StickerSetSheet(setId: Long, viewModel: ChatViewModel, onDismiss: () -> Unit
                             scope.launch {
                                 runCatching { viewModel.setStickerSetInstalled(current.id, !current.installed) }
                                     .onSuccess { set = current.copy(installed = !current.installed) }
-                                    .onFailure { Toast.makeText(context, tr("Не удалось изменить набор"), Toast.LENGTH_SHORT).show() }
+                                    .onFailure { UiErrorReporter.report(it, tr("Не удалось изменить набор")) }
                                 busy = false
                             }
                         }

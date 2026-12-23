@@ -145,6 +145,7 @@ fun SettingRow(
     subtitle: String? = null,
     icon: ImageVector? = null,
     iconImage: androidx.compose.ui.graphics.ImageBitmap? = null,
+    leading: (@Composable () -> Unit)? = null,
     value: String? = null,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
@@ -161,14 +162,14 @@ fun SettingRow(
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (iconImage != null) {
-                androidx.compose.foundation.Image(
+            when {
+                leading != null -> leading()
+                iconImage != null -> androidx.compose.foundation.Image(
                     iconImage, null,
                     Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape),
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                 )
-            } else {
-                SettingIconTile(shownIcon)
+                else -> SettingIconTile(shownIcon)
             }
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
@@ -421,8 +422,7 @@ private val AutoIcons: List<Pair<List<String>, ImageVector>> = listOf(
     listOf("плат", "доставк") to Icons.Filled.CreditCard,
     listOf("черновик") to Icons.Filled.Edit,
     listOf("поиск", "подсказк") to Icons.Filled.Search,
-    listOf("модул", "плагин") to Icons.Filled.Extension,
-    listOf("соединен", "фон") to Icons.Filled.Cloud,
+        listOf("соединен", "фон") to Icons.Filled.Cloud,
     listOf("текст", "размер") to Icons.Filled.TextFields,
     listOf("тема", "цвет", "оформлен") to Icons.Filled.Palette,
     listOf("блюр", "размыт", "прозрачн", "подлож", "панел") to Icons.Filled.BlurOn,

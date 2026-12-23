@@ -38,6 +38,7 @@ import app.materialgram.feature.settings.component.SettingGroup
 import app.materialgram.feature.settings.component.SettingRow
 import app.materialgram.feature.settings.component.SettingsPageColumn
 import app.materialgram.feature.settings.component.SwitchRow
+import app.materialgram.core.ui.error.UiErrorReporter
 
 private val CallVibrationOptions = listOf("По умолчанию", "Выключено", "Короткий", "Длинный")
 private val RingtoneOptions = listOf("По умолчанию", "Без звука")
@@ -111,7 +112,7 @@ fun NotificationsScreen(
             }.exceptionOrNull() ?: return@launch
             if (failure is CancellationException) throw failure
             settings.updateNotifications { target.write(it, !enabled) }
-            Toast.makeText(context, failure.message ?: tr("Не удалось сохранить настройку"), Toast.LENGTH_SHORT).show()
+            UiErrorReporter.report(failure, tr("Не удалось сохранить настройку"))
         }
     }
 

@@ -61,6 +61,7 @@ import app.materialgram.feature.chat.data.PollItem
 import app.materialgram.feature.chat.data.PollVoterItem
 import kotlinx.coroutines.launch
 import app.materialgram.core.ui.animateItemSmooth
+import app.materialgram.core.ui.error.UiErrorReporter
 
 /**
  * Опрос внутри пузыря сообщения. Цвета берутся из [LocalContentColor] пузыря, поэтому подходит и
@@ -94,7 +95,7 @@ fun PollMessage(
         scope.launch {
             viewModel.votePoll(messageId, ids).onFailure {
                 haptics(app.materialgram.core.ui.Haptics.Kind.Reject)
-                Toast.makeText(context, it.message ?: tr("Не удалось проголосовать"), Toast.LENGTH_SHORT).show()
+                UiErrorReporter.report(it, tr("Не удалось проголосовать"))
             }
             busy = false
         }
@@ -210,7 +211,7 @@ fun PollMessage(
                         busy = true
                         scope.launch {
                             viewModel.stopPoll(messageId).onFailure {
-                                Toast.makeText(context, it.message ?: tr("Не удалось завершить опрос"), Toast.LENGTH_SHORT).show()
+                                UiErrorReporter.report(it, tr("Не удалось завершить опрос"))
                             }
                             busy = false
                         }
@@ -261,7 +262,7 @@ private fun PollVotersSheet(
             throw e
         } catch (e: Exception) {
             voters = emptyList()
-            Toast.makeText(context, e.message ?: tr("Не удалось загрузить голоса"), Toast.LENGTH_SHORT).show()
+            UiErrorReporter.report(e, tr("Не удалось загрузить голоса"))
         }
     }
 
@@ -281,7 +282,7 @@ private fun PollVotersSheet(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Toast.makeText(context, e.message ?: tr("Не удалось загрузить ещё"), Toast.LENGTH_SHORT).show()
+                UiErrorReporter.report(e, tr("Не удалось загрузить ещё"))
             } finally {
                 loadingMore = false
             }

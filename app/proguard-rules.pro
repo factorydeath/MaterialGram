@@ -12,12 +12,7 @@
     native <methods>;
 }
 
-# Нативные плагины: JNI вызывает onNativeNotify по имени
--keep class app.materialgram.plugin.NativePluginManager { *; }
--keepclassmembers class app.materialgram.plugin.NativePluginManager {
-    void onNativeNotify(java.lang.String, byte[], byte[]);
-    byte[] onNativeCall(java.lang.String, java.lang.String, byte[]);
-}
+# Нативный слой: JNI вызывает onNativeNotify по имени
 
 # Вызывается из правленого байткода tdl-coroutines (buildSrc/TdJsonPatchFactory.kt)
 -keep class app.materialgram.core.telegram.TdJsonFix { *; }

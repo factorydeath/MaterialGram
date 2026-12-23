@@ -90,6 +90,7 @@ import app.materialgram.feature.gift.data.ResalePage
 import app.materialgram.feature.gift.data.ResaleSort
 import app.materialgram.feature.gift.data.UpgradedGiftDetails
 import kotlinx.coroutines.launch
+import app.materialgram.core.ui.error.UiErrorReporter
 
 private enum class MarketFilter { All, Resale, Auction }
 
@@ -145,7 +146,7 @@ fun GiftMarketplaceSheet(
                 catalogLoading = false
             }
             .onFailure {
-                catalogError = it.message ?: tr("Не удалось загрузить каталог подарков")
+                catalogError = it.toUserError(tr("Не удалось загрузить каталог подарков")).message
                 catalogLoading = false
             }
     }
@@ -180,7 +181,7 @@ fun GiftMarketplaceSheet(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                resaleError = e.message ?: tr("Не удалось загрузить лоты маркета")
+                resaleError = e.toUserError(tr("Не удалось загрузить лоты маркета")).message
                 resaleLoading = false
             }
         }
@@ -620,7 +621,7 @@ fun GiftMarketplaceSheet(
                                     Toast.makeText(context, tr("Ставка ⭐ {0} принята", formatStars(bid)), Toast.LENGTH_SHORT).show()
                                     auctionEntry = null
                                 }.onFailure {
-                                    Toast.makeText(context, it.message ?: tr("Ошибка ставки"), Toast.LENGTH_LONG).show()
+                                    UiErrorReporter.report(it, tr("Не удалось сделать ставку"))
                                 }
                             }
                         },
@@ -645,7 +646,7 @@ fun GiftMarketplaceSheet(
                         runCatching { chatRepository.sendGift(chatId, item.id) }
                             .onSuccess { Toast.makeText(context, tr("Подарок отправлен!"), Toast.LENGTH_SHORT).show() }
                             .onFailure {
-                                Toast.makeText(context, it.message ?: tr("Не удалось отправить"), Toast.LENGTH_LONG).show()
+                                UiErrorReporter.report(it, tr("Не удалось отправить подарок"))
                             }
                     }
                 }
