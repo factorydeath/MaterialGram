@@ -6,6 +6,13 @@
 
 package app.materialgram.feature.chat.ui
 
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.foundation.BorderStroke
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -20,6 +27,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -36,6 +44,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.AnimatedVisibility
@@ -540,6 +549,7 @@ internal fun trailingHashtagPrefix(draft: String): String? {
 
 @Composable
 internal fun Composer(
+    modifier: Modifier = Modifier,
     mode: ComposerMode,
     draft: TextFieldValue,
     onDraft: (TextFieldValue) -> Unit,
@@ -592,7 +602,7 @@ internal fun Composer(
 
     Surface(
         color = Color.Transparent,
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
             .let {
                 if (imeVisible || pickerOpen || attachOpen || replyKeyboardOpen) it
                 else it.padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
@@ -1112,7 +1122,7 @@ internal fun JoinBar(channel: Boolean, joining: Boolean, onJoin: () -> Unit) {
     }
 }
 
-/** Пилюля записи голосового: живая волна с микрофона, мягкий таймер и подсказки про свайпы. */
+/** Панель записи голосового: заменяет поле ввода, пока идёт запись. */
 @Composable
 internal fun VoiceRecordingBar(
     seconds: Int,
@@ -1126,7 +1136,6 @@ internal fun VoiceRecordingBar(
     val scheme = MaterialTheme.colorScheme
     val reduceMotion = rememberReduceMotion()
     val showButtons = locked || tapMode
-
     val container by animateColorAsState(
         targetValue = if (cancelled) scheme.errorContainer else scheme.surfaceContainerHigh,
         animationSpec = tween(180),
@@ -1137,6 +1146,11 @@ internal fun VoiceRecordingBar(
         animationSpec = tween(180),
         label = "voiceAccent",
     )
+    val contentColor by animateColorAsState(
+        targetValue = if (cancelled) scheme.onErrorContainer else scheme.onSurface,
+        animationSpec = tween(180),
+        label = "voiceContent",
+    )
     val pulse = rememberInfiniteTransition(label = "voicePulse")
     val dotScale by pulse.animateFloat(
         initialValue = 1f,
@@ -1144,116 +1158,140 @@ internal fun VoiceRecordingBar(
         animationSpec = infiniteRepeatable(tween(620), RepeatMode.Reverse),
         label = "voiceDotScale",
     )
-    val bob by pulse.animateFloat(
-        initialValue = 0f,
-        targetValue = -3f,
-        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
-        label = "voiceHintBob",
-    )
     val time = "%d:%02d".format(seconds / 60, seconds % 60)
     val hint = when {
         cancelled -> tr("Отпустите, чтобы отменить")
         locked -> tr("Запись закреплена")
         tapMode -> tr("Запись идёт · отправьте или отмените")
-        else -> tr("Вверх — закрепить · влево — отмена")
+        else -> tr("Отпустите — отправить")
     }
 
     Surface(
         color = container,
-        shape = RoundedCornerShape(26.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+        contentColor = contentColor,
+        shape = RoundedCornerShape(28.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = if (cancelled) 0.55f else 0.28f)),
+        tonalElevation = 3.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+            ),
     ) {
-        Column(
-            Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                // Индикатор: мягкое «дыхание» и ореол, в режиме отмены — приглушённый и статичный.
+                // Индикатор записи: пульсирующая точка в мягком круге.
                 Box(
                     Modifier
-                        .size(18.dp)
-                        .graphicsLayer {
-                            val scale = if (reduceMotion || cancelled) 1f else dotScale
-                            scaleX = scale
-                            scaleY = scale
-                        },
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = if (cancelled) 0.12f else 0.16f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
                         Modifier
-                            .size(18.dp)
+                            .size(12.dp)
+                            .graphicsLayer {
+                                val scale = if (reduceMotion || cancelled) 1f else dotScale
+                                scaleX = scale
+                                scaleY = scale
+                            }
                             .clip(CircleShape)
-                            .background(accent.copy(alpha = if (cancelled) 0.12f else 0.18f)),
-                    )
-                    Box(
-                        Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(accent.copy(alpha = if (cancelled) 0.55f else 1f)),
+                            .background(accent.copy(alpha = if (cancelled) 0.6f else 1f)),
                     )
                 }
-                Spacer(Modifier.size(8.dp))
-                AnimatedContent(
-                    targetState = time,
-                    transitionSpec = {
-                        (slideInVertically(tween(160)) { it / 2 } + fadeIn(tween(160)))
-                            .togetherWith(slideOutVertically(tween(90)) { -it / 2 } + fadeOut(tween(90)))
-                    },
-                    label = "voiceTimer",
-                ) { value ->
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    AnimatedContent(
+                        targetState = time,
+                        transitionSpec = {
+                            (slideInVertically(tween(160)) { it / 2 } + fadeIn(tween(160)))
+                                .togetherWith(slideOutVertically(tween(90)) { -it / 2 } + fadeOut(tween(90)))
+                        },
+                        label = "voiceTimer",
+                    ) { value ->
+                        Text(
+                            value,
+                            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
+                            color = contentColor,
+                            maxLines = 1,
+                            modifier = Modifier.widthIn(min = 48.dp),
+                        )
+                    }
                     Text(
-                        value,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = scheme.onSurface,
-                        modifier = Modifier.widthIn(min = 42.dp),
+                        if (cancelled) tr("отмена") else "/ 1:00",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (cancelled) scheme.error else scheme.onSurfaceVariant,
+                        maxLines = 1,
                     )
                 }
-                Spacer(Modifier.size(8.dp))
+                Spacer(Modifier.width(12.dp))
                 LiveVoiceWave(
                     level = level,
                     cancelled = cancelled,
                     color = accent,
-                    modifier = Modifier.weight(1f).height(28.dp),
+                    modifier = Modifier.weight(1f).height(40.dp),
                 )
-                if (showButtons) {
-                    Spacer(Modifier.size(4.dp))
-                    IconButton(onClick = onCancel) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = tr("Отмена"),
-                            tint = scheme.error,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    FilledIconButton(
-                        onClick = onSend,
-                        modifier = Modifier.size(40.dp),
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent),
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = tr("Отправить"), tint = scheme.onPrimary)
+                AnimatedVisibility(
+                    visible = showButtons,
+                    enter = fadeIn(tween(150)) + expandHorizontally(spring(dampingRatio = 0.85f, stiffness = 500f)),
+                    exit = fadeOut(tween(100)) + shrinkHorizontally(tween(140)),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.width(8.dp))
+                        FilledIconButton(
+                            onClick = onCancel,
+                            modifier = Modifier.size(44.dp),
+                            shape = CircleShape,
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = scheme.surfaceContainerHighest,
+                                contentColor = scheme.error,
+                            ),
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = tr("Отмена"), modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        FilledIconButton(
+                            onClick = onSend,
+                            modifier = Modifier.size(48.dp),
+                            shape = CircleShape,
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = accent,
+                                contentColor = if (cancelled) scheme.onError else scheme.onPrimary,
+                            ),
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = tr("Отправить"), modifier = Modifier.size(22.dp))
+                        }
                     }
                 }
             }
-            Row(
-                Modifier.fillMaxWidth().padding(start = 26.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (!showButtons && !cancelled) {
-                    Icon(
-                        Icons.Filled.KeyboardArrowUp,
-                        contentDescription = null,
-                        tint = accent.copy(alpha = 0.9f),
-                        modifier = Modifier
-                            .size(15.dp)
-                            .offset { androidx.compose.ui.unit.IntOffset(0, if (reduceMotion) 0 else bob.dp.roundToPx()) },
-                    )
-                    Spacer(Modifier.size(4.dp))
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                when {
+                    cancelled -> {
+                        Icon(Icons.Filled.Close, contentDescription = null, tint = scheme.error, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    locked -> {
+                        Icon(Icons.Filled.Lock, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    !showButtons -> {
+                        WaveHintChip(Icons.Filled.KeyboardArrowUp, tr("Закрепить"))
+                        Spacer(Modifier.width(6.dp))
+                        WaveHintChip(Icons.AutoMirrored.Filled.ArrowBack, tr("Отмена"))
+                        Spacer(Modifier.width(8.dp))
+                    }
                 }
                 AnimatedContent(
                     targetState = hint,
                     transitionSpec = { fadeIn(tween(160)).togetherWith(fadeOut(tween(100))) },
                     label = "voiceHint",
+                    modifier = Modifier.weight(1f),
                 ) { text ->
                     Text(
                         text,
@@ -1268,7 +1306,29 @@ internal fun VoiceRecordingBar(
     }
 }
 
-/** Живая волна записи: новые сэмплы въезжают справа, старые плавно уходят влево. */
+@Composable
+private fun WaveHintChip(icon: ImageVector, text: String) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f),
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+    ) {
+        Row(
+            Modifier.padding(start = 4.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+            Text(text, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
+    }
+}
+
+private const val WaveSamples = 44
+private const val WaveSampleMs = 70L
+
+/** Живая волна записи: плавная зеркальная лента, новые сэмплы въезжают справа. */
 @Composable
 internal fun LiveVoiceWave(
     level: Float,
@@ -1276,32 +1336,84 @@ internal fun LiveVoiceWave(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
-    val bars = remember { mutableStateListOf<Float>().apply { repeat(30) { add(0.08f) } } }
-    LaunchedEffect(level, cancelled) {
-        val next = if (cancelled) {
-            (bars.last() * 0.72f).coerceAtLeast(0.05f)
-        } else {
-            0.08f + level.coerceIn(0f, 1f) * 0.92f
+    val samples = remember { mutableStateListOf<Float>().apply { repeat(WaveSamples) { add(0.04f) } } }
+    val currentLevel by rememberUpdatedState(level)
+    val currentCancelled by rememberUpdatedState(cancelled)
+    LaunchedEffect(Unit) {
+        while (true) {
+            val next = if (currentCancelled) {
+                (samples.last() * 0.7f).coerceAtLeast(0.03f)
+            } else {
+                0.04f + currentLevel.coerceIn(0f, 1f) * 0.96f
+            }
+            samples.removeAt(0)
+            samples.add(next)
+            delay(WaveSampleMs)
         }
-        bars.removeAt(0)
-        bars.add(next)
     }
     Canvas(modifier) {
-        val step = size.width / bars.size.coerceAtLeast(1)
-        val barWidth = (step * 0.55f).coerceAtLeast(1.2f)
-        bars.forEachIndexed { index, raw ->
-            val smooth = (bars.getOrNull(index - 1) ?: raw) * 0.2f +
-                raw * 0.6f +
-                (bars.getOrNull(index + 1) ?: raw) * 0.2f
-            val h = (size.height * smooth).coerceAtLeast(barWidth)
-            val alpha = 0.3f + 0.7f * ((index + 1f) / bars.size)
-            drawRoundRect(
-                color = color.copy(alpha = if (cancelled) alpha * 0.55f else alpha),
-                topLeft = androidx.compose.ui.geometry.Offset(index * step, (size.height - h) / 2f),
-                size = androidx.compose.ui.geometry.Size(barWidth, h),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f),
+        val n = samples.size
+        val w = size.width
+        val h = size.height
+        val cy = h / 2f
+        val maxAmp = (h / 2f - 1.dp.toPx()).coerceAtLeast(1f)
+        val step = w / (n - 1).coerceAtLeast(1)
+        fun amp(i: Int): Float = samples[i.coerceIn(0, n - 1)].coerceIn(0.04f, 1f)
+        val path = Path()
+        path.moveTo(0f, cy - amp(0) * maxAmp)
+        for (i in 0 until n - 1) {
+            val x0 = i * step
+            val x1 = (i + 1) * step
+            val p0 = amp((i - 1).coerceAtLeast(0))
+            val p1 = amp(i)
+            val p2 = amp(i + 1)
+            val p3 = amp((i + 2).coerceAtMost(n - 1))
+            path.cubicTo(
+                x0 + (x1 - x0) / 3f,
+                cy - (p1 + (p2 - p0) / 6f) * maxAmp,
+                x1 - (x1 - x0) / 3f,
+                cy - (p2 - (p3 - p1) / 6f) * maxAmp,
+                x1,
+                cy - p2 * maxAmp,
             )
         }
+        path.lineTo(w, cy + amp(n - 1) * maxAmp)
+        for (i in n - 1 downTo 1) {
+            val x0 = i * step
+            val x1 = (i - 1) * step
+            val p0 = amp((i + 1).coerceAtMost(n - 1))
+            val p1 = amp(i)
+            val p2 = amp(i - 1)
+            val p3 = amp((i - 2).coerceAtLeast(0))
+            path.cubicTo(
+                x0 + (x1 - x0) / 3f,
+                cy + (p1 + (p2 - p0) / 6f) * maxAmp,
+                x1 - (x1 - x0) / 3f,
+                cy + (p2 - (p3 - p1) / 6f) * maxAmp,
+                x1,
+                cy + p2 * maxAmp,
+            )
+        }
+        path.close()
+        val alpha = if (cancelled) 0.55f else 1f
+        drawPath(
+            path = path,
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    color.copy(alpha = 0.35f * alpha),
+                    color.copy(alpha = 0.9f * alpha),
+                    color.copy(alpha = alpha),
+                ),
+                startX = 0f,
+                endX = w,
+            ),
+        )
+        drawLine(
+            color = color.copy(alpha = 0.16f * alpha),
+            start = Offset(0f, cy),
+            end = Offset(w, cy),
+            strokeWidth = 1.dp.toPx(),
+        )
     }
 }
 

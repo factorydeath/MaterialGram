@@ -2332,6 +2332,11 @@
     "Чаты, добавленные в папки, остаются в архиве при новых сообщениях.": "Le chat aggiunte alle cartelle rimangono archiviate nei nuovi messaggi.",
     "Архивировать неизвестные чаты": "Archivia chat sconosciute",
     "Новые чаты от неизвестных пользователей сразу попадают в архив без уведомлений.": "Le nuove chat di utenti sconosciuti vanno direttamente nell'archivio senza notifiche.",
+    "Нажмите, чтобы записать кружок": "Tocca per registrare un videomessaggio",
+    "Отпустите — отправить": "Rilascia per inviare",
+    "Отправить кружок": "Invia videomessaggio",
+    "Отменить запись": "Annulla la registrazione",
+    "Проверьте доступ к камере и попробуйте ещё раз": "Controlla l'accesso alla fotocamera e riprova",
     "Модули": "Plugin"
   }
 }

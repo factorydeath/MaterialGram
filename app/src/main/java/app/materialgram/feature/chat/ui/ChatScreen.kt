@@ -25,6 +25,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.aspectRatio
@@ -1101,23 +1102,6 @@ fun ChatScreen(
                 !state.canSendMessages -> ReadOnlyBar()
 
                 else -> Column {
-                    // Пилюля записи голосового: вместо поля ввода — индикатор, таймер и кнопки завершения.
-                    AnimatedVisibility(
-                        visible = voiceDragging,
-                        enter = fadeIn(tween(140)) + expandVertically(spring(dampingRatio = 0.82f, stiffness = 520f)) + scaleIn(initialScale = 0.94f),
-                        exit = fadeOut(tween(110)) + shrinkVertically(tween(160)),
-                    ) {
-                        VoiceRecordingBar(
-                            seconds = voiceSeconds,
-                            level = voiceLevel,
-                            locked = voiceHold == HOLD_LOCKED || voiceHold == HOLD_CANCELLED,
-                            tapMode = voiceTapMode,
-                            cancelled = voiceHold == HOLD_CANCELLED,
-                            onSend = { finishVoice(true) },
-                            onCancel = { finishVoice(false) },
-                        )
-                    }
-
                     val commandMatches = remember(draftValue.text, state.botCommands, botCommandsOpen) {
                         when {
                             state.botCommands.isEmpty() -> emptyList()
@@ -1215,184 +1199,225 @@ fun ChatScreen(
                         }
                     }
 
-                    Composer(
-                        mode = mode,
-                        draft = draftValue,
-                        onDraft = { next ->
-                            pendingEmojis = adjustEmojiSpans(pendingEmojis, draftValue.text, next.text)
-                            draftValue = next
-                            if (mode is ComposerMode.Idle) viewModel.onInlineQueryTextChanged(next.text)
-                            if (next.text.isNotEmpty() && mode !is ComposerMode.Edit) viewModel.notifyTyping()
-                        },
-                        enterToSend = prefs.enterToSend,
-                        hashtags = hashtagSuggestions,
-                        onPickHashtag = { tag ->
-                            val i = draftValue.text.lastIndexOf('#')
-                            if (i >= 0) {
-                                val next = draftValue.text.substring(0, i) + "#" + tag + " "
-                                pendingEmojis = adjustEmojiSpans(pendingEmojis, draftValue.text, next)
-                                setDraftText(next)
-                            }
-                        },
-                        onForgetHashtag = { tag ->
-                            hashtagScope.launch {
-                                runCatching { container?.chatRepository?.removeRecentHashtag(tag) }
-                                hashtagTick++
-                            }
-                        },
-                        onCancelMode = {
-                            // Отмена правки очищает и текст, и премиум-эмодзи вместе с ним.
-                            if (mode is ComposerMode.Edit) {
-                                setDraftText("")
-                                pendingEmojis = emptyList()
-                            }
-                            viewModel.dismissInlineQuery()
-                            mode = ComposerMode.Idle
-                            restoredReplyId = null
-                            restoredEditId = null
-                            restoredReplyQuote = null
-                        },
-                        paidStars = state.paidMessageStars,
-                        placeholderOverride = replyKb?.first?.placeholder?.takeIf { it.isNotBlank() },
-                        pickerOpen = pickerOpen,
-                        attachOpen = attachOpen,
-                        hasReplyKeyboard = replyKb != null,
-                        replyKeyboardOpen = replyKbOpen,
-                        onToggleReplyKeyboard = {
-                            if (replyKbOpen) {
-                                replyKbOpen = false
-                            } else {
-                                focusManager.clearFocus()
-                                keyboard?.hide()
-                                pickerOpen = false
-                                attachOpen = false
-                                botCommandsOpen = false
-                                replyKbOpen = true
-                            }
-                        },
-                        hasBotCommands = state.botCommands.isNotEmpty(),
-                        botCommandsOpen = botCommandsOpen,
-                        onToggleBotCommands = {
-                            botCommandsOpen = !botCommandsOpen
-                            if (botCommandsOpen) {
-                                pickerOpen = false
-                                attachOpen = false
-                                replyKbOpen = false
-                            }
-                        },
-                        botMenu = state.botMenu,
-                        onOpenBotMenu = { menu ->
-                            openMiniApp(
-                                app.materialgram.feature.miniapp.ui.MiniAppRequest(
-                                    chatId = viewModel.chatId,
-                                    botUserId = menu.botUserId,
-                                    botName = menu.botName,
-                                    url = menu.url,
-                                    buttonText = menu.text,
+                    val composerAlpha by animateFloatAsState(
+                        targetValue = if (voiceDragging) 0f else 1f,
+                        animationSpec = tween(140),
+                        label = "composerAlpha",
+                    )
+                    // Панель записи заменяет композер, поэтому сама учитывает отступ навигации, когда клавиатура скрыта.
+                    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+                    val voiceBarBottom = with(density) {
+                        if (imeVisible || pickerOpen || attachOpen || replyKbOpen) 0.dp
+                        else WindowInsets.navigationBars.getBottom(this).toDp()
+                    }
+                    Box(Modifier.fillMaxWidth()) {
+                        Composer(
+                            modifier = Modifier.graphicsLayer { alpha = composerAlpha },
+                            mode = mode,
+                            draft = draftValue,
+                            onDraft = { next ->
+                                pendingEmojis = adjustEmojiSpans(pendingEmojis, draftValue.text, next.text)
+                                draftValue = next
+                                if (mode is ComposerMode.Idle) viewModel.onInlineQueryTextChanged(next.text)
+                                if (next.text.isNotEmpty() && mode !is ComposerMode.Edit) viewModel.notifyTyping()
+                            },
+                            enterToSend = prefs.enterToSend,
+                            hashtags = hashtagSuggestions,
+                            onPickHashtag = { tag ->
+                                val i = draftValue.text.lastIndexOf('#')
+                                if (i >= 0) {
+                                    val next = draftValue.text.substring(0, i) + "#" + tag + " "
+                                    pendingEmojis = adjustEmojiSpans(pendingEmojis, draftValue.text, next)
+                                    setDraftText(next)
+                                }
+                            },
+                            onForgetHashtag = { tag ->
+                                hashtagScope.launch {
+                                    runCatching { container?.chatRepository?.removeRecentHashtag(tag) }
+                                    hashtagTick++
+                                }
+                            },
+                            onCancelMode = {
+                                // Отмена правки очищает и текст, и премиум-эмодзи вместе с ним.
+                                if (mode is ComposerMode.Edit) {
+                                    setDraftText("")
+                                    pendingEmojis = emptyList()
+                                }
+                                viewModel.dismissInlineQuery()
+                                mode = ComposerMode.Idle
+                                restoredReplyId = null
+                                restoredEditId = null
+                                restoredReplyQuote = null
+                            },
+                            paidStars = state.paidMessageStars,
+                            placeholderOverride = replyKb?.first?.placeholder?.takeIf { it.isNotBlank() },
+                            pickerOpen = pickerOpen,
+                            attachOpen = attachOpen,
+                            hasReplyKeyboard = replyKb != null,
+                            replyKeyboardOpen = replyKbOpen,
+                            onToggleReplyKeyboard = {
+                                if (replyKbOpen) {
+                                    replyKbOpen = false
+                                } else {
+                                    focusManager.clearFocus()
+                                    keyboard?.hide()
+                                    pickerOpen = false
+                                    attachOpen = false
+                                    botCommandsOpen = false
+                                    replyKbOpen = true
+                                }
+                            },
+                            hasBotCommands = state.botCommands.isNotEmpty(),
+                            botCommandsOpen = botCommandsOpen,
+                            onToggleBotCommands = {
+                                botCommandsOpen = !botCommandsOpen
+                                if (botCommandsOpen) {
+                                    pickerOpen = false
+                                    attachOpen = false
+                                    replyKbOpen = false
+                                }
+                            },
+                            botMenu = state.botMenu,
+                            onOpenBotMenu = { menu ->
+                                openMiniApp(
+                                    app.materialgram.feature.miniapp.ui.MiniAppRequest(
+                                        chatId = viewModel.chatId,
+                                        botUserId = menu.botUserId,
+                                        botName = menu.botName,
+                                        url = menu.url,
+                                        buttonText = menu.text,
+                                    ),
+                                )
+                            },
+                            voiceRecording = voiceDragging,
+                            onVoicePress = startVoiceTap,
+                            onVoiceDrag = onVoiceDrag,
+                            onVoiceRelease = onVoiceRelease,
+                            onRoundClick = openRound,
+                            onRoundHoldStart = onRoundHoldStart,
+                            onRoundHoldDrag = onRoundHoldDrag,
+                            onRoundHoldRelease = onRoundHoldRelease,
+                            roundMode = roundMode,
+                            onRoundModeChange = { roundMode = it },
+                            onTogglePicker = {
+                                if (pickerOpen) {
+                                    pickerOpen = false
+                                } else {
+                                    focusManager.clearFocus()
+                                    keyboard?.hide()
+                                    attachOpen = false
+                                    replyKbOpen = false
+                                    botCommandsOpen = false
+                                    pickerOpen = true
+                                }
+                            },
+                            onFieldFocus = { pickerOpen = false; attachOpen = false; replyKbOpen = false },
+                            onAttach = {
+                                if (attachOpen) {
+                                    attachOpen = false
+                                } else {
+                                    focusManager.clearFocus()
+                                    keyboard?.hide()
+                                    pickerOpen = false
+                                    replyKbOpen = false
+                                    botCommandsOpen = false
+                                    attachOpen = true
+                                }
+                            },
+                            onSend = {
+                                val raw = draftValue.text
+                                val text = raw.trim()
+                                if (text.isEmpty() && mode !is ComposerMode.Edit) return@Composer
+                                viewModel.dismissInlineQuery()
+                                val target = mode
+                                val emojis = pendingEmojis
+                                haptics(Haptics.Kind.Confirm)
+                                // Композер очищается только по подтверждённому успеху: при ошибке
+                                // текст, эмодзи и режим ответа/правки остаются.
+                                scope.launch {
+                                    val ok = when (target) {
+                                        is ComposerMode.Edit -> viewModel.editAwait(
+                                            target.message.id, raw, customEmojis = emojis, caption = target.message.media != null,
+                                        )
+                                        is ComposerMode.Reply -> viewModel.sendAwait(
+                                            raw,
+                                            replyToId = target.message.id,
+                                            customEmojis = emojis,
+                                            replyQuote = target.quote,
+                                            effectId = effectId,
+                                        )
+                                        ComposerMode.Idle -> viewModel.sendAwait(raw, customEmojis = emojis, effectId = effectId)
+                                    }
+                                    finishSend(ok, raw)
+                                }
+                            },
+                            onSendSilent = {
+                                val raw = draftValue.text
+                                val text = raw.trim()
+                                if (text.isEmpty() && mode !is ComposerMode.Edit) return@Composer
+                                viewModel.dismissInlineQuery()
+                                val target = mode
+                                val emojis = pendingEmojis
+                                haptics(Haptics.Kind.Confirm)
+                                scope.launch {
+                                    val ok = when (target) {
+                                        is ComposerMode.Edit -> viewModel.editAwait(
+                                            target.message.id, raw, customEmojis = emojis, caption = target.message.media != null,
+                                        )
+                                        is ComposerMode.Reply -> viewModel.sendAwait(
+                                            raw,
+                                            replyToId = target.message.id,
+                                            customEmojis = emojis,
+                                            replyQuote = target.quote,
+                                            silent = true,
+                                            effectId = effectId,
+                                        )
+                                        ComposerMode.Idle -> viewModel.sendAwait(raw, customEmojis = emojis, silent = true, effectId = effectId)
+                                    }
+                                    finishSend(ok, raw)
+                                }
+                            },
+                            canSchedule = !state.isSecret && mode !is ComposerMode.Edit,
+                            onSendOptions = { if (!state.isSecret && mode !is ComposerMode.Edit) scheduleOpen = true },
+                            canEffect = mode !is ComposerMode.Edit,
+                            effectEmoji = if (mode is ComposerMode.Edit) null else effectEmoji,
+                            onPickEffect = {
+                                viewModel.loadMessageEffects()
+                                effectsOpen = true
+                            },
+                            onClearEffect = {
+                                effectId = 0L
+                                effectEmoji = null
+                            },
+                        )
+                        if (voiceDragging) {
+                            Box(
+                                Modifier.matchParentSize().clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = {},
                                 ),
                             )
-                        },
-                        voiceRecording = voiceDragging,
-                        onVoicePress = startVoiceTap,
-                        onVoiceDrag = onVoiceDrag,
-                        onVoiceRelease = onVoiceRelease,
-                        onRoundClick = openRound,
-                        onRoundHoldStart = onRoundHoldStart,
-                        onRoundHoldDrag = onRoundHoldDrag,
-                        onRoundHoldRelease = onRoundHoldRelease,
-                        roundMode = roundMode,
-                        onRoundModeChange = { roundMode = it },
-                        onTogglePicker = {
-                            if (pickerOpen) {
-                                pickerOpen = false
-                            } else {
-                                focusManager.clearFocus()
-                                keyboard?.hide()
-                                attachOpen = false
-                                replyKbOpen = false
-                                botCommandsOpen = false
-                                pickerOpen = true
+                        }
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = voiceDragging,
+                            enter = fadeIn(tween(140)) + expandVertically(spring(dampingRatio = 0.82f, stiffness = 520f)) + scaleIn(initialScale = 0.96f),
+                            exit = fadeOut(tween(110)) + shrinkVertically(tween(160)) + scaleOut(targetScale = 0.96f),
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        ) {
+                            Box(Modifier.padding(bottom = voiceBarBottom)) {
+                                VoiceRecordingBar(
+                                    seconds = voiceSeconds,
+                                    level = voiceLevel,
+                                    locked = voiceHold == HOLD_LOCKED || voiceHold == HOLD_CANCELLED,
+                                    tapMode = voiceTapMode,
+                                    cancelled = voiceHold == HOLD_CANCELLED,
+                                    onSend = { finishVoice(true) },
+                                    onCancel = { finishVoice(false) },
+                                )
                             }
-                        },
-                        onFieldFocus = { pickerOpen = false; attachOpen = false; replyKbOpen = false },
-                        onAttach = {
-                            if (attachOpen) {
-                                attachOpen = false
-                            } else {
-                                focusManager.clearFocus()
-                                keyboard?.hide()
-                                pickerOpen = false
-                                replyKbOpen = false
-                                botCommandsOpen = false
-                                attachOpen = true
-                            }
-                        },
-                        onSend = {
-                            val raw = draftValue.text
-                            val text = raw.trim()
-                            if (text.isEmpty() && mode !is ComposerMode.Edit) return@Composer
-                            viewModel.dismissInlineQuery()
-                            val target = mode
-                            val emojis = pendingEmojis
-                            haptics(Haptics.Kind.Confirm)
-                            // Композер очищается только по подтверждённому успеху: при ошибке
-                            // текст, эмодзи и режим ответа/правки остаются.
-                            scope.launch {
-                                val ok = when (target) {
-                                    is ComposerMode.Edit -> viewModel.editAwait(
-                                        target.message.id, raw, customEmojis = emojis, caption = target.message.media != null,
-                                    )
-                                    is ComposerMode.Reply -> viewModel.sendAwait(
-                                        raw,
-                                        replyToId = target.message.id,
-                                        customEmojis = emojis,
-                                        replyQuote = target.quote,
-                                        effectId = effectId,
-                                    )
-                                    ComposerMode.Idle -> viewModel.sendAwait(raw, customEmojis = emojis, effectId = effectId)
-                                }
-                                finishSend(ok, raw)
-                            }
-                        },
-                        onSendSilent = {
-                            val raw = draftValue.text
-                            val text = raw.trim()
-                            if (text.isEmpty() && mode !is ComposerMode.Edit) return@Composer
-                            viewModel.dismissInlineQuery()
-                            val target = mode
-                            val emojis = pendingEmojis
-                            haptics(Haptics.Kind.Confirm)
-                            scope.launch {
-                                val ok = when (target) {
-                                    is ComposerMode.Edit -> viewModel.editAwait(
-                                        target.message.id, raw, customEmojis = emojis, caption = target.message.media != null,
-                                    )
-                                    is ComposerMode.Reply -> viewModel.sendAwait(
-                                        raw,
-                                        replyToId = target.message.id,
-                                        customEmojis = emojis,
-                                        replyQuote = target.quote,
-                                        silent = true,
-                                        effectId = effectId,
-                                    )
-                                    ComposerMode.Idle -> viewModel.sendAwait(raw, customEmojis = emojis, silent = true, effectId = effectId)
-                                }
-                                finishSend(ok, raw)
-                            }
-                        },
-                        canSchedule = !state.isSecret && mode !is ComposerMode.Edit,
-                        onSendOptions = { if (!state.isSecret && mode !is ComposerMode.Edit) scheduleOpen = true },
-                        canEffect = mode !is ComposerMode.Edit,
-                        effectEmoji = if (mode is ComposerMode.Edit) null else effectEmoji,
-                        onPickEffect = {
-                            viewModel.loadMessageEffects()
-                            effectsOpen = true
-                        },
-                        onClearEffect = {
-                            effectId = 0L
-                            effectEmoji = null
-                        },
-                    )
+                        }
+                    }
 
                     Column {
                         // Reply-клавиатура бота под полем ввода.
@@ -1572,7 +1597,6 @@ fun ChatScreen(
                 hold = roundHold,
                 camera = cameraPrefs,
                 sendScope = scope,
-                bottomPadding = with(density) { bottomBarPx.toDp() },
                 onSwitchToVoice = {
                     roundOpen = false
                     roundHold = HOLD_NONE
