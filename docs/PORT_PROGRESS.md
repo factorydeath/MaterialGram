@@ -1,5 +1,5 @@
 # Журнал переноса функций Telegram → MaterialGram
-Обновлён: 2026-11-07 (этап 7)
+Обновлён: 2026-12-23 (этапы 8–14)
 
 ## Статус
 
@@ -14,13 +14,13 @@
 | 5 | Хэштеги | сделано | 2026-11-07 |
 | 6 | Instant View | сделано | 2026-11-07 |
 | 7 | Геолокация | сделано | 2026-11-07 |
-| 8 | Группа обсуждения, мои публичные каналы | не начат | |
-| 9 | Статусы эмодзи и цвета профиля | не начат | |
-| 10 | Эффекты сообщений, платные реакции | не начат | |
-| 11 | Бусты, розыгрыши, статистика | не начат | |
-| 12 | Групповые звонки | не начат | |
-| 13 | Редактор фото и видео | не начат | |
-| 14 | Паспорт, люди рядом | не начат | |
+| 8 | Группа обсуждения, мои публичные каналы | сделано | 2026-12-23 |
+| 9 | Статусы эмодзи и цвета профиля | сделано | 2026-12-23 |
+| 10 | Эффекты сообщений, платные реакции | сделано | 2026-12-23 |
+| 11 | Бусты, розыгрыши, статистика | сделано | 2026-12-23 |
+| 12 | Групповые звонки | не поддержано (нужен WebRTC-движок) | 2026-12-23 |
+| 13 | Редактор фото и видео | сделано (фото и обрезка видео) | 2026-12-23 |
+| 14 | Паспорт, люди рядом | не поддержано / неприменимо | 2026-12-23 |
 
 ## Записи (выполнено)
 
@@ -86,3 +86,43 @@
 - Допущения: обновление трансляции работает, пока приложение открыто (фоновой службы нет); выбор произвольной точки на карте и поиск мест (Venue) не сделаны; карта рисуется без SDK из 2×2 плиток zoom 15 с подписью © OpenStreetMap.
 - Риски / не проверено компилятором: в этой версии TDLib трансляция — отдельные типы (InputMessageLiveLocation, MessageLiveLocation, LiveLocation); editMessageLiveLocation(chatId, messageId, replyMarkup, location: LiveLocation?) — null останавливает. Метода getActiveLiveLocationMessages нет: свои активные трансляции отслеживает LiveLocationSharer.track при разборе сообщений (после перезапуска приложения подхватываются, когда сообщение снова попадёт в чат).
 - Осталось: фоновая трансляция (служба с типом location), выбор точки на карте, места рядом, оповещение о приближении (proximityAlertRadius).
+
+### Этап 8 — Группа обсуждения, мои публичные каналы — 2026-12-23
+- Файлы (изменены): `feature/groupadmin/data/GroupAdminRepository.kt` (linkedDiscussionChatId, chatBrief, suitableDiscussionChats, setDiscussionGroup), `feature/groupadmin/ui/GroupAdminViewModel.kt`, `feature/groupadmin/ui/GroupAdminScreen.kt`, `feature/profile/ui/ProfileViewModel.kt` (publicChats, loadPublicChats), `feature/profile/ui/ProfileScreen.kt`, `feature/chat/data/ChatRepository.kt` (createdPublicChats), `feature/chat/data/ChatModels.kt` (ChatBrief).
+- Что делает: в управлении каналом (вкладка «Режим») появилась карточка «Группа обсуждения»: текущая привязанная группа, выбор из подходящих чатов (getSuitableDiscussionChats) и отвязка. В своём профиле — пункт «Мои каналы» со списком созданных публичных каналов и групп (getCreatedPublicChats с PublicChatTypeHasUsername).
+- Допущения: список подходящих чатов загружается только при открытии диалога; при ошибке показывается сообщение и прежняя привязка сохраняется.
+- Риски / не проверено на устройстве: getSuitableDiscussionChats, setChatDiscussionGroup, getCreatedPublicChats, SupergroupFullInfo.linkedChatId — компилируются, но не проверены на живом TDLib.
+
+### Этап 9 — Статусы эмодзи и цвета профиля — 2026-12-23
+- Файлы (изменены): `feature/chat/data/ChatRepository.kt` (setProfileAccentColor, setAccentColor, setChatProfileAccentColor, коллекторы accentColorsUpdates/profileAccentColorsUpdates), `feature/chat/data/ChatModels.kt` (ProfileDetails: accentColorId, profileAccentColorId, backgroundCustomEmojiId, profileBackgroundCustomEmojiId), `feature/profile/ui/ProfileViewModel.kt`, `feature/profile/ui/ProfileScreen.kt`.
+- Что делает: эмодзи-статус уже был в профиле; добавлен выбор акцентного цвета профиля (палитра из profileAccentColors, «Сбросить» → 0) для себя. Поля акцентных цветов читаются из Chat и доступны в ProfileDetails.
+- Допущения: цвета показываются палитрой из тёмной темы (darkThemeColors.paletteColors); фон-эмодзи не выбирается (0).
+- Риски / не проверено на устройстве: имена полей AccentColor/ProfileAccentColor и методы set*AccentColor взяты из tdl-coroutines 13.0.0 и компилируются; поведение на сервере не проверялось.
+
+### Этап 10 — Эффекты сообщений, платные реакции — 2026-12-23
+- Файлы (новые): `feature/chat/ui/PaidReactionDialog.kt`
+- Файлы (изменены): `feature/chat/data/ChatRepository.kt` (loadMessageEffect, sendPaidReaction, коллектор availableMessageEffectsUpdates), `feature/chat/ui/ChatViewModel.kt` (loadMessageEffects, sendPaidReaction, effectId в send/sendAwait), `feature/chat/ui/ChatUiState.kt` (MessageEffectInfo), `feature/chat/ui/ChatComposer.kt`, `feature/chat/ui/ChatScreen.kt`, `feature/chat/ui/MessageMenu.kt`.
+- Что делает: в меню отправки (долгое нажатие на кнопку) — «Эффект сообщения»: диалог с доступными эмодзи-эффектами (getMessageEffect), выбранный эффект показывается чипом над полем ввода и передаётся в sendText. В меню сообщения — «Платная реакция»: количество звёзд (1–10000) и анонимность, отправка через addPendingPaidMessageReaction + commitPendingPaidMessageReactions.
+- Допущения: загружаются первые 40 id эффектов; в секретных чатах платная реакция скрыта; эффект сбрасывается после успешной отправки.
+- Риски / не проверено на устройстве: MessageEffect.isPremium, PaidReactionTypeRegular/Anonymous, лимит звёзд 10000 — компилируются, но не проверены на живом TDLib.
+
+### Этап 11 — Бусты, розыгрыши, статистика — 2026-12-23
+- Файлы (новые): `feature/chat/ui/GiveawayInfoDialog.kt`, `feature/chat/ui/MessageStatsDialog.kt`
+- Файлы (изменены): `feature/chat/data/ChatRepository.kt` (giveawayInfo, messageStatistics, разбор MessageGiveaway/MessageGiveawayWinners/MessageGiveawayCompleted), `feature/chat/data/ChatModels.kt` (MessageItem.isGiveaway), `feature/chat/ui/ChatUiState.kt` (GiveawayInfoUi, MessageStatsUi, GraphSeries), `feature/chat/ui/ChatViewModel.kt` (openGiveawayInfo, openMessageStatistics), `feature/chat/ui/MessageMenu.kt`, `feature/chat/ui/ChatScreen.kt`.
+- Что делает: бусты уже были во вкладке «Данные» управления чатом; добавлены «Информация о розыгрыше» в меню сообщения-розыгрыша (статус участия или итоги завершённого: победители, активации, возврат, выигрыш, код подарка) и «Статистика» у поста канала (графики взаимодействий и реакций из JSON getMessageStatistics, столбчатая диаграмма).
+- Допущения: асинхронные графики (StatisticalGraphAsync) и ошибки (StatisticalGraphError) пропускаются; значения форматируются как K/M.
+- Риски / не проверено на устройстве: GiveawayInfoOngoing/Completed, GiveawayParticipantStatus*, MessageStatistics.messageInteractionGraph/messageReactionGraph — компилируются, не проверены на живом TDLib.
+
+### Этап 12 — Групповые звонки — 2026-12-23
+- Не реализовано: групповые звонки требуют WebRTC-движка и SFU-протокола; встроенный tgvoip поддерживает только 1:1. Методы TDLib отмечены в `docs/TDLIB_METHOD_DECISIONS.md` как «неприменимо: групповые звонки».
+
+### Этап 13 — Редактор фото и видео — 2026-12-23
+- Файлы (новые): `feature/chat/ui/VideoTrim.kt`
+- Файлы (изменены): `feature/chat/ui/MediaComposer.kt`.
+- Что делает: для фото — поворот, отражение по горизонтали и вертикали, кадрирование с фиксированными пропорциями (уже было поворот+кадрирование, добавлено отражение); для видео — обрезка диапазона (RangeSlider) без перекодирования через MediaExtractor + MediaMuxer по ключевому кадру, с сохранением ориентации; при ошибке отправляется исходный файл.
+- Допущения: обрезка видео начинается с ближайшего ключевого кадра; аудио и видео копируются без перекодирования; при неудаче — исходник.
+- Риски / не проверено на устройстве: trimVideo не запускался на реальных файлах (нет устройства/эмулятора).
+
+### Этап 14 — Паспорт, люди рядом — 2026-12-23
+- Паспорт Telegram не реализован: требует шифрования и защищённого хранилища документов (методы отмечены в `docs/TDLIB_METHOD_DECISIONS.md` как «неприменимо: Telegram Passport»).
+- Люди рядом: в TDLib 13 нет API поиска по геолокации — неприменимо.

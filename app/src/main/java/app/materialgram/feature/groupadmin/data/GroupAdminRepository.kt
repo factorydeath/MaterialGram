@@ -2,6 +2,7 @@ package app.materialgram.feature.groupadmin.data
 
 import app.materialgram.core.telegram.TelegramClient
 import app.materialgram.core.telegram.getOrThrow
+import app.materialgram.feature.chat.data.ChatBrief
 import dev.g000sha256.tdl.dto.Chat
 import dev.g000sha256.tdl.dto.ChatAdministratorRights
 import dev.g000sha256.tdl.dto.ChatBoost
@@ -654,6 +655,33 @@ class GroupAdminRepository(private val telegram: TelegramClient) {
 
     suspend fun setSlowModeDelay(chatId: Long, seconds: Int) {
         client.setChatSlowModeDelay(chatId = chatId, slowModeDelay = seconds).getOrThrow()
+    }
+
+    // ── Группа обсуждения канала ──────────────────────────────────────────────────────────────────
+
+    /** Текущая группа обсуждения канала; null — не привязана или чат не канал. */
+    suspend fun linkedDiscussionChatId(chatId: Long): Long? {
+        val type = client.getChat(chatId = chatId).getOrThrow().type as? ChatTypeSupergroup ?: return null
+        if (!type.isChannel) return null
+        val full = client.getSupergroupFullInfo(supergroupId = type.supergroupId).getOrThrow()
+        return full.linkedChatId.takeIf { it != 0L }
+    }
+
+    /** Краткие данные чата для списка групп обсуждения. */
+    suspend fun chatBrief(chatId: Long): ChatBrief? = runCatching {
+        val chat = client.getChat(chatId = chatId).getOrThrow()
+        ChatBrief(chatId = chat.id, title = chat.title, photoFileId = chat.photo?.small?.id)
+    }.getOrNull()
+
+    /** Чаты, которые можно назначить группой обсуждения канала. */
+    suspend fun suitableDiscussionChats(): List<ChatBrief> = coroutineScope {
+        val ids = client.getSuitableDiscussionChats().getOrThrow().chatIds.toList()
+        ids.map { id -> async { chatBrief(id) } }.awaitAll().filterNotNull()
+    }
+
+    /** Назначает каналу группу обсуждения; [discussionChatId] = 0 — отвязать. */
+    suspend fun setDiscussionGroup(chatId: Long, discussionChatId: Long) {
+        client.setChatDiscussionGroup(chatId = chatId, discussionChatId = discussionChatId).getOrThrow()
     }
 
     // ── Статистика и бусты ───────────────────────────────────────────────────────────────────────

@@ -97,3 +97,46 @@ data class ChatSearchState(
     val notFound: Boolean = false,
     val nextFrom: Long = 0L,
 )
+
+/** Эффект отправки сообщения: эмодзи-иконка и признак Premium-эффекта. */
+data class MessageEffectInfo(
+    val id: Long,
+    val emoji: String,
+    val isPremium: Boolean,
+)
+
+/** Информация о розыгрыше в сообщении канала (getGiveawayInfo). */
+data class GiveawayInfoUi(
+    val messageId: Long = 0L,
+    val loading: Boolean = true,
+    val error: String? = null,
+    /** Розыгрыш ещё идёт (GiveawayInfoOngoing); false — завершён (GiveawayInfoCompleted). */
+    val ongoing: Boolean = false,
+    val creationDate: Int = 0,
+    val winnersSelectionDate: Int = 0,
+    val wasRefunded: Boolean = false,
+    val isWinner: Boolean = false,
+    val winnerCount: Int = 0,
+    val activationCount: Int = 0,
+    val giftCode: String = "",
+    val wonStarCount: Long = 0L,
+    /** Статус участия пользователя (для идущего розыгрыша). */
+    val participantStatus: String? = null,
+    val ended: Boolean = false,
+)
+
+/** Один ряд графика статистики: подпись, значения и метки времени (мс). */
+data class GraphSeries(
+    val label: String,
+    val values: List<Double>,
+    val x: List<Long>,
+)
+
+/** Статистика поста канала (getMessageStatistics): графики взаимодействий и реакций. */
+data class MessageStatsUi(
+    val messageId: Long = 0L,
+    val loading: Boolean = true,
+    val error: String? = null,
+    val interaction: List<GraphSeries> = emptyList(),
+    val reactions: List<GraphSeries> = emptyList(),
+)

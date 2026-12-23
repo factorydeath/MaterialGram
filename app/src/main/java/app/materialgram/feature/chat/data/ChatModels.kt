@@ -407,6 +407,8 @@ data class MessageItem(
     val isService: Boolean = false,
     /** Пост в канале (не сообщение обсуждения): у него есть статистика и публичные репосты. */
     val isChannelPost: Boolean = false,
+    /** Сообщение — розыгрыш (Giveaway / GiveawayWinners / GiveawayCompleted). */
+    val isGiveaway: Boolean = false,
     /** Опрос, если сообщение — опрос. */
     val poll: PollItem? = null,
     /** Источник пересылки; null — сообщение не пересланное. */
@@ -509,6 +511,14 @@ data class ProfileDetails(
     val emojiStatusId: Long = 0L,
     /** Рейтинг Telegram (уровень и очки), если сервер его отдаёт. */
     val rating: UserRatingInfo? = null,
+    /** Акцентный цвет имени и фона (0 — по умолчанию). */
+    val accentColorId: Int = 0,
+    /** Акцентный цвет профиля (0 — по умолчанию). */
+    val profileAccentColorId: Int = 0,
+    /** Эмодзи-фон имени; 0 — нет. */
+    val backgroundCustomEmojiId: Long = 0L,
+    /** Эмодзи-фон профиля; 0 — нет. */
+    val profileBackgroundCustomEmojiId: Long = 0L,
 )
 
 /** Рейтинг пользователя из UserFullInfo.rating. */
@@ -526,6 +536,13 @@ data class SimilarChatItem(
     val chatId: Long,
     val title: String,
     val subtitle: String,
+    val photoFileId: Int?,
+)
+
+/** Краткая карточка чата: id, название и аватар (для списков каналов и групп обсуждения). */
+data class ChatBrief(
+    val chatId: Long,
+    val title: String,
     val photoFileId: Int?,
 )
 

@@ -1,9 +1,9 @@
 # TDLib API coverage — MaterialGram
 
 - TDLib-методов в `tdl-coroutines 13.0.0`: **1001**
-- Используется в коде: **225** (22.5%)
-- Не используется: **776**
-- Потоков обновлений: **183**, используется **32**
+- Используется в коде: **262** (26.2%)
+- Не используется: **740**
+- Потоков обновлений: **183**, используется **38**
 
 Универсальный вызов любого метода доступен плагинам через `PluginApi`: `tdlib_raw_call` (разрешение `tdlib.raw`) → `TdlClient.sendCustomRequest(method, parameters)`. Он использует JSON-имена TDLib и работает для всех 1001 методов, включая перечисленные ниже.
 
@@ -12,11 +12,16 @@
 ## Используемые методы
 
 - `acceptCall`
+- `addChatMember`
+- `addChatMembers`
 - `addChatToList`
+- `addLoginPasskey`
 - `addMessageReaction`
+- `addPendingPaidMessageReaction`
 - `addProfileAudio`
 - `addProxy`
 - `allowBotToSendMessages`
+- `banChatMember`
 - `canTransferOwnership`
 - `cancelDownloadFile`
 - `changeStickerSet`
@@ -32,6 +37,7 @@
 - `closeChat`
 - `closeStory`
 - `closeWebApp`
+- `commitPendingPaidMessageReactions`
 - `confirmQrCodeAuthentication`
 - `createCall`
 - `createChatFolder`
@@ -73,17 +79,23 @@
 - `getChat`
 - `getChatActiveStories`
 - `getChatBoostStatus`
+- `getChatBoosts`
 - `getChatEventLog`
 - `getChatFolder`
 - `getChatHistory`
+- `getChatInviteLinkCounts`
+- `getChatInviteLinkMembers`
 - `getChatInviteLinks`
 - `getChatJoinRequests`
+- `getChatMember`
 - `getChatNotificationSettingsExceptions`
 - `getChatScheduledMessages`
+- `getChatSimilarChats`
 - `getChatStatistics`
 - `getCollectibleItemInfo`
 - `getConnectedWebsites`
 - `getContacts`
+- `getCreatedPublicChats`
 - `getCustomEmojiStickers`
 - `getDefaultMessageAutoDeleteTime`
 - `getFavoriteStickers`
@@ -92,7 +104,9 @@
 - `getForumTopics`
 - `getGiftAuctionState`
 - `getGiftCollections`
+- `getGiveawayInfo`
 - `getGroupsInCommon`
+- `getInlineQueryResults`
 - `getInstalledStickerSets`
 - `getInternalLinkType`
 - `getLoginPasskeys`
@@ -100,22 +114,30 @@
 - `getMe`
 - `getMessage`
 - `getMessageAvailableReactions`
+- `getMessageEffect`
 - `getMessageLink`
 - `getMessageLinkInfo`
+- `getMessageProperties`
+- `getMessagePublicForwards`
 - `getMessageReadDate`
+- `getMessageStatistics`
 - `getMessageThread`
 - `getMessageThreadHistory`
 - `getMessageViewers`
 - `getNetworkStatistics`
 - `getOption`
+- `getPasskeyParameters`
 - `getPasswordState`
+- `getPaymentForm`
 - `getPhoneNumberInfo`
+- `getPollVoters`
 - `getProxies`
 - `getReceivedGifts`
 - `getRecentStickers`
 - `getSavedAnimations`
 - `getSavedMessagesTags`
 - `getSavedMessagesTopicHistory`
+- `getScopeNotificationSettings`
 - `getStarTransactions`
 - `getStickerSet`
 - `getStickers`
@@ -123,9 +145,11 @@
 - `getStorageStatisticsFast`
 - `getStory`
 - `getStoryInteractions`
+- `getSuitableDiscussionChats`
 - `getSuitablePersonalChats`
 - `getSupergroup`
 - `getSupergroupFullInfo`
+- `getSupergroupMembers`
 - `getSupportUser`
 - `getTrendingStickerSets`
 - `getUpgradedGift`
@@ -138,8 +162,8 @@
 - `getWebAppLinkUrl`
 - `getWebPageInstantView`
 - `importContacts`
+- `joinByInvite`
 - `joinChat`
-- `joinChatByInviteLink`
 - `leaveChat`
 - `loadActiveStories`
 - `loadChats`
@@ -153,6 +177,7 @@
 - `placeGiftAuctionBid`
 - `postStory`
 - `processChatJoinRequest`
+- `removeLoginPasskey`
 - `removeMessageReaction`
 - `removeNotificationGroup`
 - `removeProfileAudio`
@@ -164,6 +189,7 @@
 - `reportChat`
 - `requestQrCodeAuthentication`
 - `resendAuthenticationCode`
+- `resendMessages`
 - `resetNetworkStatistics`
 - `revokeChatInviteLink`
 - `searchCallMessages`
@@ -180,25 +206,34 @@
 - `searchSavedMessages`
 - `searchUserByPhoneNumber`
 - `sellGift`
+- `sendBotStartMessage`
 - `sendCallSignalingData`
 - `sendGift`
+- `sendInlineQueryResultMessage`
 - `sendMessage`
 - `sendMessageAlbum`
+- `sendPaymentForm`
 - `sendPhoneNumberCode`
 - `sendResoldGift`
 - `sendWebAppCustomRequest`
 - `sendWebAppData`
+- `setAccentColor`
 - `setAccountTtl`
 - `setAuthenticationPhoneNumber`
 - `setBio`
 - `setBirthdate`
 - `setChatDescription`
+- `setChatDiscussionGroup`
+- `setChatDraftMessage`
+- `setChatMemberStatus`
 - `setChatMessageAutoDeleteTime`
 - `setChatNotificationSettings`
 - `setChatPermissions`
 - `setChatPhoto`
+- `setChatProfileAccentColor`
 - `setChatSlowModeDelay`
 - `setChatTitle`
+- `setDatabaseEncryptionKey`
 - `setDefaultBackground`
 - `setDefaultMessageAutoDeleteTime`
 - `setDefaultReactionType`
@@ -214,7 +249,9 @@
 - `setPersonalChat`
 - `setPinnedGifts`
 - `setPollAnswer`
+- `setProfileAccentColor`
 - `setProfilePhoto`
+- `setScopeNotificationSettings`
 - `setStoryReaction`
 - `setSupergroupUsername`
 - `setTdlibParameters`
@@ -244,8 +281,6 @@
 - `activateStoryStealthMode`
 - `addBotMediaPreview`
 - `addChatFolderByInviteLink`
-- `addChatMember`
-- `addChatMembers`
 - `addChecklistTasks`
 - `addContact`
 - `addCustomServerLanguagePack`
@@ -254,11 +289,9 @@
 - `addGiftCollectionGifts`
 - `addLocalMessage`
 - `addLogMessage`
-- `addLoginPasskey`
 - `addNetworkStatistics`
 - `addOffer`
 - `addPendingLiveStoryReaction`
-- `addPendingPaidMessageReaction`
 - `addPollOption`
 - `addQuickReplyShortcutInlineQueryResultMessage`
 - `addQuickReplyShortcutMessage`
@@ -283,7 +316,6 @@
 - `applyPremiumGiftCode`
 - `approveSuggestedPost`
 - `assignStoreTransaction`
-- `banChatMember`
 - `banGroupCallParticipants`
 - `blockMessageSenderFromReplies`
 - `boostChat`
@@ -329,7 +361,6 @@
 - `closeGiftAuction`
 - `closeSecretChat`
 - `commitPendingLiveStoryReactions`
-- `commitPendingPaidMessageReactions`
 - `composeTextWithAi`
 - `confirmBusinessConnectedBot`
 - `confirmSession`
@@ -464,17 +495,13 @@
 - `getChatBoostLevelFeatures`
 - `getChatBoostLink`
 - `getChatBoostLinkInfo`
-- `getChatBoosts`
 - `getChatFolderChatCount`
 - `getChatFolderChatsToLeave`
 - `getChatFolderDefaultIconName`
 - `getChatFolderInviteLinks`
 - `getChatFolderNewChats`
 - `getChatInviteLink`
-- `getChatInviteLinkCounts`
-- `getChatInviteLinkMembers`
 - `getChatListsToAddChat`
-- `getChatMember`
 - `getChatMessageByDate`
 - `getChatMessageCalendar`
 - `getChatMessageCount`
@@ -486,7 +513,6 @@
 - `getChatRevenueTransactions`
 - `getChatRevenueWithdrawalUrl`
 - `getChatSimilarChatCount`
-- `getChatSimilarChats`
 - `getChatSparseMessagePositions`
 - `getChatSponsoredMessages`
 - `getChatStoryAlbums`
@@ -502,7 +528,6 @@
 - `getCountry`
 - `getCountryCode`
 - `getCountryFlagEmoji`
-- `getCreatedPublicChats`
 - `getCurrentState`
 - `getCurrentWeather`
 - `getCustomEmojiReactionAnimations`
@@ -535,7 +560,6 @@
 - `getGiftChatThemes`
 - `getGiftUpgradePreview`
 - `getGiftsForCrafting`
-- `getGiveawayInfo`
 - `getGreetingStickers`
 - `getGrossingWebAppBots`
 - `getGroupCall`
@@ -545,7 +569,6 @@
 - `getImportedContactCount`
 - `getInactiveSupergroupChats`
 - `getInlineGameHighScores`
-- `getInlineQueryResults`
 - `getInstalledBackgrounds`
 - `getInternalLink`
 - `getJsonString`
@@ -574,31 +597,24 @@
 - `getMenuButton`
 - `getMessageAddedReactions`
 - `getMessageAuthor`
-- `getMessageEffect`
 - `getMessageEmbeddingCode`
 - `getMessageFileType`
 - `getMessageImportConfirmationText`
 - `getMessageLocally`
-- `getMessageProperties`
-- `getMessagePublicForwards`
-- `getMessageStatistics`
 - `getMessages`
 - `getNewChatPrivacySettings`
 - `getOauthLinkInfo`
 - `getOwnedBots`
 - `getOwnedStickerSets`
 - `getPaidMessageRevenue`
-- `getPasskeyParameters`
 - `getPassportAuthorizationForm`
 - `getPassportAuthorizationFormAvailableElements`
 - `getPassportElement`
-- `getPaymentForm`
 - `getPaymentReceipt`
 - `getPersonalChatHistory`
 - `getPhoneNumberInfoSync`
 - `getPollOptionProperties`
 - `getPollVoteStatistics`
-- `getPollVoters`
 - `getPreferredCountryLanguage`
 - `getPremiumFeatures`
 - `getPremiumGiftPaymentOptions`
@@ -627,7 +643,6 @@
 - `getSavedNotificationSound`
 - `getSavedNotificationSounds`
 - `getSavedOrderInfo`
-- `getScopeNotificationSettings`
 - `getSearchSponsoredChats`
 - `getSearchedForTags`
 - `getSecretChat`
@@ -651,8 +666,6 @@
 - `getStoryStatistics`
 - `getSuggestedFileName`
 - `getSuggestedStickerSetName`
-- `getSuitableDiscussionChats`
-- `getSupergroupMembers`
 - `getSupportName`
 - `getTemporaryPasswordState`
 - `getTextCompositionStyleExample`
@@ -687,6 +700,7 @@
 - `inviteVideoChatParticipants`
 - `isLoginEmailAddressRequired`
 - `isProfileAudio`
+- `joinChatByInviteLink`
 - `joinGroupCall`
 - `joinLiveStory`
 - `joinVideoChat`
@@ -739,7 +753,6 @@
 - `removeFileFromDownloads`
 - `removeGiftCollectionGifts`
 - `removeInstalledBackground`
-- `removeLoginPasskey`
 - `removeMessageSenderBotVerification`
 - `removeNotification`
 - `removePendingLiveStoryReactions`
@@ -780,7 +793,6 @@
 - `requestPasswordRecovery`
 - `resendEmailAddressVerificationCode`
 - `resendLoginEmailAddressCode`
-- `resendMessages`
 - `resendPhoneNumberCode`
 - `resendRecoveryEmailAddressCode`
 - `resetAllNotificationSettings`
@@ -816,7 +828,6 @@
 - `searchUserByToken`
 - `searchWebApp`
 - `sendAuthenticationFirebaseSms`
-- `sendBotStartMessage`
 - `sendBusinessMessage`
 - `sendBusinessMessageAlbum`
 - `sendCallDebugInformation`
@@ -827,15 +838,12 @@
 - `sendEmailAddressVerificationCode`
 - `sendGiftPurchaseOffer`
 - `sendGroupCallMessage`
-- `sendInlineQueryResultMessage`
 - `sendMessageViewMetrics`
 - `sendPassportAuthorizationForm`
-- `sendPaymentForm`
 - `sendPhoneNumberFirebaseSms`
 - `sendQuickReplyShortcutMessages`
 - `sendRichMessageDraft`
 - `sendTextMessageDraft`
-- `setAccentColor`
 - `setAlarm`
 - `setApplicationVerificationToken`
 - `setArchiveChatListSettings`
@@ -867,23 +875,18 @@
 - `setChatBackground`
 - `setChatClientData`
 - `setChatDirectMessagesGroup`
-- `setChatDiscussionGroup`
-- `setChatDraftMessage`
 - `setChatEmojiStatus`
 - `setChatLocation`
-- `setChatMemberStatus`
 - `setChatMemberTag`
 - `setChatMessageSender`
 - `setChatPaidMessageStarCount`
 - `setChatPinnedStories`
-- `setChatProfileAccentColor`
 - `setChatTheme`
 - `setCloseFriends`
 - `setCommands`
 - `setCustomEmojiStickerSetThumbnail`
 - `setCustomLanguagePack`
 - `setCustomLanguagePackString`
-- `setDatabaseEncryptionKey`
 - `setDefaultChannelAdministratorRights`
 - `setDefaultGroupAdministratorRights`
 - `setDirectMessagesChatTopicIsMarkedAsUnread`
@@ -913,14 +916,12 @@
 - `setPinnedChats`
 - `setPinnedForumTopics`
 - `setPinnedSavedMessagesTopics`
-- `setProfileAccentColor`
 - `setProfileAudioPosition`
 - `setQuickReplyShortcutName`
 - `setReactionNotificationSettings`
 - `setReadDatePrivacySettings`
 - `setRecoveryEmailAddress`
 - `setSavedMessagesTagLabel`
-- `setScopeNotificationSettings`
 - `setStickerEmojis`
 - `setStickerKeywords`
 - `setStickerMaskPosition`
@@ -1018,7 +1019,6 @@
 
 ## Не используемые потоки обновлений
 
-- `accentColorsUpdates`
 - `activeEmojiReactionsUpdates`
 - `activeGiftAuctionsUpdates`
 - `activeLiveLocationMessagesUpdates`
@@ -1030,7 +1030,6 @@
 - `applicationVerificationRequiredUpdates`
 - `attachmentMenuBotsUpdates`
 - `autosaveSettingsUpdates`
-- `availableMessageEffectsUpdates`
 - `basicGroupFullInfoUpdates`
 - `basicGroupUpdates`
 - `businessConnectionUpdates`
@@ -1045,7 +1044,6 @@
 - `chatBoostUpdates`
 - `chatBusinessBotManageBarUpdates`
 - `chatDefaultDisableNotificationUpdates`
-- `chatDraftMessageUpdates`
 - `chatHasProtectedContentUpdates`
 - `chatHasScheduledMessagesUpdates`
 - `chatIsMarkedAsUnreadUpdates`
@@ -1103,7 +1101,6 @@
 - `messageReactionUpdates`
 - `messageReactionsUpdates`
 - `messageSendAcknowledgedUpdates`
-- `messageSendFailedUpdates`
 - `messageSuggestedPostInfoUpdates`
 - `messageUnreadReactionsUpdates`
 - `newBusinessCallbackQueryUpdates`
@@ -1126,7 +1123,6 @@
 - `paidMediaPurchasedUpdates`
 - `pendingMessageUpdates`
 - `pollAnswerUpdates`
-- `profileAccentColorsUpdates`
 - `quickReplyShortcutDeletedUpdates`
 - `quickReplyShortcutMessagesUpdates`
 - `quickReplyShortcutUpdates`
@@ -1139,7 +1135,6 @@
 - `savedNotificationSoundsUpdates`
 - `scopeNotificationSettingsUpdates`
 - `secretChatUpdates`
-- `serviceNotificationUpdates`
 - `speechRecognitionTrialUpdates`
 - `speedLimitNotificationUpdates`
 - `stakeDiceStateUpdates`

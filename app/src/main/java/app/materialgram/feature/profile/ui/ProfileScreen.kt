@@ -27,6 +27,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -77,7 +78,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -239,6 +243,8 @@ fun ProfileScreen(
     var showSendGift by remember { mutableStateOf(false) }
     var showGiftMarket by remember { mutableStateOf(false) }
     var showEmojiStatus by remember { mutableStateOf(false) }
+    var showAccentColors by remember { mutableStateOf(false) }
+    var showPublicChats by remember { mutableStateOf(false) }
     var showAutoDelete by remember { mutableStateOf(false) }
     var selectedGiftId by remember { mutableStateOf<String?>(null) }
     var collectibleDetails by remember { mutableStateOf<CollectibleDetails?>(null) }
@@ -381,6 +387,11 @@ fun ProfileScreen(
                 onEmojiStatus = if (details.isSelf) ({
                     viewModel.loadEmojiSets()
                     showEmojiStatus = true
+                }) else null,
+                onAccentColor = if (details.isSelf) ({ showAccentColors = true }) else null,
+                onPublicChats = if (details.isSelf) ({
+                    viewModel.loadPublicChats()
+                    showPublicChats = true
                 }) else null,
                 onSecretChat = if (details.kind == ProfileKind.USER && !details.isSelf && onOpenChatId != null) ({
                     viewModel.startSecretChat { id -> onOpenChatId(id) }
@@ -881,6 +892,112 @@ fun ProfileScreen(
         )
     }
 
+    if (showAccentColors) {
+        val accentColors by viewModel.chatRepository.profileAccentColors.collectAsState()
+        AlertDialog(
+            onDismissRequest = { showAccentColors = false },
+            title = { Text("Цвет профиля") },
+            text = {
+                if (accentColors.isEmpty()) {
+                    Text(
+                        "Цвета профиля ещё загружаются. Попробуйте открыть экран позже.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Column(
+                        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        accentColors.chunked(4).forEach { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { accent ->
+                                    val palette = accent.darkThemeColors.paletteColors
+                                    val selected = state.details?.profileAccentColorId == accent.id
+                                    Surface(
+                                        onClick = {
+                                            showAccentColors = false
+                                            viewModel.setProfileAccentColor(accent.id)
+                                        },
+                                        modifier = Modifier.weight(1f).aspectRatio(1f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (palette.isNotEmpty()) Color(palette.first()) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+                                    ) {
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White)
+                                        }
+                                    }
+                                }
+                                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showAccentColors = false
+                    viewModel.setProfileAccentColor(0)
+                }) { Text("Сбросить") }
+            },
+            dismissButton = { TextButton(onClick = { showAccentColors = false }) { Text("Закрыть") } },
+        )
+    }
+
+    if (showPublicChats) {
+        val chats = state.publicChats
+        AlertDialog(
+            onDismissRequest = { showPublicChats = false },
+            title = { Text("Мои каналы") },
+            text = {
+                when {
+                    state.publicChatsLoading && chats == null -> Box(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { LoadingIndicator(Modifier.size(28.dp)) }
+                    chats.isNullOrEmpty() -> Text(
+                        "У вас пока нет публичных каналов и групп.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    else -> Column(
+                        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        chats.forEach { chat ->
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        showPublicChats = false
+                                        onOpenChatId?.invoke(chat.chatId)
+                                    }
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                FileAvatar(
+                                    title = chat.title,
+                                    fileId = chat.photoFileId,
+                                    fileState = viewModel::fileState,
+                                    size = 36.dp,
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    chat.title,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showPublicChats = false }) { Text("Закрыть") } },
+        )
+    }
+
     if (showAutoDelete) {
         val periods = listOf(0 to "Выкл", 86_400 to "1 день", 604_800 to "1 неделя", 2_592_000 to "1 месяц")
         AlertDialog(
@@ -964,6 +1081,8 @@ private fun actionsFor(
     onEdit: () -> Unit,
     onGift: () -> Unit,
     onEmojiStatus: (() -> Unit)? = null,
+    onAccentColor: (() -> Unit)? = null,
+    onPublicChats: (() -> Unit)? = null,
     onSecretChat: (() -> Unit)? = null,
     onAutoDelete: (() -> Unit)? = null,
     onToggleBlock: (() -> Unit)? = null,
@@ -1006,7 +1125,9 @@ private fun actionsFor(
             ProfileAction(Icons.Filled.Bookmark, tr("Заметки"), onOpenChat),
             gift,
             edit,
-        ) + (if (onEmojiStatus != null) listOf(ProfileAction(Icons.Filled.EmojiEmotions, tr("Статус"), onEmojiStatus)) else emptyList())
+        ) + (if (onEmojiStatus != null) listOf(ProfileAction(Icons.Filled.EmojiEmotions, tr("Статус"), onEmojiStatus)) else emptyList()) +
+            (if (onAccentColor != null) listOf(ProfileAction(Icons.Filled.Palette, tr("Цвет профиля"), onAccentColor)) else emptyList()) +
+            (if (onPublicChats != null) listOf(ProfileAction(Icons.Filled.Campaign, tr("Мои каналы"), onPublicChats)) else emptyList())
         else listOf(
             ProfileAction(Icons.Filled.ChatBubble, tr("Чат"), onOpenChat),
             ProfileAction(Icons.Filled.Call, tr("Звонок")) { if (details.kind == ProfileKind.BOT) dial() else onCall(false) },

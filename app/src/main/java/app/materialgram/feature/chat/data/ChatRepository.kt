@@ -47,6 +47,15 @@ import dev.g000sha256.tdl.dto.ChatTypePrivate
 import dev.g000sha256.tdl.dto.ChatTypeSecret
 import dev.g000sha256.tdl.dto.ChatTypeSupergroup
 import dev.g000sha256.tdl.dto.EmojiStatus
+import dev.g000sha256.tdl.dto.AccentColor
+import dev.g000sha256.tdl.dto.GiveawayInfo
+import dev.g000sha256.tdl.dto.MessageEffect
+import dev.g000sha256.tdl.dto.MessageStatistics
+import dev.g000sha256.tdl.dto.PaidReactionType
+import dev.g000sha256.tdl.dto.PaidReactionTypeAnonymous
+import dev.g000sha256.tdl.dto.PaidReactionTypeRegular
+import dev.g000sha256.tdl.dto.ProfileAccentColor
+import dev.g000sha256.tdl.dto.PublicChatTypeHasUsername
 import dev.g000sha256.tdl.dto.EmojiStatusTypeCustomEmoji
 import dev.g000sha256.tdl.dto.EmojiStatusTypeUpgradedGift
 import dev.g000sha256.tdl.dto.File as TdFile
@@ -142,6 +151,11 @@ import app.materialgram.feature.chat.location.LocationItem
 import dev.g000sha256.tdl.dto.MessageContent
 import dev.g000sha256.tdl.dto.MessageDocument
 import dev.g000sha256.tdl.dto.MessageGift
+import dev.g000sha256.tdl.dto.MessageGiveaway
+import dev.g000sha256.tdl.dto.MessageGiveawayCompleted
+import dev.g000sha256.tdl.dto.MessageGiveawayWinners
+import dev.g000sha256.tdl.dto.GiveawayPrizePremium
+import dev.g000sha256.tdl.dto.GiveawayPrizeStars
 import dev.g000sha256.tdl.dto.MessageGiftedPremium
 import dev.g000sha256.tdl.dto.MessageGiftedStars
 import dev.g000sha256.tdl.dto.MessageInteractionInfo
@@ -376,6 +390,18 @@ class ChatRepository(
     private val _badgeStyles = MutableStateFlow<Map<Long, Int>>(emptyMap())
     /** Выбранный вид значка пользователей MaterialGram (userId -> 1..3; классический не хранится). */
     val badgeStyles: StateFlow<Map<Long, Int>> = _badgeStyles.asStateFlow()
+
+    private val _profileAccentColors = MutableStateFlow<List<ProfileAccentColor>>(emptyList())
+    /** Доступные акцентные цвета профиля (UpdateProfileAccentColors). */
+    val profileAccentColors: StateFlow<List<ProfileAccentColor>> = _profileAccentColors.asStateFlow()
+
+    private val _accentColors = MutableStateFlow<List<AccentColor>>(emptyList())
+    /** Доступные акцентные цвета имени и фона (UpdateAccentColors). */
+    val accentColors: StateFlow<List<AccentColor>> = _accentColors.asStateFlow()
+
+    private val _availableMessageEffects = MutableStateFlow<List<Long>>(emptyList())
+    /** Id доступных эффектов сообщений (UpdateAvailableMessageEffects). */
+    val availableMessageEffects: StateFlow<List<Long>> = _availableMessageEffects.asStateFlow()
 
     /** Обновляет метку и баннер пользователя. Метка читается из ФАМИЛИИ (lastName), а не из bio и не из ника. */
     private fun noteBio(userId: Long, lastName: String) {
@@ -1027,6 +1053,15 @@ class ChatRepository(
                 is UserStatusOffline -> io { spy.setLastSeen(update.userId, status.wasOnline) }
                 else -> Unit
             }
+        }
+        client.accentColorsUpdates.collectSafe("accentColors") { update ->
+            _accentColors.value = update.colors.toList()
+        }
+        client.profileAccentColorsUpdates.collectSafe("profileAccentColors") { update ->
+            _profileAccentColors.value = update.colors.toList()
+        }
+        client.availableMessageEffectsUpdates.collectSafe("messageEffects") { update ->
+            _availableMessageEffects.value = (update.stickerEffectIds.toList() + update.reactionEffectIds.toList()).distinct()
         }
     }
 
@@ -2240,6 +2275,8 @@ class ChatRepository(
         replyQuote: String? = null,
         /** Отправка без звука (без уведомления собеседнику). */
         silent: Boolean = false,
+        /** Эффект сообщения (id из availableMessageEffects); 0 — без эффекта. */
+        effectId: Long = 0L,
     ) {
         // Плагинные отправки идут мимо хука, иначе плагин зациклится на собственных сообщениях.
         val pluginText = if (fromPlugin) null else plugins?.beforeSend(chatId, rawText, replyToId)
@@ -2255,36 +2292,21 @@ class ChatRepository(
         }
         val paidStars = chatPaidStars(chatId)
         val baseOptions = schedule?.toSendOptions()
-        val sendOptions = when {
-            baseOptions != null && paidStars > 0L -> MessageSendOptions(
-                suggestedPostInfo = baseOptions.suggestedPostInfo,
-                disableNotification = baseOptions.disableNotification,
-                fromBackground = baseOptions.fromBackground,
-                protectContent = baseOptions.protectContent,
-                allowPaidBroadcast = baseOptions.allowPaidBroadcast,
-                paidMessageStarCount = paidStars,
-                updateOrderOfInstalledStickerSets = baseOptions.updateOrderOfInstalledStickerSets,
-                schedulingState = baseOptions.schedulingState,
-                effectId = baseOptions.effectId,
-                sendingId = baseOptions.sendingId,
-                onlyPreview = baseOptions.onlyPreview,
-            )
-            baseOptions != null -> baseOptions
-            silent || paidStars > 0L -> MessageSendOptions(
-                suggestedPostInfo = null,
-                disableNotification = silent,
-                fromBackground = false,
-                protectContent = false,
-                allowPaidBroadcast = false,
-                paidMessageStarCount = paidStars,
-                updateOrderOfInstalledStickerSets = false,
-                schedulingState = null,
-                effectId = 0L,
-                sendingId = 0,
-                onlyPreview = false,
-            )
-            else -> null
-        }?.withUniqueSendingId()
+        val sendOptions = if (baseOptions != null || silent || paidStars > 0L || effectId != 0L) {
+            MessageSendOptions(
+                suggestedPostInfo = baseOptions?.suggestedPostInfo,
+                disableNotification = baseOptions?.disableNotification ?: silent,
+                fromBackground = baseOptions?.fromBackground ?: false,
+                protectContent = baseOptions?.protectContent ?: false,
+                allowPaidBroadcast = baseOptions?.allowPaidBroadcast ?: false,
+                paidMessageStarCount = if (paidStars > 0L) paidStars else (baseOptions?.paidMessageStarCount ?: 0L),
+                updateOrderOfInstalledStickerSets = baseOptions?.updateOrderOfInstalledStickerSets ?: false,
+                schedulingState = baseOptions?.schedulingState,
+                effectId = if (effectId != 0L) effectId else (baseOptions?.effectId ?: 0L),
+                sendingId = baseOptions?.sendingId ?: 0,
+                onlyPreview = baseOptions?.onlyPreview ?: false,
+            ).withUniqueSendingId()
+        } else null
         client.sendMessage(
             chatId = chatId,
             topicId = topicParam(chatId),
@@ -2777,7 +2799,14 @@ class ChatRepository(
         }
         val statusId = chat.emojiStatus.customEmojiId()
         if (statusId != 0L) scope.launch { preloadCustomEmojis(listOf(statusId)) }
-        return base.copy(muted = chat.notificationSettings.muteFor > 0, emojiStatusId = statusId)
+        return base.copy(
+            muted = chat.notificationSettings.muteFor > 0,
+            emojiStatusId = statusId,
+            accentColorId = chat.accentColorId,
+            profileAccentColorId = chat.profileAccentColorId,
+            backgroundCustomEmojiId = chat.backgroundCustomEmojiId,
+            profileBackgroundCustomEmojiId = chat.profileBackgroundCustomEmojiId,
+        )
     }
 
     private fun canEditInfo(status: ChatMemberStatus?): Boolean = when (status) {
@@ -4171,6 +4200,30 @@ class ChatRepository(
         is MessageUpgradedGiftPurchaseOffer -> "💎 ${tr("Предложение о покупке подарка")}"
         is MessageGiftedStars -> "⭐ ${tr("Подарок: {0} звёзд", formatStars(c.starCount))}"
         is MessageGiftedPremium -> "✨ ${tr("Подарок: Telegram Premium ({0} мес.)", c.monthCount)}"
+        is MessageGiveaway -> buildString {
+            append("🎁 ")
+            append(tr("Розыгрыш"))
+            append(" · ")
+            append(tr("Победителей: {0}", c.winnerCount))
+            when (val prize = c.prize) {
+                is GiveawayPrizePremium -> append(" · Telegram Premium (${prize.monthCount} мес.)")
+                is GiveawayPrizeStars -> append(" · ⭐ ${formatStars(prize.starCount)}")
+            }
+            if (c.parameters.prizeDescription.isNotBlank()) append("\n${c.parameters.prizeDescription}")
+        }
+        is MessageGiveawayWinners -> buildString {
+            append("🏆 ")
+            append(tr("Победители розыгрыша"))
+            append(" · ")
+            append(tr("Победителей: {0}", c.winnerCount))
+            if (c.prizeDescription.isNotBlank()) append("\n${c.prizeDescription}")
+        }
+        is MessageGiveawayCompleted -> buildString {
+            append("🎁 ")
+            append(tr("Розыгрыш завершён"))
+            append(" · ")
+            append(tr("Победителей: {0}", c.winnerCount))
+        }
         is MessageLocation, is MessageVenue -> ""
         else -> typeLabel(c)
     }
@@ -4221,6 +4274,9 @@ class ChatRepository(
             "PaidMessagesRefunded" -> tr("Звёзды за сообщения возвращены")
             "PaidMessagePriceChanged" -> tr("Цена сообщений изменена")
             "Gift" -> tr("Подарок")
+            "Giveaway" -> tr("Розыгрыш")
+            "GiveawayWinners" -> tr("Победители розыгрыша")
+            "GiveawayCompleted" -> tr("Розыгрыш завершён")
             "GiftedStars" -> tr("Подарок: звёзды")
             "GiftedPremium" -> tr("Подарок: Premium")
             "Unsupported" -> tr("Это сообщение не поддерживается")
@@ -4334,6 +4390,7 @@ class ChatRepository(
             removesKeyboard = replyMarkup is ReplyMarkupRemoveKeyboard,
             isService = c::class.simpleName?.removePrefix("Message") in ServiceContentNames,
             isChannelPost = isChannelPost,
+            isGiveaway = c is MessageGiveaway || c is MessageGiveawayWinners || c is MessageGiveawayCompleted,
             poll = pollItem,
             forward = forwardInfo?.origin?.let { origin ->
                 when (origin) {
@@ -5549,6 +5606,68 @@ class ChatRepository(
         }
         else -> null
     }
+
+    // ---------- Акцентные цвета, эффекты сообщений, платные реакции, розыгрыши и статистика ----------
+
+    /** Меняет акцентный цвет профиля (цвет имени и фона); [backgroundCustomEmojiId] — эмодзи-фон. */
+    suspend fun setProfileAccentColor(colorId: Int, backgroundCustomEmojiId: Long = 0L) = withContext(Dispatchers.IO) {
+        client.setProfileAccentColor(colorId, backgroundCustomEmojiId).getOrThrow()
+    }
+
+    /** Меняет акцентный цвет имени и фона во всех чатах. */
+    suspend fun setAccentColor(colorId: Int, backgroundCustomEmojiId: Long = 0L) = withContext(Dispatchers.IO) {
+        client.setAccentColor(colorId, backgroundCustomEmojiId).getOrThrow()
+    }
+
+    /** Меняет акцентный цвет профиля в конкретном чате. */
+    suspend fun setChatProfileAccentColor(chatId: Long, colorId: Int, backgroundCustomEmojiId: Long = 0L) = withContext(Dispatchers.IO) {
+        client.setChatProfileAccentColor(chatId, colorId, backgroundCustomEmojiId).getOrThrow()
+    }
+
+    /** Загружает описание эффекта сообщения (эмодзи и анимацию). */
+    suspend fun loadMessageEffect(effectId: Long): MessageEffect? = withContext(Dispatchers.IO) {
+        (client.getMessageEffect(effectId) as? TdlResult.Success)?.result
+    }
+
+    /** Отправляет платную реакцию на сообщение: добавляет и сразу подтверждает. */
+    suspend fun sendPaidReaction(chatId: Long, messageId: Long, starCount: Long, anonymous: Boolean = false) = withContext(Dispatchers.IO) {
+        val type: PaidReactionType = if (anonymous) PaidReactionTypeAnonymous() else PaidReactionTypeRegular()
+        client.addPendingPaidMessageReaction(chatId, messageId, starCount, type).getOrThrow()
+        client.commitPendingPaidMessageReactions(chatId, messageId).getOrThrow()
+    }
+
+    /** Информация о розыгрыше в сообщении канала; null — сообщение не розыгрыш или данных нет. */
+    suspend fun giveawayInfo(chatId: Long, messageId: Long): GiveawayInfo? = withContext(Dispatchers.IO) {
+        (client.getGiveawayInfo(chatId, messageId) as? TdlResult.Success)?.result
+    }
+
+    /** Статистика поста канала (графики взаимодействий и реакций). */
+    suspend fun messageStatistics(chatId: Long, messageId: Long): MessageStatistics? = withContext(Dispatchers.IO) {
+        (client.getMessageStatistics(chatId, messageId, false) as? TdlResult.Success)?.result
+    }
+
+    /** Чаты, которые можно назначить группой обсуждения канала. */
+    suspend fun suitableDiscussionChats(): List<ChatBrief> = withContext(Dispatchers.IO) {
+        val chats = (client.getSuitableDiscussionChats() as? TdlResult.Success)?.result ?: return@withContext emptyList()
+        chats.chatIds.toList().mapNotNull { id -> runCatching { client.getChat(id).getOrThrow() }.getOrNull()?.let { chatBrief(it) } }
+    }
+
+    /** Назначает каналу группу обсуждения; [discussionChatId] = 0 — снять. */
+    suspend fun setDiscussionGroup(chatId: Long, discussionChatId: Long) = withContext(Dispatchers.IO) {
+        client.setChatDiscussionGroup(chatId, discussionChatId).getOrThrow()
+    }
+
+    /** Публичные каналы и группы, которыми владеет пользователь. */
+    suspend fun createdPublicChats(): List<ChatBrief> = withContext(Dispatchers.IO) {
+        val chats = (client.getCreatedPublicChats(PublicChatTypeHasUsername()) as? TdlResult.Success)?.result ?: return@withContext emptyList()
+        chats.chatIds.toList().mapNotNull { id -> runCatching { client.getChat(id).getOrThrow() }.getOrNull()?.let { chatBrief(it) } }
+    }
+
+    private fun chatBrief(chat: Chat): ChatBrief = ChatBrief(
+        chatId = chat.id,
+        title = chat.title,
+        photoFileId = chat.photo?.small?.id,
+    )
 }
 
 private val ServiceContentNames = setOf(

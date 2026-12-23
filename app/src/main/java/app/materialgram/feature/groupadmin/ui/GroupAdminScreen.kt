@@ -136,6 +136,7 @@ fun GroupAdminScreen(
     val snackbar = remember { SnackbarHostState() }
     var showCreate by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
+    var showDiscussion by remember { mutableStateOf(false) }
     var selectedMember by remember { mutableStateOf<GroupMemberItem?>(null) }
     var promoteTarget by remember { mutableStateOf<GroupMemberItem?>(null) }
     var banTarget by remember { mutableStateOf<GroupMemberItem?>(null) }
@@ -236,9 +237,69 @@ fun GroupAdminScreen(
                     autoDeleteSteps = viewModel.autoDeleteSteps,
                     onSelect = viewModel::setSlowMode,
                     onAutoDelete = viewModel::setAutoDelete,
+                    isChannel = state.permissions?.kind == ManagedChatKind.CHANNEL,
+                    discussionLoaded = state.discussionLoaded,
+                    discussionChatId = state.discussionChatId,
+                    discussionTitle = state.discussionTitle,
+                    onPickDiscussion = {
+                        showDiscussion = true
+                        viewModel.loadSuitableChats()
+                    },
+                    onUnlinkDiscussion = { viewModel.setDiscussion(0L) },
                 )
             }
         }
+    }
+
+    if (showDiscussion) {
+        AlertDialog(
+            onDismissRequest = { showDiscussion = false },
+            title = { Text("Группа обсуждения") },
+            text = {
+                when {
+                    state.suitableChatsLoading -> Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                        LoadingIndicator(contained = true)
+                    }
+                    state.suitableChats == null -> Text("Нет доступных чатов")
+                    state.suitableChats!!.isEmpty() -> Text(
+                        "Нет подходящих групп. Сначала создайте группу, которой вы управляете.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    else -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        state.suitableChats!!.forEach { brief ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        showDiscussion = false
+                                        viewModel.setDiscussion(brief.chatId)
+                                    }
+                                    .padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                FileAvatar(
+                                    title = brief.title,
+                                    fileId = brief.photoFileId,
+                                    fileState = viewModel.fileState,
+                                    size = 36.dp,
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    brief.title,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (state.discussionChatId == brief.chatId) {
+                                    Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showDiscussion = false }) { Text("Закрыть") } },
+        )
     }
 
     if (showCreate) {
@@ -1478,6 +1539,12 @@ private fun SlowModeTab(
     autoDeleteSteps: List<Int>,
     onSelect: (Int) -> Unit,
     onAutoDelete: (Int) -> Unit,
+    isChannel: Boolean = false,
+    discussionLoaded: Boolean = false,
+    discussionChatId: Long? = null,
+    discussionTitle: String? = null,
+    onPickDiscussion: () -> Unit = {},
+    onUnlinkDiscussion: () -> Unit = {},
 ) {
     if (!loaded) {
         Centered { LoadingIndicator(contained = true) }
@@ -1521,6 +1588,31 @@ private fun SlowModeTab(
                         label = { GroupAdminRepository.formatAutoDelete(it) },
                         onSelect = onAutoDelete,
                     )
+                }
+            }
+            if (isChannel && discussionLoaded) {
+                add {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Группа обсуждения", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Комментарии к постам канала будут приходить в выбранную группу.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            discussionTitle ?: "Не выбрана",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (discussionTitle != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = onPickDiscussion) {
+                                Text(if (discussionChatId != null) "Изменить" else "Выбрать")
+                            }
+                            if (discussionChatId != null) {
+                                TextButton(onClick = onUnlinkDiscussion) { Text("Отвязать") }
+                            }
+                        }
+                    }
                 }
             }
         }

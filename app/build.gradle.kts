@@ -66,6 +66,7 @@ android {
         applicationId = "app.materialgram"
         minSdk = 29
         targetSdk = 36
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Суффикс версии: -b — бета, -r — релиз.
         val appVersion = "1.5.14-r"
@@ -192,6 +193,14 @@ dependencies {
 
     // JVM-тесты чистой логики (OTA-версии, сканер плагинов, ключи сообщений).
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303")
+
+    // Инструментальные Compose-тесты критичных экранов.
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 // Видео-рендерер из Telegram (org.webrtc.TextureViewRenderer) тянет их UI-классы LiteMode и VoIPService.
 // Видеозвонков в MaterialGram нет, поэтому файл не компилируем; сам исходник остаётся на месте и переживает повторное копирование.

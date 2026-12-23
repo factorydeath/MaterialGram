@@ -179,6 +179,39 @@ MaterialGram — клиент, а не бот-платформа.
 - В PiP приложение уходит только из полноэкранного видеозвонка: свёрнутая панель не
   превращается в PiP-окно с мини-баром.
 
+### Этапы 8–14: обсуждение, цвета, эффекты, платные реакции, розыгрыши, статистика
+
+- **Группа обсуждения.** `SupergroupFullInfo.linkedChatId` даёт текущую привязку,
+  `getSuitableDiscussionChats` — доступные группы, `setChatDiscussionGroup(chatId, 0)`
+  отвязывает. Список грузится только при открытии диалога; при ошибке сохраняется
+  прежняя привязка и показывается сообщение.
+- **Мои публичные каналы.** `getCreatedPublicChats(PublicChatTypeHasUsername)` возвращает
+  `chatIds`; для каждого — `getChat` и краткая карточка `ChatBrief`.
+- **Цвета профиля.** `accentColorsUpdates` / `profileAccentColorsUpdates` наполняют
+  палитры; `setProfileAccentColor` меняет цвет своего профиля, `setAccentColor` — имени
+  и фона во всех чатах, `setChatProfileAccentColor` — в конкретном чате. Фон-эмодзи
+  передаётся нулём.
+- **Эффекты сообщений.** `availableMessageEffectsUpdates` даёт id эффектов,
+  `getMessageEffect(id)` — эмодзи и признак Premium; выбранный `effectId` уходит в
+  `sendMessage` (InputMessageText/InputMessagePhoto и т.д. через `sendText`).
+- **Платные реакции.** `addPendingPaidMessageReaction` + `commitPendingPaidMessageReactions`
+  отправляют реакцию звёздами; тип — `PaidReactionTypeRegular` или
+  `PaidReactionTypeAnonymous`. В секретных чатах пункт скрыт.
+- **Розыгрыши.** `MessageGiveaway` / `MessageGiveawayWinners` / `MessageGiveawayCompleted`
+  разбираются в текст и помечаются `MessageItem.isGiveaway`; `getGiveawayInfo` возвращает
+  `GiveawayInfoOngoing` (статус участия) или `GiveawayInfoCompleted` (победители,
+  активации, возврат, выигрыш, код подарка).
+- **Статистика поста.** `getMessageStatistics(chatId, messageId, false)` даёт
+  `StatisticalGraphData.jsonData`; JSON разбирается по схеме Telegram (`columns` со
+  столбцом `x`, `names`), строится столбчатая диаграмма. Асинхронные графики
+  (`StatisticalGraphAsync`) и ошибки пропускаются.
+- **Редактор фото и видео.** Фото: поворот, отражение, кадрирование (Bitmap + Matrix).
+  Видео: обрезка без перекодирования через MediaExtractor/MediaMuxer по ближайшему
+  ключевому кадру; при ошибке отправляется исходный файл.
+- **Групповые звонки и Telegram Passport** не реализованы: первым нужен WebRTC-движок
+  (tgvoip — только 1:1), второму — шифрование и защищённое хранилище документов.
+  Методы отмечены в `docs/TDLIB_METHOD_DECISIONS.md` как неприменимые.
+
 ## Порядок добавления метода
 
 1. Найти сигнатуру в `td_api.tl` и проверить DTO в `tdl-coroutines-api`.

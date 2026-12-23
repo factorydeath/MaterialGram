@@ -31,17 +31,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Crop
+import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.rememberRangeSliderState
 import app.materialgram.core.i18n.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -99,11 +104,19 @@ fun MediaComposerDialog(
     val scope = rememberCoroutineScope()
     var caption by remember { mutableStateOf("") }
     var turns by remember { mutableIntStateOf(0) } // поворот по часовой, в четвертях
+    var flipH by remember { mutableStateOf(false) }
+    var flipV by remember { mutableStateOf(false) }
     var crop by remember { mutableStateOf(FullCrop) }
     var cropMode by remember { mutableStateOf(false) }
     var ratioLock by remember { mutableStateOf<Float?>(null) }
     var busy by remember { mutableStateOf(false) }
     val editable = pending.kind == PendingKind.PHOTO
+    val durationMs by produceState(0L, pending.path, pending.kind) {
+        value = if (pending.kind == PendingKind.VIDEO) withContext(Dispatchers.IO) { videoDurationMs(pending.path) } else 0L
+    }
+    val trimmable = pending.kind == PendingKind.VIDEO && durationMs > 1000L
+    var trimStart by remember(pending.path) { mutableFloatStateOf(0f) }
+    var trimEnd by remember(pending.path, durationMs) { mutableFloatStateOf(durationMs.toFloat()) }
 
     // Исходник (с учётом EXIF) для превью; полноразмерный декодируется только при экспорте.
     val source by produceState<Bitmap?>(null, pending.path) {
@@ -123,7 +136,7 @@ fun MediaComposerDialog(
             }
         }
     }
-    val shown = remember(source, turns) { source?.rotated(turns) }
+    val shown = remember(source, turns, flipH, flipV) { source?.rotated(turns)?.flipped(flipH, flipV) }
 
     Dialog(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -148,9 +161,21 @@ fun MediaComposerDialog(
                             tint = if (cropMode) MaterialTheme.colorScheme.primary else Color.White,
                         )
                     }
+                    IconButton(onClick = { flipH = !flipH }, enabled = !busy) {
+                        Icon(
+                            Icons.Filled.Flip, tr("Отразить по горизонтали"),
+                            tint = if (flipH) MaterialTheme.colorScheme.primary else Color.White,
+                        )
+                    }
+                    IconButton(onClick = { flipV = !flipV }, enabled = !busy) {
+                        Icon(
+                            Icons.Filled.SwapVert, tr("Отразить по вертикали"),
+                            tint = if (flipV) MaterialTheme.colorScheme.primary else Color.White,
+                        )
+                    }
                     IconButton(
-                        onClick = { turns = 0; crop = FullCrop; ratioLock = null },
-                        enabled = !busy && (turns != 0 || crop != FullCrop),
+                        onClick = { turns = 0; crop = FullCrop; ratioLock = null; flipH = false; flipV = false },
+                        enabled = !busy && (turns != 0 || crop != FullCrop || flipH || flipV),
                     ) { Icon(Icons.Filled.Refresh, tr("Сбросить"), tint = Color.White) }
                 }
             }
@@ -208,6 +233,38 @@ fun MediaComposerDialog(
                 }
             }
 
+            // Обрезка видео.
+            if (trimmable) {
+                val sliderState = rememberRangeSliderState(
+                    startValue = 0f,
+                    endValue = durationMs.toFloat(),
+                    trackRange = 0f..durationMs.toFloat(),
+                )
+                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Обрезка видео", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            "${formatVideoTime(trimStart.toLong())} – ${formatVideoTime(trimEnd.toLong())}",
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                    RangeSlider(
+                        state = sliderState,
+                        onValueChange = { range ->
+                            val minGap = 500f.coerceAtMost(durationMs / 4f)
+                            val s = range.start.coerceIn(0f, durationMs - minGap)
+                            val e = range.endInclusive.coerceIn(s + minGap, durationMs.toFloat())
+                            sliderState.startValue = s
+                            sliderState.endValue = e
+                            trimStart = s
+                            trimEnd = e
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
             // Подпись и отправка.
             Row(
                 Modifier.fillMaxWidth().padding(8.dp),
@@ -235,9 +292,12 @@ fun MediaComposerDialog(
                         .clickable(enabled = !busy && (source != null || !editable)) {
                             busy = true
                             scope.launch {
-                                val out = if (editable) {
-                                    withContext(Dispatchers.IO) { exportEdited(pending.path, turns, crop) }
-                                } else pending.path
+                                val out = when {
+                                    editable -> withContext(Dispatchers.IO) { exportEdited(pending.path, turns, crop, flipH, flipV) }
+                                    trimmable && (trimStart > 0f || trimEnd < durationMs.toFloat()) ->
+                                        withContext(Dispatchers.IO) { trimVideo(pending.path, trimStart.toLong(), trimEnd.toLong()) }
+                                    else -> pending.path
+                                }
                                 onSend(out, caption.trim())
                             }
                         },
@@ -362,9 +422,20 @@ private fun applyDrag(r: Rect, handle: Handle, dx: Float, dy: Float, lock: Float
     return Rect(l, t, rr, b)
 }
 
+private fun formatVideoTime(ms: Long): String {
+    val total = (ms / 1000L).coerceAtLeast(0L)
+    return "%d:%02d".format(total / 60L, total % 60L)
+}
+
 private fun Bitmap.rotated(turns: Int): Bitmap {
     if (turns % 4 == 0) return this
     val m = Matrix().apply { postRotate(90f * (turns % 4)) }
+    return Bitmap.createBitmap(this, 0, 0, width, height, m, true)
+}
+
+private fun Bitmap.flipped(horizontal: Boolean, vertical: Boolean): Bitmap {
+    if (!horizontal && !vertical) return this
+    val m = Matrix().apply { postScale(if (horizontal) -1f else 1f, if (vertical) -1f else 1f) }
     return Bitmap.createBitmap(this, 0, 0, width, height, m, true)
 }
 
@@ -389,12 +460,12 @@ internal fun loadOriented(path: String, maxSide: Int): Bitmap? {
     return if (m.isIdentity) bmp else Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
 }
 
-/** Применяет поворот и кадрирование к полноразмерной картинке. Без правок возвращает исходный путь. */
-private fun exportEdited(path: String, turns: Int, crop: Rect): String {
-    if (turns % 4 == 0 && crop == FullCrop) return path
+/** Применяет поворот, отражение и кадрирование к полноразмерной картинке. Без правок возвращает исходный путь. */
+private fun exportEdited(path: String, turns: Int, crop: Rect, flipH: Boolean, flipV: Boolean): String {
+    if (turns % 4 == 0 && crop == FullCrop && !flipH && !flipV) return path
     return runCatching {
         val base = loadOriented(path, ExportMaxSide) ?: return path
-        val rot = base.rotated(turns)
+        val rot = base.rotated(turns).flipped(flipH, flipV)
         val x = (crop.left * rot.width).toInt().coerceIn(0, rot.width - 1)
         val y = (crop.top * rot.height).toInt().coerceIn(0, rot.height - 1)
         val w = (crop.width * rot.width).toInt().coerceIn(1, rot.width - x)

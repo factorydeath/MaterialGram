@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.materialgram.core.i18n.tr
+import app.materialgram.feature.chat.data.ChatBrief
 import app.materialgram.feature.chat.data.ChatRepository
 import app.materialgram.feature.chat.data.FileState
 import app.materialgram.feature.chat.data.GiftCatalogItem
@@ -65,6 +66,9 @@ data class ProfileUiState(
     val left: Boolean = false,
     /** Похожие каналы/группы; null — ещё не загружены. */
     val similar: List<SimilarChatItem>? = null,
+    /** Публичные каналы и группы пользователя; null — ещё не загружены. */
+    val publicChats: List<ChatBrief>? = null,
+    val publicChatsLoading: Boolean = false,
 )
 
 class ProfileViewModel(
@@ -368,6 +372,40 @@ class ProfileViewModel(
         viewModelScope.launch {
             val sets = runCatching { repository.loadCustomEmojiSets() }.getOrDefault(emptyList())
             _state.update { it.copy(emojiSets = sets) }
+        }
+    }
+
+    /** Меняет акцентный цвет профиля (цвет имени и фона). */
+    fun setProfileAccentColor(colorId: Int) {
+        viewModelScope.launch {
+            try {
+                repository.setProfileAccentColor(colorId)
+                reload()
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
+    /** Меняет акцентный цвет имени и фона во всех чатах. */
+    fun setAccentColor(colorId: Int) {
+        viewModelScope.launch {
+            try {
+                repository.setAccentColor(colorId)
+                reload()
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
+    /** Загружает публичные каналы и группы, которыми владеет пользователь. */
+    fun loadPublicChats() {
+        if (_state.value.publicChatsLoading) return
+        _state.update { it.copy(publicChatsLoading = true) }
+        viewModelScope.launch {
+            val chats = runCatching { repository.createdPublicChats() }.getOrDefault(emptyList())
+            _state.update { it.copy(publicChats = chats, publicChatsLoading = false) }
         }
     }
 

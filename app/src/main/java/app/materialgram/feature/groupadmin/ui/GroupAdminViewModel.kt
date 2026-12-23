@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.materialgram.feature.chat.data.ChatBrief
 import app.materialgram.feature.chat.data.ChatRepository
 import app.materialgram.feature.chat.data.FileState
 import app.materialgram.feature.groupadmin.data.AdminInviteLinkCount
@@ -18,6 +19,7 @@ import app.materialgram.feature.groupadmin.data.InviteLinkItem
 import app.materialgram.feature.groupadmin.data.InviteLinkMemberItem
 import app.materialgram.feature.groupadmin.data.JoinRequestItem
 import app.materialgram.feature.groupadmin.data.LinkLifetime
+import app.materialgram.feature.groupadmin.data.ManagedChatKind
 import app.materialgram.feature.groupadmin.data.MemberFilter
 import app.materialgram.feature.groupadmin.data.MemberPermissions
 import app.materialgram.feature.groupadmin.data.UserCandidate
@@ -67,6 +69,13 @@ data class GroupAdminState(
     val slowMode: Int? = null,
     val slowModeLoaded: Boolean = false,
     val autoDelete: Int = 0,
+    /** Группа обсуждения канала; null — не привязана. */
+    val discussionChatId: Long? = null,
+    val discussionTitle: String? = null,
+    val discussionLoaded: Boolean = false,
+    /** Подходящие чаты для выбора группы обсуждения; null — ещё не загружены. */
+    val suitableChats: List<ChatBrief>? = null,
+    val suitableChatsLoading: Boolean = false,
     val stats: ChatStatsResult? = null,
     val statsLoaded: Boolean = false,
     val statsError: String? = null,
@@ -140,7 +149,10 @@ class GroupAdminViewModel(
             AdminTab.REQUESTS -> loadRequests()
             AdminTab.LINKS -> loadLinks()
             AdminTab.STATS -> if (!_state.value.statsLoaded) loadStats()
-            AdminTab.SETTINGS -> if (!_state.value.slowModeLoaded) loadSlowMode()
+            AdminTab.SETTINGS -> {
+                if (!_state.value.slowModeLoaded) loadSlowMode()
+                if (!_state.value.discussionLoaded && _state.value.permissions?.kind == ManagedChatKind.CHANNEL) loadDiscussion()
+            }
         }
     }
 
@@ -333,6 +345,44 @@ class GroupAdminViewModel(
         _state.update { it.copy(slowMode = seconds) }
         safeCall { repository.setSlowModeDelay(chatId, seconds) }
             .onFailure { e -> _state.update { it.copy(slowMode = before, error = e.message) } }
+    }
+
+    // ── Группа обсуждения канала ──
+
+    private fun loadDiscussion() = viewModelScope.launch {
+        val linked = safeCall { repository.linkedDiscussionChatId(chatId) }.getOrNull()
+        val title = linked?.let { id -> safeCall { repository.chatBrief(id) }.getOrNull()?.title }
+        _state.update { it.copy(discussionChatId = linked, discussionTitle = title, discussionLoaded = true) }
+    }
+
+    /** Загружает список чатов, которые можно назначить группой обсуждения. */
+    fun loadSuitableChats() {
+        if (_state.value.suitableChatsLoading) return
+        _state.update { it.copy(suitableChatsLoading = true, suitableChats = null) }
+        viewModelScope.launch {
+            safeCall { repository.suitableDiscussionChats() }
+                .onSuccess { list -> _state.update { it.copy(suitableChats = list, suitableChatsLoading = false) } }
+                .onFailure { e ->
+                    _state.update { it.copy(suitableChats = emptyList(), suitableChatsLoading = false, error = e.message) }
+                }
+        }
+    }
+
+    /** Назначает группу обсуждения; [discussionChatId] = 0 — отвязать. */
+    fun setDiscussion(discussionChatId: Long) = viewModelScope.launch {
+        val beforeId = _state.value.discussionChatId
+        val beforeTitle = _state.value.discussionTitle
+        val title = if (discussionChatId == 0L) null else _state.value.suitableChats?.firstOrNull { it.chatId == discussionChatId }?.title
+        _state.update { it.copy(discussionChatId = discussionChatId.takeIf { id -> id != 0L }, discussionTitle = title) }
+        safeCall { repository.setDiscussionGroup(chatId, discussionChatId) }
+            .onSuccess {
+                _state.update {
+                    it.copy(notice = if (discussionChatId == 0L) "Группа обсуждения отвязана" else "Группа обсуждения изменена")
+                }
+            }
+            .onFailure { e ->
+                _state.update { it.copy(discussionChatId = beforeId, discussionTitle = beforeTitle, error = e.message) }
+            }
     }
 
     // ── Участники ──

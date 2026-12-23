@@ -27,6 +27,13 @@ import app.materialgram.feature.chat.data.SenderInfo
 import app.materialgram.feature.chat.data.StickerItem
 import app.materialgram.feature.chat.data.StickerSetFull
 import app.materialgram.feature.chat.data.StickerSetItem
+import dev.g000sha256.tdl.dto.GiveawayInfoCompleted
+import dev.g000sha256.tdl.dto.GiveawayInfoOngoing
+import dev.g000sha256.tdl.dto.GiveawayParticipantStatusAdministrator
+import dev.g000sha256.tdl.dto.GiveawayParticipantStatusAlreadyWasMember
+import dev.g000sha256.tdl.dto.GiveawayParticipantStatusDisallowedCountry
+import dev.g000sha256.tdl.dto.GiveawayParticipantStatusEligible
+import dev.g000sha256.tdl.dto.GiveawayParticipantStatusParticipating
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -1274,6 +1281,7 @@ class ChatViewModel(
         customEmojis: List<app.materialgram.core.ui.component.CustomEmojiSpan> = emptyList(),
         replyQuote: String? = null,
         silent: Boolean = false,
+        effectId: Long = 0L,
     ): Boolean {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return false
@@ -1288,6 +1296,7 @@ class ChatViewModel(
                 customEmojis = shiftedEmojis,
                 replyQuote = replyQuote,
                 silent = silent,
+                effectId = effectId,
             )
             // Режим призрака: сообщения читаем только когда пользователь сам что-то делает в чате.
             if (settings.ghost.value.enabled && settings.ghost.value.readOnAction) {
@@ -1303,7 +1312,7 @@ class ChatViewModel(
                 tr("Не удалось отправить сообщение"),
                 retry = {
                     viewModelScope.launch {
-                        sendAwait(text, replyToId, mentions, customEmojis, replyQuote, silent)
+                        sendAwait(text, replyToId, mentions, customEmojis, replyQuote, silent, effectId)
                     }
                 },
             )
@@ -1331,9 +1340,10 @@ class ChatViewModel(
         customEmojis: List<app.materialgram.core.ui.component.CustomEmojiSpan> = emptyList(),
         replyQuote: String? = null,
         silent: Boolean = false,
+        effectId: Long = 0L,
     ) {
         viewModelScope.launch {
-            sendAwait(text, replyToId, mentions, customEmojis, replyQuote, silent)
+            sendAwait(text, replyToId, mentions, customEmojis, replyQuote, silent, effectId)
         }
     }
 
@@ -1435,6 +1445,33 @@ class ChatViewModel(
     /** Открытый лист «Публикации»; null — лист закрыт. */
     val publicForwards: StateFlow<PublicForwardsUiState?> = _publicForwards.asStateFlow()
 
+    private val _availableEffects = MutableStateFlow<List<MessageEffectInfo>>(emptyList())
+    /** Доступные эффекты сообщений (эмодзи и признак Premium). */
+    val availableEffects: StateFlow<List<MessageEffectInfo>> = _availableEffects.asStateFlow()
+    private var effectsLoading = false
+
+    /** Загружает доступные эффекты сообщений; повторный вызов во время загрузки игнорируется. */
+    fun loadMessageEffects() {
+        if (effectsLoading || _availableEffects.value.isNotEmpty()) return
+        effectsLoading = true
+        viewModelScope.launch {
+            val ids = repository.availableMessageEffects.value.take(40)
+            val effects = ids.mapNotNull { id ->
+                try {
+                    repository.loadMessageEffect(id)?.let { e ->
+                        MessageEffectInfo(id = e.id, emoji = e.emoji, isPremium = e.isPremium)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            _availableEffects.value = effects
+            effectsLoading = false
+        }
+    }
+
     private var publicForwardsJob: Job? = null
     private var publicForwardsMessageId = 0L
 
@@ -1499,6 +1536,107 @@ class ChatViewModel(
     fun dismissPublicForwards() {
         publicForwardsJob?.cancel()
         _publicForwards.value = null
+    }
+
+    // ── Розыгрыши и статистика сообщений ──
+
+    private val _giveawayInfo = MutableStateFlow<GiveawayInfoUi?>(null)
+    /** Открытая информация о розыгрыше; null — диалог закрыт. */
+    val giveawayInfo: StateFlow<GiveawayInfoUi?> = _giveawayInfo.asStateFlow()
+
+    fun openGiveawayInfo(messageId: Long) {
+        _giveawayInfo.value = GiveawayInfoUi(messageId = messageId, loading = true)
+        viewModelScope.launch {
+            try {
+                val info = repository.giveawayInfo(chatId, messageId)
+                _giveawayInfo.value = when (info) {
+                    is GiveawayInfoCompleted -> GiveawayInfoUi(
+                        messageId = messageId,
+                        loading = false,
+                        ongoing = false,
+                        creationDate = info.creationDate,
+                        winnersSelectionDate = info.actualWinnersSelectionDate,
+                        wasRefunded = info.wasRefunded,
+                        isWinner = info.isWinner,
+                        winnerCount = info.winnerCount,
+                        activationCount = info.activationCount,
+                        giftCode = info.giftCode,
+                        wonStarCount = info.wonStarCount,
+                    )
+                    is GiveawayInfoOngoing -> GiveawayInfoUi(
+                        messageId = messageId,
+                        loading = false,
+                        ongoing = true,
+                        creationDate = info.creationDate,
+                        ended = info.isEnded,
+                        participantStatus = when (info.status) {
+                            is GiveawayParticipantStatusEligible -> tr("Можно участвовать")
+                            is GiveawayParticipantStatusParticipating -> tr("Вы участвуете")
+                            is GiveawayParticipantStatusAlreadyWasMember -> tr("Вы уже были участником")
+                            is GiveawayParticipantStatusAdministrator -> tr("Администраторы не участвуют")
+                            is GiveawayParticipantStatusDisallowedCountry -> tr("Розыгрыш недоступен в вашей стране")
+                            else -> null
+                        },
+                    )
+                    else -> GiveawayInfoUi(
+                        messageId = messageId,
+                        loading = false,
+                        error = tr("Информация о розыгрыше недоступна"),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _giveawayInfo.update {
+                    it?.copy(loading = false, error = e.message ?: tr("Не удалось загрузить розыгрыш"))
+                }
+            }
+        }
+    }
+
+    fun dismissGiveawayInfo() {
+        _giveawayInfo.value = null
+    }
+
+    private val _messageStats = MutableStateFlow<MessageStatsUi?>(null)
+    /** Открытая статистика поста; null — диалог закрыт. */
+    val messageStats: StateFlow<MessageStatsUi?> = _messageStats.asStateFlow()
+
+    fun openMessageStatistics(messageId: Long) {
+        _messageStats.value = MessageStatsUi(messageId = messageId, loading = true)
+        viewModelScope.launch {
+            try {
+                val stats = repository.messageStatistics(chatId, messageId)
+                _messageStats.value = if (stats == null) {
+                    MessageStatsUi(messageId = messageId, loading = false, error = tr("Статистика недоступна"))
+                } else {
+                    MessageStatsUi(
+                        messageId = messageId,
+                        loading = false,
+                        interaction = parseStatisticalGraph(stats.messageInteractionGraph),
+                        reactions = parseStatisticalGraph(stats.messageReactionGraph),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _messageStats.update {
+                    it?.copy(loading = false, error = e.message ?: tr("Не удалось загрузить статистику"))
+                }
+            }
+        }
+    }
+
+    fun dismissMessageStatistics() {
+        _messageStats.value = null
+    }
+
+    /** Отправляет платную реакцию (звёзды) на сообщение. */
+    fun sendPaidReaction(messageId: Long, starCount: Long, anonymous: Boolean) {
+        if (starCount <= 0) return
+        action(tr("Платная реакция отправлена")) {
+            repository.sendPaidReaction(chatId, messageId, starCount, anonymous)
+        }
     }
 
     suspend fun pressButton(messageId: Long, data: ByteArray) = repository.pressInlineButton(chatId, messageId, data)

@@ -52,6 +52,9 @@ import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.Stars
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Link
@@ -188,6 +191,12 @@ fun MessageMenu(
     viewModel: ChatViewModel? = null,
     /** Разрешены ли кастомные эмодзи-реакции в этом сообщении. */
     allowCustomEmoji: Boolean = false,
+    /** Отправить платную реакцию (звёзды); null — пункта нет. */
+    onPaidReaction: (() -> Unit)? = null,
+    /** Показать информацию о розыгрыше; null — сообщение не розыгрыш. */
+    onGiveawayInfo: (() -> Unit)? = null,
+    /** Показать статистику поста канала; null — пункта нет. */
+    onStatistics: (() -> Unit)? = null,
 ) {
     val mine = message.reactions.filter { it.chosen }.map { it.emoji }.toSet()
     var reactionsExpanded by remember { mutableStateOf(false) }
@@ -215,6 +224,9 @@ fun MessageMenu(
         if (onTranslate != null) add(MenuAction(Icons.Filled.Translate, tr(if (translated) "Скрыть перевод" else "Перевести")) { onTranslate() })
         if (onCopyLink != null) add(MenuAction(Icons.Filled.Link, tr("Копировать ссылку")) { onCopyLink() })
         if (onPublicForwards != null) add(MenuAction(Icons.Filled.Share, tr("Публикации")) { onPublicForwards() })
+        if (onStatistics != null) add(MenuAction(Icons.Filled.BarChart, tr("Статистика")) { onStatistics() })
+        if (onGiveawayInfo != null) add(MenuAction(Icons.Filled.CardGiftcard, tr("Информация о розыгрыше")) { onGiveawayInfo() })
+        if (onPaidReaction != null) add(MenuAction(Icons.Filled.Stars, tr("Платная реакция")) { onPaidReaction() })
         if (canSave && app.materialgram.plugin.PluginUi.MENU_SAVE !in hidden) add(MenuAction(Icons.Filled.Download, tr("Сохранить в галерею")) { onSave() })
         if (canSave && onExport != null && app.materialgram.plugin.PluginUi.MENU_EXPORT !in hidden) add(MenuAction(Icons.Filled.FolderOpen, tr("Сохранить в файлы")) { onExport() })
         if (onSaveToSaved != null) add(MenuAction(Icons.Filled.Bookmark, tr("В Избранное")) { onSaveToSaved() })
