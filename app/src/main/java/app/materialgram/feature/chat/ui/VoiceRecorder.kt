@@ -3,6 +3,7 @@ package app.materialgram.feature.chat.ui
 import android.content.Context
 import android.media.MediaRecorder
 import android.os.Build
+import android.os.SystemClock
 import java.io.File
 import kotlin.math.sqrt
 
@@ -31,6 +32,7 @@ class VoiceRecorder(private val context: Context) {
             r.setAudioSource(MediaRecorder.AudioSource.MIC)
             r.setOutputFormat(MediaRecorder.OutputFormat.OGG)
             r.setAudioEncoder(MediaRecorder.AudioEncoder.OPUS)
+            r.setAudioChannels(1)
             r.setAudioSamplingRate(48000)
             r.setAudioEncodingBitRate(32000)
             r.setOutputFile(target.absolutePath)
@@ -38,7 +40,7 @@ class VoiceRecorder(private val context: Context) {
             r.start()
             recorder = r
             file = target
-            startedAt = System.currentTimeMillis()
+            startedAt = SystemClock.elapsedRealtime()
             true
         } catch (e: Exception) {
             runCatching { r.release() }
@@ -53,10 +55,11 @@ class VoiceRecorder(private val context: Context) {
         val f = file
         recorder = null
         file = null
-        val seconds = ((System.currentTimeMillis() - startedAt) / 1000).toInt()
+        val elapsed = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)
+        val seconds = ((elapsed + 500L) / 1000L).toInt()
         val ok = runCatching { r.stop() }.isSuccess
         runCatching { r.release() }
-        if (!ok || f == null || seconds < 1) {
+        if (!ok || f == null || elapsed < 1000L || seconds < 1) {
             f?.delete()
             return null
         }

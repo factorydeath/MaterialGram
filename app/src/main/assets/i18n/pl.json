@@ -2224,6 +2224,11 @@
     "Не удалось сделать ставку": "Nie udało się złożyć oferty",
     "Не удалось открыть чат": "Nie udało się otworzyć czatu",
     "Не удалось загрузить исключения": "Nie udało się wczytać wyjątków",
-    "Не удалось загрузить чаты": "Nie udało się wczytać czatów"
+    "Не удалось загрузить чаты": "Nie udało się wczytać czatów",
+    "Сдвиньте для отмены": "Przesuń, aby anulować",
+    "Вверх — закрепить": "Przesuń w górę, aby zablokować",
+    "Закрепить запись": "Zablokuj nagrywanie",
+    "Включить вспышку": "Włącz lampę błyskową",
+    "Выключить вспышку": "Wyłącz lampę błyskową"
   }
 }

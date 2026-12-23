@@ -1407,10 +1407,11 @@ class ChatViewModel(
     fun ensureLiveLocation(context: android.content.Context) =
         app.materialgram.feature.chat.location.LiveLocationSharer.ensureRunning(context.applicationContext, repository)
 
-    fun sendVoice(path: String, duration: Int) = sendMedia { repository.sendVoice(chatId, path, duration) }
+    fun sendVoice(path: String, duration: Int, replyToId: Long? = null) =
+        sendMedia { repository.sendVoice(chatId, path, duration, replyToId) }
 
-    fun sendVideoNote(path: String, duration: Int, length: Int) =
-        sendMedia { repository.sendVideoNote(chatId, path, duration, length) }
+    fun sendVideoNote(path: String, duration: Int, length: Int, replyToId: Long? = null) =
+        sendMedia { repository.sendVideoNote(chatId, path, duration, length, replyToId) }
 
     fun sendAnimation(path: String, width: Int = 0, height: Int = 0, duration: Int = 0, caption: String = "") =
         sendMedia { repository.sendAnimation(chatId, path, width, height, duration, caption) }

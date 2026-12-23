@@ -2224,6 +2224,11 @@
     "Не удалось сделать ставку": "Gebot konnte nicht abgegeben werden",
     "Не удалось открыть чат": "Chat konnte nicht geöffnet werden",
     "Не удалось загрузить исключения": "Ausnahmen konnten nicht geladen werden",
-    "Не удалось загрузить чаты": "Chats konnten nicht geladen werden"
+    "Не удалось загрузить чаты": "Chats konnten nicht geladen werden",
+    "Сдвиньте для отмены": "Zum Abbrechen wischen",
+    "Вверх — закрепить": "Nach oben wischen zum Fixieren",
+    "Закрепить запись": "Aufnahme fixieren",
+    "Включить вспышку": "Blitz einschalten",
+    "Выключить вспышку": "Blitz ausschalten"
   }
 }

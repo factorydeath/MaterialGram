@@ -2224,6 +2224,11 @@
     "Не удалось сделать ставку": "No se pudo hacer la puja",
     "Не удалось открыть чат": "No se pudo abrir el chat",
     "Не удалось загрузить исключения": "No se pudieron cargar las excepciones",
-    "Не удалось загрузить чаты": "No se pudieron cargar los chats"
+    "Не удалось загрузить чаты": "No se pudieron cargar los chats",
+    "Сдвиньте для отмены": "Desliza para cancelar",
+    "Вверх — закрепить": "Desliza hacia arriba para fijar",
+    "Закрепить запись": "Fijar grabación",
+    "Включить вспышку": "Encender flash",
+    "Выключить вспышку": "Apagar flash"
   }
 }

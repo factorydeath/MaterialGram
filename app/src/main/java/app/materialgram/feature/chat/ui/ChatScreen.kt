@@ -9,6 +9,7 @@ package app.materialgram.feature.chat.ui
 import app.materialgram.core.ui.component.DialogActionButton
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -104,12 +105,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import app.materialgram.feature.chat.location.LocationDialog
 import androidx.compose.ui.platform.LocalDensity
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -415,166 +421,284 @@ fun ChatScreen(
     var pendingMedia by remember { mutableStateOf<PendingMedia?>(null) }
     var stickerSet by remember { mutableLongStateOf(0L) }
 
-    // ── Голосовые: зажатие микрофона, свайп вверх — закреп, влево — отмена ──
+    // ── Запись голосовых и кружков в духе Telegram: тап переключает режим, удержание пишет,
+    // свайп вверх закрепляет, влево отменяет, отпускание отправляет. ──
     val voiceRecorder = remember { VoiceRecorder(context) }
-    DisposableEffect(voiceRecorder) {
-        onDispose { voiceRecorder.cancel() }
-    }
-    var voiceHold by remember { mutableStateOf(HOLD_NONE) } // HOLD_ACTIVE при удержании, HOLD_LOCKED после свайпа вверх
-    var voiceSeconds by remember { mutableIntStateOf(0) }
-    // Голосовое, запущенное кнопкой в панели вложений: не привязано к пальцу, Pill сразу с кнопками.
-    var voiceTapMode by remember { mutableStateOf(false) }
-    val voiceDragging = voiceHold == HOLD_ACTIVE || voiceHold == HOLD_LOCKED || voiceHold == HOLD_CANCELLED
-    var voiceLevel by remember { mutableFloatStateOf(0f) }
-    // Живая волна: небольшая задержка опроса достаточна для плавной картинки и не грузит микрофон.
-    LaunchedEffect(voiceHold) {
-        if (!voiceDragging) {
-            voiceLevel = 0f
-            return@LaunchedEffect
-        }
-        while (true) {
-            voiceLevel = voiceRecorder.amplitude()
-            delay(70)
+    val roundRecorder = remember { RoundVideoRecorder(context) }
+    DisposableEffect(voiceRecorder, roundRecorder) {
+        onDispose {
+            voiceRecorder.cancel()
+            roundRecorder.release()
         }
     }
-
-    // ── Кружки: полноэкранная запись (разрешения камеры и микрофона запрошены до показа) ──
-    var roundOpen by remember { mutableStateOf(false) }
-    var roundHold by remember { mutableStateOf(HOLD_NONE) } // зажатие кнопки кружка
-    var roundAuto by remember { mutableStateOf(false) } // окно открыто зажатием: запись стартует сама
-    var roundMode by remember { mutableStateOf(false) } // кнопка отправки в режиме кружка, а не голосового
+    var recordingKind by remember { mutableStateOf<RecordKind?>(null) }
+    var recordLocked by remember { mutableStateOf(false) }
+    var recordCancelled by remember { mutableStateOf(false) }
+    var recordSlideProgress by remember { mutableFloatStateOf(1f) }
+    var recordLockProgress by remember { mutableFloatStateOf(0f) }
+    var recordElapsedMs by remember { mutableLongStateOf(0L) }
+    var recordAmplitude by remember { mutableFloatStateOf(0f) }
+    var recordStartedAt by remember { mutableLongStateOf(0L) }
+    var recordFinishing by remember { mutableStateOf(false) }
+    var roundMode by rememberSaveable { mutableStateOf(false) }
+    var pendingRecord by remember { mutableStateOf<RecordKind?>(null) }
+    var roundReplyToId by remember { mutableStateOf<Long?>(null) }
+    var recordButtonCenter by remember { mutableStateOf(Offset.Zero) }
+    var rootOrigin by remember { mutableStateOf(Offset.Zero) }
     val cameraPrefs by settings.camera.collectAsState()
+    val recordDensity = LocalDensity.current.density
+    val screenWidthPx = LocalConfiguration.current.screenWidthDp * recordDensity
 
-    /** Завершение записи: `send` — отправить результат, иначе отменить и удалить файл. */
-    val finishVoice = { send: Boolean ->
-        if (voiceHold != HOLD_NONE) {
-            val hold = voiceHold
-            voiceHold = HOLD_NONE
-            voiceTapMode = false
-            if (hold != HOLD_CANCELLED && send) {
-                voiceRecorder.stop()?.let { (path, seconds) ->
-                    scope.launch { viewModel.sendVoice(path, seconds) }
-                    haptics(Haptics.Kind.Confirm)
+    val recordingUi = recordingKind?.let { kind ->
+        RecordingUi(
+            kind = kind,
+            locked = recordLocked,
+            cancelled = recordCancelled,
+            slideProgress = recordSlideProgress,
+            lockProgress = recordLockProgress,
+        )
+    }
+
+    val finishRecording: (Boolean) -> Unit = { send ->
+        val kind = recordingKind
+        if (kind != null && !recordFinishing) {
+            recordFinishing = true
+            val shouldSend = send && !recordCancelled
+            val replyToId = (mode as? ComposerMode.Reply)?.message?.id
+            if (kind == RecordKind.Voice) {
+                if (shouldSend) {
+                    val result = voiceRecorder.stop()
+                    if (result != null) {
+                        scope.launch { viewModel.sendVoice(result.first, result.second, replyToId) }
+                        haptics(Haptics.Kind.Confirm)
+                        if (replyToId != null) {
+                            mode = ComposerMode.Idle
+                            restoredReplyId = null
+                            restoredReplyQuote = null
+                        }
+                    } else {
+                        Toast.makeText(context, tr("Слишком короткая запись"), Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    voiceRecorder.cancel()
                 }
-            } else voiceRecorder.cancel()
+            } else {
+                roundReplyToId = if (shouldSend) replyToId else null
+                roundRecorder.finish(shouldSend)
+                if (shouldSend) haptics(Haptics.Kind.Confirm)
+            }
+            recordingKind = null
+            recordLocked = false
+            recordCancelled = false
+            recordSlideProgress = 1f
+            recordLockProgress = 0f
+            recordElapsedMs = 0L
+            recordAmplitude = 0f
+            recordFinishing = false
         }
     }
 
-    var startVoiceRef: () -> Unit = {}
+    var startRecordingRef: (RecordKind, Boolean) -> Boolean = { _, _ -> false }
     val voicePermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            // После выдачи разрешения пальца уже нет: пойдёт запись с Pill-кнопками (как из панели вложений).
-            voiceTapMode = true
-            startVoiceRef.invoke()
-        } else {
-            voiceTapMode = false
-            Toast.makeText(context, tr("Нужен доступ к микрофону"), Toast.LENGTH_SHORT).show()
+        val pending = pendingRecord
+        pendingRecord = null
+        if (pending == RecordKind.Voice) {
+            if (granted) {
+                startRecordingRef(RecordKind.Voice, true)
+            } else {
+                Toast.makeText(context, tr("Нужен доступ к микрофону"), Toast.LENGTH_SHORT).show()
+            }
         }
     }
-
-    // Старт голосового: tapMode — запись с кнопками «отправить/отмена» (тап по микрофону),
-    // иначе запись удержанием (отпустил палец — отправили). Если запись уже идёт — ничего не делаем.
-    fun startVoiceRecording(tapMode: Boolean) {
-        if (voiceHold != HOLD_NONE) return
-        roundMode = false
-        voiceTapMode = tapMode
-        val mic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        if (!mic) {
-            voicePermissions.launch(Manifest.permission.RECORD_AUDIO)
-        } else if (voiceRecorder.start()) {
-            focusManager.clearFocus()
-            keyboard?.hide()
-            voiceSeconds = 0
-            voiceHold = HOLD_ACTIVE
-            haptics(Haptics.Kind.Tick)
-        } else {
-            voiceTapMode = false
-            Toast.makeText(context, tr("Не удалось начать запись"), Toast.LENGTH_SHORT).show()
-        }
-    }
-    val startVoiceTap = { startVoiceRecording(tapMode = true) }
-    val startVoiceHold = { startVoiceRecording(tapMode = false) }
-    startVoiceRef = startVoiceTap
-
     val roundPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        if (result[Manifest.permission.RECORD_AUDIO] != false && result[Manifest.permission.CAMERA] != false) {
-            // Клавиатура не должна остаться открытой под панелью записи.
-            focusManager.clearFocus()
-            keyboard?.hide()
-            roundMode = true
-            roundOpen = true
-        } else {
-            Toast.makeText(context, tr("Нужны доступ к камере и микрофону"), Toast.LENGTH_SHORT).show()
+        val pending = pendingRecord
+        pendingRecord = null
+        if (pending == RecordKind.Round) {
+            val cameraGranted = result[Manifest.permission.CAMERA] != false &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            if (cameraGranted) {
+                startRecordingRef(RecordKind.Round, true)
+            } else {
+                Toast.makeText(context, tr("Нужны доступ к камере и микрофону"), Toast.LENGTH_SHORT).show()
+            }
         }
     }
-    // Открыть запись кружка, сначала запросив CAMERA и RECORD_AUDIO.
-    val openRound = {
-        val needed = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-        val granted = needed.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
-        roundAuto = false
-        roundHold = HOLD_NONE
-        if (granted) {
+
+    fun startRecording(kind: RecordKind, locked: Boolean): Boolean {
+        if (recordingKind != null || recordFinishing) return false
+        if (kind == RecordKind.Voice) {
+            val mic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            if (!mic) {
+                pendingRecord = RecordKind.Voice
+                voicePermissions.launch(Manifest.permission.RECORD_AUDIO)
+                return false
+            }
+            if (!voiceRecorder.start()) {
+                Toast.makeText(context, tr("Не удалось начать запись"), Toast.LENGTH_SHORT).show()
+                return false
+            }
             focusManager.clearFocus()
             keyboard?.hide()
-            roundMode = true
-            roundOpen = true
-        } else roundPermissions.launch(needed)
-    }
-    // Зажатие кнопки кружка: сразу открываем окно и пишем. Если разрешений нет — просим, дальше обычное окно.
-    val onRoundHoldStart = {
-        val needed = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-        val granted = needed.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
-        if (granted) {
-            focusManager.clearFocus()
-            keyboard?.hide()
-            roundAuto = true
-            roundHold = HOLD_ACTIVE
-            roundMode = true
-            roundOpen = true
+            pickerOpen = false
+            attachOpen = false
+            replyKbOpen = false
+            botCommandsOpen = false
+            roundMode = false
+            recordStartedAt = SystemClock.elapsedRealtime()
+            recordElapsedMs = 0L
+            recordAmplitude = 0f
+            recordSlideProgress = 1f
+            recordLockProgress = 0f
+            recordCancelled = false
+            recordLocked = locked
+            recordFinishing = false
+            recordingKind = RecordKind.Voice
             haptics(Haptics.Kind.Tick)
-        } else {
-            roundAuto = false
-            roundHold = HOLD_NONE
-            focusManager.clearFocus()
-            keyboard?.hide()
-            roundPermissions.launch(needed)
+            return true
+        }
+        val cameraGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (!cameraGranted) {
+            pendingRecord = RecordKind.Round
+            roundPermissions.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+            return false
+        }
+        focusManager.clearFocus()
+        keyboard?.hide()
+        pickerOpen = false
+        attachOpen = false
+        replyKbOpen = false
+        botCommandsOpen = false
+        roundMode = true
+        roundRecorder.prepare(
+            prefs = cameraPrefs,
+            muted = !micGranted,
+            scope = scope,
+            onCameraUsed = { front ->
+                if (cameraPrefs.advanced && cameraPrefs.rememberLast) {
+                    settings.updateCamera { it.copy(lastFront = front) }
+                }
+            },
+            onError = { message ->
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                if (recordingKind == RecordKind.Round) {
+                    recordingKind = null
+                    recordLocked = false
+                    recordCancelled = false
+                    recordSlideProgress = 1f
+                    recordLockProgress = 0f
+                    recordElapsedMs = 0L
+                    recordAmplitude = 0f
+                }
+            },
+            onTooShort = {
+                Toast.makeText(context, tr("Слишком короткая запись"), Toast.LENGTH_SHORT).show()
+            },
+            onCameraNotReady = {
+                Toast.makeText(context, tr("Камера ещё включалась: удерживайте кнопку чуть дольше"), Toast.LENGTH_SHORT).show()
+            },
+            onSend = { path, seconds, length ->
+                val replyId = roundReplyToId
+                roundReplyToId = null
+                scope.launch { viewModel.sendVideoNote(path, seconds, length, replyId) }
+                if (replyId != null) {
+                    mode = ComposerMode.Idle
+                    restoredReplyId = null
+                    restoredReplyQuote = null
+                }
+            },
+        )
+        if (!micGranted) {
+            Toast.makeText(context, tr("Микрофон недоступен — пишем без звука"), Toast.LENGTH_SHORT).show()
+        }
+        recordStartedAt = SystemClock.elapsedRealtime()
+        recordElapsedMs = 0L
+        recordAmplitude = 0f
+        recordSlideProgress = 1f
+        recordLockProgress = 0f
+        recordCancelled = false
+        recordLocked = locked
+        recordFinishing = false
+        recordingKind = RecordKind.Round
+        roundRecorder.start()
+        haptics(Haptics.Kind.Tick)
+        return true
+    }
+    startRecordingRef = { kind, locked -> startRecording(kind, locked) }
+
+    val onRecordTap = {
+        if (recordingKind == null) {
+            roundMode = !roundMode
+            haptics(Haptics.Kind.Tick)
         }
     }
-    val roundDensity = LocalDensity.current.density
-    val onRoundHoldDrag = { dx: Float, dy: Float ->
-        when (roundHold) {
-            HOLD_ACTIVE -> when {
-                dy < -(48 * roundDensity) -> {
-                    roundHold = HOLD_LOCKED
+    val onRecordHoldStart: () -> Boolean = {
+        startRecording(if (roundMode) RecordKind.Round else RecordKind.Voice, locked = false)
+    }
+    val onRecordHoldDrag = { dx: Float, dy: Float ->
+        val kind = recordingKind
+        if (kind != null && !recordLocked) {
+            val current = RecordingUi(
+                kind = kind,
+                locked = recordLocked,
+                cancelled = recordCancelled,
+                slideProgress = recordSlideProgress,
+                lockProgress = recordLockProgress,
+            )
+            val result = updateRecordDrag(current, dx, dy, screenWidthPx, recordDensity)
+            recordSlideProgress = result.slideProgress
+            recordLockProgress = result.lockProgress
+            if (result.cancelNow) {
+                finishRecording(false)
+            } else {
+                if (result.cancelJustArmed) haptics(Haptics.Kind.Reject)
+                if (result.cancelJustDisarmed) haptics(Haptics.Kind.Tick)
+                recordCancelled = result.cancelled
+                if (result.locked && !recordLocked) {
+                    recordLocked = true
+                    recordLockProgress = 1f
+                    recordSlideProgress = 1f
+                    recordCancelled = false
                     haptics(Haptics.Kind.Confirm)
                 }
-                dx < -(96 * roundDensity) -> {
-                    roundHold = HOLD_CANCELLED
-                    haptics(Haptics.Kind.Reject)
-                }
-            }
-            // Пока палец на экране, отмену можно «развернуть» обратно к записи.
-            HOLD_CANCELLED -> if (dx > -(48 * roundDensity)) {
-                roundHold = HOLD_ACTIVE
-                haptics(Haptics.Kind.Tick)
             }
         }
     }
-    val onRoundHoldRelease = {
-        when (roundHold) {
-            HOLD_ACTIVE -> roundHold = HOLD_RELEASED
-            HOLD_CANCELLED -> roundHold = HOLD_RELEASE_CANCEL
+    val onRecordHoldRelease = {
+        if (recordingKind != null && !recordLocked) {
+            if (recordCancelled) finishRecording(false) else finishRecording(true)
+        }
+    }
+    val onRecordSend = { finishRecording(true) }
+    val onRecordCancel = { finishRecording(false) }
+
+    LaunchedEffect(recordingKind) {
+        val kind = recordingKind ?: return@LaunchedEffect
+        val started = recordStartedAt
+        while (true) {
+            val elapsed = (SystemClock.elapsedRealtime() - started).coerceAtLeast(0L)
+            recordElapsedMs = elapsed
+            recordAmplitude = if (kind == RecordKind.Voice) {
+                voiceRecorder.amplitude()
+            } else {
+                (0.35f + 0.25f * kotlin.math.abs(kotlin.math.sin(elapsed / 180f))).coerceIn(0f, 1f)
+            }
+            if (elapsed >= RecordMaxMs && !recordFinishing) {
+                finishRecording(true)
+                break
+            }
+            delay(50)
         }
     }
 
-    LaunchedEffect(voiceDragging) { // таймер и автоотправка на пределе длины (60 с)
-        if (voiceDragging) {
-            while (voiceHold != HOLD_NONE && voiceHold != HOLD_CANCELLED) {
-                kotlinx.coroutines.delay(1000)
-                voiceSeconds++
-                if (voiceSeconds >= 60) finishVoice(true)
-            }
-        }
+    val rootView = LocalView.current
+    DisposableEffect(recordingKind != null) {
+        val previous = rootView.keepScreenOn
+        if (recordingKind != null) rootView.keepScreenOn = true
+        onDispose { rootView.keepScreenOn = previous }
+    }
+    BackHandler(enabled = recordingKind != null) {
+        finishRecording(false)
     }
 
     val isDirect = !threadMode && !state.isGroup && !state.isChannel && !state.isSecret && viewModel.chatId > 0L
@@ -706,32 +830,6 @@ fun ChatScreen(
     val glass = LocalGlass.current
     val density = LocalDensity.current
 
-    // Пороги свайпов записи в пикселях: вверх — 48.dp (закреп), влево — 96.dp (отмена).
-    val voiceLockPx = with(density) { 48.dp.toPx() }
-    val voiceCancelPx = with(density) { 96.dp.toPx() }
-    // Свайп во время записи: вверх — закрепить (палец можно убрать), влево — подготовить отмену.
-    val onVoiceDrag = { dx: Float, dy: Float ->
-        if (voiceHold == HOLD_ACTIVE) {
-            when {
-                dy < -voiceLockPx -> {
-                    voiceHold = HOLD_LOCKED
-                    haptics(Haptics.Kind.Confirm)
-                }
-                dx < -voiceCancelPx -> {
-                    voiceHold = HOLD_CANCELLED
-                    haptics(Haptics.Kind.Reject)
-                }
-            }
-        }
-    }
-    // Палец отпущен: обычное удержание — отправить, закреплённое — продолжаем, отмена — скрыть и удалить.
-    val onVoiceRelease = {
-        when (voiceHold) {
-            HOLD_ACTIVE -> finishVoice(true)
-            HOLD_CANCELLED -> finishVoice(false)
-            else -> Unit // после закрепа запись продолжается: завершает Pill или повторное нажатие микрофона
-        }
-    }
     var topBarPx by remember { mutableIntStateOf(0) }
 
     // Размытие чата, пока открыто меню сообщения (внутри приложения — не зависит от системного blur окон).
@@ -740,7 +838,7 @@ fun ChatScreen(
         animationSpec = androidx.compose.animation.core.tween(220),
         label = "menuBlur",
     )
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().onGloballyPositioned { rootOrigin = it.positionInRoot() }) {
     Box(Modifier.fillMaxSize().blur(menuBlur).background(MaterialTheme.colorScheme.surface).imePadding()) {
         // Источник размытия: фон, обои и список. Панели внутрь класть нельзя — они лежат сверху отдельными слоями.
         // Фон должен быть внутри источника (после backdropSource): иначе размытая копия прозрачная и под панелями виден чёткий список.
@@ -869,6 +967,18 @@ fun ChatScreen(
                 }
             }
 
+        }
+
+        // Полноэкранное превью кружка: под шапкой и нижней панелью, но поверх чата.
+        if (recordingKind == RecordKind.Round) {
+            RoundCameraLayer(
+                recorder = roundRecorder,
+                cameraPrefs = cameraPrefs,
+                topInset = with(density) { topBarPx.toDp() },
+                bottomInset = with(density) { bottomBarPx.toDp() },
+                elapsedMs = { recordElapsedMs },
+                modifier = Modifier.matchParentSize(),
+            )
         }
 
         val chatBarTint = app.materialgram.core.ui.glass.barTint()
@@ -1077,20 +1187,9 @@ fun ChatScreen(
                         }
                     }
 
-                    val composerAlpha by animateFloatAsState(
-                        targetValue = if (voiceDragging) 0f else 1f,
-                        animationSpec = tween(140),
-                        label = "composerAlpha",
-                    )
-                    // Панель записи заменяет композер, поэтому сама учитывает отступ навигации, когда клавиатура скрыта.
-                    val imeVisible = WindowInsets.ime.getBottom(density) > 0
-                    val voiceBarBottom = with(density) {
-                        if (imeVisible || pickerOpen || attachOpen || replyKbOpen) 0.dp
-                        else WindowInsets.navigationBars.getBottom(this).toDp()
-                    }
                     Box(Modifier.fillMaxWidth()) {
                         Composer(
-                            modifier = Modifier.graphicsLayer { alpha = composerAlpha },
+                            modifier = Modifier,
                             mode = mode,
                             draft = draftValue,
                             onDraft = { next ->
@@ -1167,17 +1266,16 @@ fun ChatScreen(
                                     ),
                                 )
                             },
-                            voiceRecording = voiceDragging,
-                            onVoiceClick = startVoiceTap,
-                            onVoicePress = startVoiceHold,
-                            onVoiceDrag = onVoiceDrag,
-                            onVoiceRelease = onVoiceRelease,
-                            onRoundClick = openRound,
-                            onRoundHoldStart = onRoundHoldStart,
-                            onRoundHoldDrag = onRoundHoldDrag,
-                            onRoundHoldRelease = onRoundHoldRelease,
+                            recording = recordingUi,
+                            recordElapsedMs = { recordElapsedMs },
                             roundMode = roundMode,
-                            onRoundModeChange = { roundMode = it },
+                            onRecordTap = onRecordTap,
+                            onRecordHoldStart = onRecordHoldStart,
+                            onRecordHoldDrag = onRecordHoldDrag,
+                            onRecordHoldRelease = onRecordHoldRelease,
+                            onRecordSend = onRecordSend,
+                            onRecordCancel = onRecordCancel,
+                            onRecordButtonCenter = { recordButtonCenter = it },
                             onTogglePicker = {
                                 if (pickerOpen) {
                                     pickerOpen = false
@@ -1269,33 +1367,6 @@ fun ChatScreen(
                                 effectEmoji = null
                             },
                         )
-                        if (voiceDragging) {
-                            Box(
-                                Modifier.matchParentSize().clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = {},
-                                ),
-                            )
-                        }
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = voiceDragging,
-                            enter = fadeIn(tween(140)) + expandVertically(spring(dampingRatio = 0.82f, stiffness = 520f)) + scaleIn(initialScale = 0.96f),
-                            exit = fadeOut(tween(110)) + shrinkVertically(tween(160)) + scaleOut(targetScale = 0.96f),
-                            modifier = Modifier.align(Alignment.BottomCenter),
-                        ) {
-                            Box(Modifier.padding(bottom = voiceBarBottom)) {
-                                VoiceRecordingBar(
-                                    seconds = voiceSeconds,
-                                    level = voiceLevel,
-                                    locked = voiceHold == HOLD_LOCKED || voiceHold == HOLD_CANCELLED,
-                                    tapMode = voiceTapMode,
-                                    cancelled = voiceHold == HOLD_CANCELLED,
-                                    onSend = { finishVoice(true) },
-                                    onCancel = { finishVoice(false) },
-                                )
-                            }
-                        }
                     }
 
                     Column {
@@ -1425,9 +1496,12 @@ fun ChatScreen(
                                     onLocation = { attachOpen = false; locationOpen = true },
                                     onVoice = {
                                         attachOpen = false
-                                        startVoiceTap()
+                                        startRecording(RecordKind.Voice, locked = true)
                                     },
-                                    onRound = { attachOpen = false; openRound() },
+                                    onRound = {
+                                        attachOpen = false
+                                        startRecording(RecordKind.Round, locked = true)
+                                    },
                                 )
                                 Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
                             }
@@ -1460,29 +1534,15 @@ fun ChatScreen(
         }
     }
 
-        // Запись кружка — вне контейнера с imePadding(), чтобы клавиатура не сдвигала оверлей записи.
-        if (roundOpen) {
-            VideoNoteRecorderOverlay(
-                onSend = { path, seconds, length ->
-                    roundOpen = false
-                    roundHold = HOLD_NONE
-                    roundAuto = false
-                    scope.launch { viewModel.sendVideoNote(path, seconds, length) }
-                    haptics(Haptics.Kind.Confirm)
-                },
-                onDismiss = { roundOpen = false; roundHold = HOLD_NONE; roundAuto = false },
-                autoStart = roundAuto,
-                hold = roundHold,
-                camera = cameraPrefs,
-                sendScope = scope,
-                onSwitchToVoice = {
-                    roundOpen = false
-                    roundHold = HOLD_NONE
-                    roundAuto = false
-                    roundMode = false
-                    // Сразу переходим к записи голосового с кнопками отправки и отмены.
-                    startVoiceTap.invoke()
-                },
+        recordingUi?.let { ui ->
+            RecordCircleOverlay(
+                recording = ui,
+                amplitude = { recordAmplitude },
+                centerInRoot = recordButtonCenter,
+                rootOrigin = rootOrigin,
+                onSend = onRecordSend,
+                onCancel = onRecordCancel,
+                modifier = Modifier.align(Alignment.TopStart),
             )
         }
     }

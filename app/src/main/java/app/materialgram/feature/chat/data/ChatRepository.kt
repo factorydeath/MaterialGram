@@ -3308,7 +3308,7 @@ class ChatRepository(
         }.getOrDefault(0L).also { paidStarsCache[chatId] = it }
     }
 
-    private suspend fun sendContent(chatId: Long, content: InputMessageContent) {
+    private suspend fun sendContent(chatId: Long, content: InputMessageContent, replyToId: Long? = null) {
         val paidStars = chatPaidStars(chatId)
         val options = if (paidStars > 0L) {
             MessageSendOptions(
@@ -3328,7 +3328,9 @@ class ChatRepository(
         client.sendMessage(
             chatId = chatId,
             topicId = topicParam(chatId),
-            replyTo = threadReply(chatId),
+            replyTo = replyToId?.let {
+                InputMessageReplyToMessage(messageId = it, quote = null, checklistTaskId = 0, pollOptionId = "")
+            } ?: threadReply(chatId),
             options = options,
             replyMarkup = null,
             inputMessageContent = content,
@@ -3658,7 +3660,7 @@ class ChatRepository(
     )
 
     /** Отправляет голосовое сообщение (ogg/opus) длительностью [duration] секунд. */
-    suspend fun sendVoice(chatId: Long, path: String, duration: Int) = sendContent(
+    suspend fun sendVoice(chatId: Long, path: String, duration: Int, replyToId: Long? = null) = sendContent(
         chatId,
         InputMessageVoiceNote(
             voiceNote = InputFileLocal(path = path),
@@ -3667,10 +3669,11 @@ class ChatRepository(
             caption = null,
             selfDestructType = null,
         ),
+        replyToId = replyToId,
     )
 
     /** Отправляет видеосообщение-кружок (квадратный mp4, [length] — диаметр в пикселях). */
-    suspend fun sendVideoNote(chatId: Long, path: String, duration: Int, length: Int) = sendContent(
+    suspend fun sendVideoNote(chatId: Long, path: String, duration: Int, length: Int, replyToId: Long? = null) = sendContent(
         chatId,
         InputMessageVideoNote(
             videoNote = InputFileLocal(path = path),
@@ -3679,6 +3682,7 @@ class ChatRepository(
             length = length,
             selfDestructType = null,
         ),
+        replyToId = replyToId,
     )
 
     /** Отправляет опрос (обычный, без режима викторины). */

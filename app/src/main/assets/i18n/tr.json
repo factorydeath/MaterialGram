@@ -2224,6 +2224,11 @@
     "Не удалось сделать ставку": "Teklif verilemedi",
     "Не удалось открыть чат": "Sohbet açılamadı",
     "Не удалось загрузить исключения": "İstisnalar yüklenemedi",
-    "Не удалось загрузить чаты": "Sohbetler yüklenemedi"
+    "Не удалось загрузить чаты": "Sohbetler yüklenemedi",
+    "Сдвиньте для отмены": "İptal etmek için kaydırın",
+    "Вверх — закрепить": "Kilitlemek için yukarı kaydırın",
+    "Закрепить запись": "Kaydı kilitle",
+    "Включить вспышку": "Flaşı aç",
+    "Выключить вспышку": "Flaşı kapat"
   }
 }

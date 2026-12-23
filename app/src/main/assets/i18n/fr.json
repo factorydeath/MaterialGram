@@ -2224,6 +2224,11 @@
     "Не удалось сделать ставку": "Impossible de placer l’enchère",
     "Не удалось открыть чат": "Impossible d’ouvrir le chat",
     "Не удалось загрузить исключения": "Impossible de charger les exceptions",
-    "Не удалось загрузить чаты": "Impossible de charger les chats"
+    "Не удалось загрузить чаты": "Impossible de charger les chats",
+    "Сдвиньте для отмены": "Glissez pour annuler",
+    "Вверх — закрепить": "Glissez vers le haut pour verrouiller",
+    "Закрепить запись": "Verrouiller l'enregistrement",
+    "Включить вспышку": "Activer le flash",
+    "Выключить вспышку": "Désactiver le flash"
   }
 }

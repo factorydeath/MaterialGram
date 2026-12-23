@@ -2224,6 +2224,11 @@
   "Не удалось сделать ставку": "Failed to place bid",
   "Не удалось открыть чат": "Failed to open chat",
   "Не удалось загрузить исключения": "Failed to load exceptions",
-  "Не удалось загрузить чаты": "Failed to load chats"
+  "Не удалось загрузить чаты": "Failed to load chats",
+  "Сдвиньте для отмены": "Slide to cancel",
+  "Вверх — закрепить": "Slide up to lock",
+  "Закрепить запись": "Lock recording",
+  "Включить вспышку": "Turn on flash",
+  "Выключить вспышку": "Turn off flash"
  }
 }
