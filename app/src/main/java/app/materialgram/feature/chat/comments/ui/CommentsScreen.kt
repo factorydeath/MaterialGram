@@ -2,6 +2,8 @@ package app.materialgram.feature.chat.comments.ui
 
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.ui.theme.LocalChatBackground
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
@@ -34,6 +37,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.automirrored.filled.Send
 import app.materialgram.core.ui.component.FormattedTextContent
+import app.materialgram.core.ui.component.openExternally
 import app.materialgram.feature.badge.ui.MaterialGramBadge
 import app.materialgram.feature.chat.data.emojisOfFormatted
 import app.materialgram.feature.chat.data.linksOfFormatted
@@ -47,6 +51,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Surface
 import app.materialgram.core.i18n.Text
 import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -58,6 +63,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,8 +73,8 @@ import app.materialgram.core.settings.ChatPrefs
 import app.materialgram.core.settings.GlassSettings
 import app.materialgram.core.settings.PlateArea
 import app.materialgram.core.ui.component.Avatar
+import app.materialgram.core.ui.component.CookieSendButton
 import app.materialgram.core.ui.component.ChatBarFieldCorner
-import app.materialgram.core.ui.component.CircleSendButton
 import app.materialgram.core.ui.component.chatBarTextFieldColors
 import app.materialgram.core.ui.glass.BottomBarShape
 import app.materialgram.core.ui.glass.barTint
@@ -225,7 +232,8 @@ fun CommentsScreen(
                 colors = chatBarTextFieldColors(),
             )
             val canSend = input.isNotBlank()
-            CircleSendButton(
+            CookieSendButton(
+                active = canSend,
                 enabled = canSend,
                 size = ComposerHeight,
                 onClick = {
