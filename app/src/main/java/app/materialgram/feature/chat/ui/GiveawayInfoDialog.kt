@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CardGiftcard
 import app.materialgram.core.ui.component.AppDialog
+import app.materialgram.core.ui.component.InlineErrorCard
 import app.materialgram.core.ui.component.TelegramStarText
+import app.materialgram.core.ui.error.toUserError
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -21,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.materialgram.core.i18n.Text
+import app.materialgram.core.i18n.tr
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -37,6 +40,7 @@ private fun formatGiveawayDate(epochSeconds: Int): String {
 fun GiveawayInfoDialog(
     state: GiveawayInfoUi,
     onDismiss: () -> Unit,
+    onRetry: (() -> Unit)? = null,
 ) {
     AppDialog(
         onDismissRequest = onDismiss,
@@ -49,7 +53,10 @@ fun GiveawayInfoDialog(
                     Spacer(Modifier.width(10.dp))
                     Text("Загружаем информацию…")
                 }
-                state.error != null -> Text(state.error, color = MaterialTheme.colorScheme.error)
+                state.error != null -> InlineErrorCard(
+                    error = state.error.orEmpty().toUserError(tr("Не удалось загрузить розыгрыш")),
+                    onRetry = onRetry,
+                )
                 state.ongoing -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     state.participantStatus?.let { InfoRow("Статус", it) }
                     InfoRow("Начало", formatGiveawayDate(state.creationDate))

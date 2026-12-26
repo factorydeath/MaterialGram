@@ -22,7 +22,9 @@ import androidx.compose.ui.unit.dp
 import app.materialgram.core.i18n.Text
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.ui.component.FileAvatar
+import app.materialgram.core.ui.component.InlineErrorCard
 import app.materialgram.core.ui.component.TelegramStarText
+import app.materialgram.core.ui.error.toUserError
 import app.materialgram.core.ui.format.formatStars
 import app.materialgram.feature.chat.data.FileState
 import kotlinx.coroutines.flow.Flow
@@ -66,13 +68,10 @@ fun ReactionPeopleDialog(
                     Spacer(Modifier.width(10.dp))
                     Text("Загружаем…")
                 }
-                state.error != null && state.items.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        state.error,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    TextButton(onClick = onRetry) { Text("Повторить") }
-                }
+                state.error != null && state.items.isEmpty() -> InlineErrorCard(
+                    error = state.error.orEmpty().toUserError(tr("Не удалось загрузить реакции")),
+                    onRetry = onRetry,
+                )
                 state.items.isEmpty() -> Text(
                     "Пока никто не поставил реакцию",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -105,8 +104,10 @@ fun ReactionPeopleDialog(
                         }
                     }
                     state.error?.let { error ->
-                        Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = onRetry) { Text("Повторить") }
+                        InlineErrorCard(
+                            error = error.toUserError(tr("Не удалось загрузить реакции")),
+                            onRetry = onRetry,
+                        )
                     }
                 }
             }

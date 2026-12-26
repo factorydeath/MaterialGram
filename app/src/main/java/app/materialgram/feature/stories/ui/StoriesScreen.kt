@@ -51,7 +51,10 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Visibility
+import app.materialgram.core.ui.component.InlineErrorCard
 import app.materialgram.core.ui.component.LoadingIndicator
+import app.materialgram.core.ui.component.TelegramStarText
+import app.materialgram.core.ui.error.toUserError
 import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -554,7 +557,11 @@ fun StoriesScreen(viewModel: StoryViewerViewModel, onBack: () -> Unit) {
                     viewers.loading -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                         LoadingIndicator(contained = true)
                     }
-                    viewers.error != null -> Text(viewers.error!!, modifier = Modifier.padding(20.dp))
+                    viewers.error != null -> InlineErrorCard(
+                        error = viewers.error.orEmpty().toUserError(tr("Не удалось загрузить просмотры")),
+                        onRetry = viewModel::loadViewers,
+                        modifier = Modifier.padding(20.dp),
+                    )
                     viewers.list.isEmpty() -> Text("Пока никто не посмотрел", modifier = Modifier.padding(20.dp))
                     else -> LazyColumn {
                         itemsIndexed(
@@ -714,7 +721,13 @@ fun StoryComposerDialog(
                     Text("Запретить сохранение", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     Switch(checked = protect, onCheckedChange = { if (!busy) protect = it })
                 }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                error?.let {
+                    TelegramStarText(
+                        it.toUserError(tr("Не удалось опубликовать историю")).message,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         },
         confirmButton = {

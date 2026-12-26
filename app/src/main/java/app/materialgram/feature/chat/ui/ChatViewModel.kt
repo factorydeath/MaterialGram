@@ -569,7 +569,7 @@ class ChatViewModel(
             try {
                 onReady(if (key > 0) repository.openPrivateChat(key) else key)
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message) }
+                _state.update { it.copy(error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             }
         }
     }
@@ -620,7 +620,7 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message) }
+                _state.update { it.copy(error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             }
         }
     }
@@ -970,7 +970,7 @@ class ChatViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.update { it.copy(loading = false, error = e.message) }
+            _state.update { it.copy(loading = false, error = e.toUserError(tr("Не удалось выполнить действие")).message) }
         }
     }
 

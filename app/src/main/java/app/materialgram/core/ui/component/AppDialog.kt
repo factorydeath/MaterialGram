@@ -2,6 +2,7 @@ package app.materialgram.core.ui.component
 
 import android.view.ViewGroup
 import android.view.WindowManager
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.spring
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -193,6 +196,7 @@ fun AppDialog(
                     modifier = modifier
                         .widthIn(max = DialogMaxWidth)
                         .fillMaxWidth()
+                        .animateContentSize()
                         .graphicsLayer {
                             val p = progress.value
                             val clamped = p.coerceIn(0f, 1f)
@@ -270,10 +274,22 @@ fun DialogActionButton(
     enabled: Boolean = true,
     primary: Boolean = true,
     destructive: Boolean = false,
+    leadingIcon: (@Composable () -> Unit)? = null,
 ) {
     val controller = LocalAppDialogDismiss.current
     val handleClick = {
         if (controller != null) controller.dismissThen(onClick) else onClick()
+    }
+    val content: @Composable () -> Unit = {
+        if (leadingIcon != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                leadingIcon()
+                Spacer(Modifier.width(6.dp))
+                Text(text)
+            }
+        } else {
+            Text(text)
+        }
     }
     if (primary) {
         Button(
@@ -288,7 +304,7 @@ fun DialogActionButton(
             } else {
                 ButtonDefaults.buttonColors()
             },
-        ) { Text(text) }
+        ) { content() }
     } else {
         TextButton(
             onClick = handleClick,
@@ -299,7 +315,7 @@ fun DialogActionButton(
             } else {
                 ButtonDefaults.textButtonColors()
             },
-        ) { Text(text) }
+        ) { content() }
     }
 }
 

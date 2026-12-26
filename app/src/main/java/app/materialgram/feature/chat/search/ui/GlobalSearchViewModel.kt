@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.materialgram.core.i18n.tr
+import app.materialgram.core.ui.error.toUserError
 import app.materialgram.feature.chat.data.ChatRepository
 import app.materialgram.feature.chat.data.PeopleSearch
 import app.materialgram.feature.chat.data.SearchChatHit
@@ -49,6 +51,16 @@ class GlobalSearchViewModel(private val repository: ChatRepository) : ViewModel(
     fun search(query: String) {
         val q = query.trim()
         if (q == _state.value.query) return
+        start(q)
+    }
+
+    fun retry() {
+        val q = _state.value.query
+        if (q.isBlank()) return
+        start(q)
+    }
+
+    private fun start(q: String) {
         job?.cancel()
         moreJob?.cancel()
         nextOffset = ""
@@ -78,7 +90,7 @@ class GlobalSearchViewModel(private val repository: ChatRepository) : ViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.update { if (it.query == q) it.copy(loadingPeople = false, error = e.message) else it }
+            _state.update { if (it.query == q) it.copy(loadingPeople = false, error = e.toUserError(tr("Не удалось выполнить поиск")).message) else it }
         }
     }
 
@@ -107,7 +119,7 @@ class GlobalSearchViewModel(private val repository: ChatRepository) : ViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.update { if (it.query == q) it.copy(loadingMessages = false, error = e.message) else it }
+            _state.update { if (it.query == q) it.copy(loadingMessages = false, error = e.toUserError(tr("Не удалось выполнить поиск")).message) else it }
         }
     }
 
@@ -133,7 +145,7 @@ class GlobalSearchViewModel(private val repository: ChatRepository) : ViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(loadingMessages = false, error = e.message) }
+                _state.update { it.copy(loadingMessages = false, error = e.toUserError(tr("Не удалось выполнить поиск")).message) }
             }
         }
     }

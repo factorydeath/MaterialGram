@@ -70,6 +70,9 @@ internal val GiftCatalogEntry.isSoldOut: Boolean get() = remainingCount == 0
 /** То же для каталога отправки подарка из профиля. */
 internal val GiftCatalogItem.isSoldOut: Boolean get() = remainingCount == 0
 
+/** Единая высота всех шторок подарков: переход между каталогом, лотом и деталями не двигает верхний край. */
+internal const val GiftSheetHeightFraction = 0.94f
+
 internal fun formatTon(cents: Long): String =
     String.format(Locale.US, "%.2f TON", cents / 100.0)
 

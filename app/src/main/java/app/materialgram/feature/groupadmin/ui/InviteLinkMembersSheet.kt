@@ -29,7 +29,9 @@ import androidx.compose.ui.unit.dp
 import app.materialgram.core.i18n.Text
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.ui.component.FileAvatar
+import app.materialgram.core.ui.component.InlineErrorCard
 import app.materialgram.core.ui.component.LoadingIndicator
+import app.materialgram.core.ui.error.toUserError
 import app.materialgram.core.ui.component.TextButton
 import app.materialgram.feature.chat.data.FileState
 import app.materialgram.feature.groupadmin.data.InviteLinkMemberItem
@@ -100,18 +102,11 @@ fun InviteLinkMembersSheet(
                     contentAlignment = Alignment.Center,
                 ) { LoadingIndicator() }
 
-                state.items.isEmpty() && state.error != null -> Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        state.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    TextButton(onClick = onRetry) { Text(tr("Повторить")) }
-                }
+                state.items.isEmpty() && state.error != null -> InlineErrorCard(
+                    error = state.error.orEmpty().toUserError(tr("Не удалось загрузить участников")),
+                    onRetry = onRetry,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
+                )
 
                 state.items.isEmpty() -> Text(
                     tr("По этой ссылке ещё никто не вступил"),
@@ -132,14 +127,11 @@ fun InviteLinkMembersSheet(
                     }
                     if (state.error != null) {
                         item("error") {
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                                Text(
-                                    state.error,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                                TextButton(onClick = onRetry) { Text(tr("Повторить")) }
-                            }
+                            InlineErrorCard(
+                                error = state.error.orEmpty().toUserError(tr("Не удалось загрузить участников")),
+                                onRetry = onRetry,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                            )
                         }
                     }
                     if (!state.end && state.error == null) {

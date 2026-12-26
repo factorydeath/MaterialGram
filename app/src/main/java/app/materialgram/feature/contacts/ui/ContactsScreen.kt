@@ -25,8 +25,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.materialgram.core.i18n.tr
+import app.materialgram.core.ui.component.InlineErrorCard
 import app.materialgram.core.ui.component.LoadingIndicator
 import app.materialgram.core.ui.component.ReportErrorEffect
+import app.materialgram.core.ui.error.toUserError
 import androidx.compose.material3.MaterialTheme
 import java.util.Locale
 import androidx.compose.material3.Surface
@@ -86,11 +88,15 @@ fun ContactsScreen(
     Box(Modifier.fillMaxSize()) {
         when {
             state.loading -> LoadingIndicator(Modifier.align(Alignment.Center), contained = true)
+            state.error != null && contacts.isEmpty() -> InlineErrorCard(
+                error = state.error.orEmpty().toUserError(tr("Не удалось загрузить контакты")),
+                onRetry = viewModel::refresh,
+                modifier = Modifier.align(Alignment.Center).padding(contentPadding).padding(24.dp),
+            )
             contacts.isEmpty() -> Text(
-                state.error ?: if (state.contacts.isEmpty()) "Контактов нет" else "Ничего не найдено",
+                if (state.contacts.isEmpty()) "Контактов нет" else "Ничего не найдено",
                 Modifier.align(Alignment.Center).padding(contentPadding),
-                color = if (state.error != null) MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             else -> LazyColumn(
                 Modifier.fillMaxSize(),

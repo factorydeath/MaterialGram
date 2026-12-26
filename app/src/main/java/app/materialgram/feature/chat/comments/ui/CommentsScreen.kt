@@ -40,7 +40,9 @@ import app.materialgram.feature.chat.data.linksOfFormatted
 import app.materialgram.feature.chat.data.stylesOfFormatted
 import app.materialgram.feature.chat.ui.rememberEmojiInlineContent
 import dev.g000sha256.tdl.dto.MessageSenderUser
+import app.materialgram.core.ui.component.InlineErrorCard
 import app.materialgram.core.ui.component.LoadingIndicator
+import app.materialgram.core.ui.error.UserError
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LocalContentColor
@@ -128,10 +130,13 @@ fun CommentsScreen(
         Box(Modifier.fillMaxSize().backdropSource(backdrop).background(LocalChatBackground.current)) {
             when {
                 state.loading && state.comments.isEmpty() -> LoadingIndicator(Modifier.align(Alignment.Center), contained = true)
-                state.error -> Text(
-                    "Комментарии недоступны",
-                    Modifier.align(Alignment.Center),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                state.error -> InlineErrorCard(
+                    error = UserError(
+                        title = tr("Комментарии недоступны"),
+                        message = tr("Не удалось выполнить действие. Повторите попытку; если ошибка повторяется, откройте подробности."),
+                    ),
+                    onRetry = viewModel::reload,
+                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
                 )
                 state.comments.isEmpty() -> Text(
                     "Комментариев пока нет",

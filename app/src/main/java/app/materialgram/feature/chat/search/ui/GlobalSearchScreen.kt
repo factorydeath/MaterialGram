@@ -17,7 +17,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import app.materialgram.core.i18n.tr
+import app.materialgram.core.ui.component.InlineErrorCard
 import app.materialgram.core.ui.component.LoadingIndicator
+import app.materialgram.core.ui.error.toUserError
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import app.materialgram.core.i18n.Text
@@ -95,7 +98,11 @@ fun GlobalSearchScreen(
                 Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
                     when {
                         loading -> LoadingIndicator(contained = true)
-                        state.error != null -> Text(state.error.orEmpty(), color = MaterialTheme.colorScheme.error)
+                        state.error != null -> InlineErrorCard(
+                            error = state.error.orEmpty().toUserError(tr("Не удалось выполнить поиск")),
+                            onRetry = viewModel::retry,
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        )
                         else -> Text("Ничего не найдено", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -104,6 +111,15 @@ fun GlobalSearchScreen(
         chatSection("chats", "Чаты", state.chats, fileState, onOpenChat)
         chatSection("contacts", "Контакты", state.contacts, fileState, onOpenChat)
         chatSection("global", "Глобальный поиск", state.global, fileState, onOpenChat)
+        if (state.error != null && !state.isEmpty) {
+            item(key = "search-error") {
+                InlineErrorCard(
+                    error = state.error.orEmpty().toUserError(tr("Не удалось выполнить поиск")),
+                    onRetry = viewModel::retry,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            }
+        }
         if (state.messages.isNotEmpty()) {
             item(key = "messages-title") { SectionTitle("Сообщения") }
             itemsIndexed(

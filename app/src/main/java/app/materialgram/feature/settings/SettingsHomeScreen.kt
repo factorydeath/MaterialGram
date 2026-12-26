@@ -3,6 +3,7 @@
 package app.materialgram.feature.settings
 
 import app.materialgram.core.i18n.tr
+import app.materialgram.core.ui.error.toUserError
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -482,7 +483,7 @@ class SettingsHomeViewModel(private val repository: ChatRepository) : ViewModel(
                 val profile = repository.loadProfile()
                 _state.update { it.copy(profile = profile) }
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message) }
+                _state.update { it.copy(error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             }
         }
         refreshAvatars()
@@ -500,7 +501,7 @@ class SettingsHomeViewModel(private val repository: ChatRepository) : ViewModel(
                 _state.update { it.copy(profile = profile, avatarUpdating = false) }
                 refreshAvatars()
             } catch (e: Exception) {
-                _state.update { it.copy(avatarUpdating = false, error = e.message) }
+                _state.update { it.copy(avatarUpdating = false, error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             } finally {
                 java.io.File(path).delete()
             }
@@ -522,7 +523,7 @@ class SettingsHomeViewModel(private val repository: ChatRepository) : ViewModel(
                     )
                 }
             } catch (e: Exception) {
-                _state.update { it.copy(avatarUpdating = false, error = e.message) }
+                _state.update { it.copy(avatarUpdating = false, error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             }
         }
     }
@@ -534,7 +535,7 @@ class SettingsHomeViewModel(private val repository: ChatRepository) : ViewModel(
             try {
                 onResult(repository.openSupportChat())
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message) }
+                _state.update { it.copy(error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             }
         }
     }

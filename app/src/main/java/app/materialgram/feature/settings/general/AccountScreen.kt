@@ -1,6 +1,7 @@
 package app.materialgram.feature.settings.general
 
 import app.materialgram.core.i18n.tr
+import app.materialgram.core.ui.error.toUserError
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -116,7 +117,7 @@ fun AccountScreen(
                 collectibleDetails = it
                 collectibleLoading = false
             }.onFailure { e ->
-                collectibleError = e.message ?: tr("Не удалось получить данные с Fragment")
+                collectibleError = e.toUserError(tr("Не удалось получить данные с Fragment")).message
                 collectibleLoading = false
             }
         }

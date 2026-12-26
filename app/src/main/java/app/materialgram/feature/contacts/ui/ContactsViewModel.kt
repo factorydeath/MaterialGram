@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.materialgram.core.i18n.tr
+import app.materialgram.core.ui.error.toUserError
 import app.materialgram.feature.chat.data.ChatRepository
 import app.materialgram.feature.chat.data.ContactItem
 import app.materialgram.feature.chat.data.FileState
@@ -35,7 +37,7 @@ class ContactsViewModel(private val repository: ChatRepository) : ViewModel() {
                 val list = repository.loadContacts().sortedBy { it.name.lowercase() }
                 _state.update { it.copy(contacts = list, loading = false, error = null) }
             } catch (e: Exception) {
-                _state.update { it.copy(loading = false, error = e.message) }
+                _state.update { it.copy(loading = false, error = e.toUserError(tr("Не удалось загрузить контакты")).message) }
             }
         }
     }
@@ -46,7 +48,7 @@ class ContactsViewModel(private val repository: ChatRepository) : ViewModel() {
             try {
                 onResult(repository.openPrivateChat(userId))
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message) }
+                _state.update { it.copy(error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             }
         }
     }
@@ -58,7 +60,7 @@ class ContactsViewModel(private val repository: ChatRepository) : ViewModel() {
                 refresh()
                 onOpened(chatId)
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message) }
+                _state.update { it.copy(error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             }
         }
     }

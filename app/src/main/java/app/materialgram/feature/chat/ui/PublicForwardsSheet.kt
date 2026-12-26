@@ -3,7 +3,9 @@ package app.materialgram.feature.chat.ui
 import app.materialgram.core.i18n.Text
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.ui.component.FileAvatar
+import app.materialgram.core.ui.component.InlineErrorCard
 import app.materialgram.core.ui.component.LoadingIndicator
+import app.materialgram.core.ui.error.toUserError
 import app.materialgram.core.ui.component.TelegramStarText
 import app.materialgram.core.ui.component.TextButton
 import androidx.compose.foundation.clickable
@@ -95,18 +97,11 @@ fun PublicForwardsSheet(
                     contentAlignment = Alignment.Center,
                 ) { LoadingIndicator() }
 
-                state.error != null && state.items.isEmpty() -> Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        state.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    TextButton(onClick = onRetry) { Text(tr("Повторить")) }
-                }
+                state.error != null && state.items.isEmpty() -> InlineErrorCard(
+                    error = state.error.orEmpty().toUserError(tr("Не удалось загрузить публикации")),
+                    onRetry = onRetry,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
+                )
 
                 state.items.isEmpty() -> Text(
                     tr("Этот пост ещё не публиковали другие каналы"),
@@ -138,11 +133,10 @@ fun PublicForwardsSheet(
                     }
                     if (state.error != null) {
                         item("error") {
-                            Text(
-                                state.error,
+                            InlineErrorCard(
+                                error = state.error.orEmpty().toUserError(tr("Не удалось загрузить публикации")),
+                                onRetry = onRetry,
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
                             )
                         }
                     }

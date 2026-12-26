@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.materialgram.core.i18n.tr
+import app.materialgram.core.ui.error.toUserError
 import app.materialgram.feature.chat.data.ChatBrief
 import app.materialgram.feature.chat.data.ChatRepository
 import app.materialgram.feature.chat.data.FileState
@@ -53,6 +54,7 @@ data class ProfileUiState(
     val giftsError: String? = null,
     val availableGifts: List<GiftCatalogItem> = emptyList(),
     val catalogLoading: Boolean = false,
+    val catalogError: String? = null,
     val importingMusic: Boolean = false,
     val sendingGift: Boolean = false,
     val sharedLoading: Boolean = true,
@@ -173,7 +175,7 @@ class ProfileViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(giftsLoading = false, giftsError = e.message ?: e::class.simpleName.orEmpty()) }
+                _state.update { it.copy(giftsLoading = false, giftsError = e.toUserError(tr("Не удалось загрузить подарки")).message) }
             }
         }
         loadGiftCollections()
@@ -223,12 +225,19 @@ class ProfileViewModel(
     fun loadAvailableGifts() {
         if (_state.value.catalogLoading) return
         viewModelScope.launch {
-            _state.update { it.copy(catalogLoading = true) }
+            _state.update { it.copy(catalogLoading = true, catalogError = null) }
             try {
                 val catalog = repository.availableGifts()
-                _state.update { it.copy(availableGifts = catalog, catalogLoading = false) }
+                _state.update { it.copy(availableGifts = catalog, catalogLoading = false, catalogError = null) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _state.update { it.copy(catalogLoading = false, error = e.message) }
+                _state.update {
+                    it.copy(
+                        catalogLoading = false,
+                        catalogError = e.toUserError(tr("Не удалось загрузить доступные подарки")).message,
+                    )
+                }
             }
         }
     }
@@ -279,7 +288,7 @@ class ProfileViewModel(
             }
         } catch (e: Exception) {
             android.util.Log.w("ProfileVM", "reload failed", e)
-            _state.update { it.copy(loading = false, error = e.message) }
+            _state.update { it.copy(loading = false, error = e.toUserError(tr("Не удалось выполнить действие")).message) }
         }
     }
 
@@ -311,7 +320,7 @@ class ProfileViewModel(
                 repository.deleteChatForAll(chatId)
                 _state.update { it.copy(left = true) }
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message) }
+                _state.update { it.copy(error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             }
         }
     }
@@ -328,7 +337,7 @@ class ProfileViewModel(
             try {
                 _dossier.value = repository.loadDossier(chatId)
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message) }
+                _state.update { it.copy(error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             } finally {
                 _dossierLoading.value = false
             }
@@ -343,7 +352,7 @@ class ProfileViewModel(
             try {
                 repository.setMuted(chatId, target)
             } catch (e: Exception) {
-                _state.update { it.copy(details = current, error = e.message) }
+                _state.update { it.copy(details = current, error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             }
         }
     }
@@ -354,7 +363,7 @@ class ProfileViewModel(
                 repository.leaveChat(chatId)
                 _state.update { it.copy(left = true) }
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message) }
+                _state.update { it.copy(error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             }
         }
     }
@@ -384,7 +393,7 @@ class ProfileViewModel(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message) }
+                _state.update { it.copy(error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             }
         }
     }
@@ -396,7 +405,7 @@ class ProfileViewModel(
                 repository.setProfileAccentColor(colorId)
                 reload()
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message) }
+                _state.update { it.copy(error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             }
         }
     }
@@ -408,7 +417,7 @@ class ProfileViewModel(
                 repository.setAccentColor(colorId)
                 reload()
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message) }
+                _state.update { it.copy(error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             }
         }
     }
@@ -424,7 +433,7 @@ class ProfileViewModel(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(publicChats = emptyList(), publicChatsLoading = false, error = e.message) }
+                _state.update { it.copy(publicChats = emptyList(), publicChatsLoading = false, error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             }
         }
     }
@@ -435,7 +444,7 @@ class ProfileViewModel(
                 repository.setOwnEmojiStatus(customEmojiId)
                 reload()
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message) }
+                _state.update { it.copy(error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             }
         }
     }
@@ -447,7 +456,7 @@ class ProfileViewModel(
                 val id = repository.startSecretChat(userId)
                 onOpened(id)
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message) }
+                _state.update { it.copy(error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             }
         }
     }
@@ -459,7 +468,7 @@ class ProfileViewModel(
                 repository.setUserBlocked(userId, blocked)
                 _state.update { it.copy(isBlocked = blocked) }
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message) }
+                _state.update { it.copy(error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             }
         }
     }
@@ -470,7 +479,7 @@ class ProfileViewModel(
                 repository.setChatAutoDelete(chatId, seconds)
                 onDone()
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message) }
+                _state.update { it.copy(error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             }
         }
     }

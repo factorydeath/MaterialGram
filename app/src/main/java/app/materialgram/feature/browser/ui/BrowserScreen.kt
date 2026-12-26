@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.core.net.toUri
 
 import app.materialgram.core.i18n.tr
+import app.materialgram.core.ui.error.toUserError
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -267,7 +268,7 @@ fun BrowserScreen(initialUrl: String, onClose: () -> Unit) {
                             Spacer(Modifier.height(16.dp))
                             Text("Страница не открылась", style = MaterialTheme.typography.titleLargeEmphasized, textAlign = TextAlign.Center)
                             Text(
-                                message,
+                                message.toUserError(tr("Не удалось загрузить страницу")).message,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = scheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,

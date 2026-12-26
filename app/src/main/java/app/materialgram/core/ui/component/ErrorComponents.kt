@@ -115,11 +115,13 @@ fun ErrorDialog(
         },
         confirmButton = {
             if (onRetry != null && current.retryable) {
-                Button(onClick = { onDismiss(); onRetry() }) {
-                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(tr("Повторить"))
-                }
+                DialogActionButton(
+                    text = tr("Повторить"),
+                    onClick = { onRetry() },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    },
+                )
             }
         },
         dismissButton = {
@@ -162,7 +164,7 @@ fun InlineErrorCard(
                     fontWeight = FontWeight.SemiBold,
                 )
             }
-            Text(error.message, style = MaterialTheme.typography.bodySmall)
+            TelegramStarText(error.message, style = MaterialTheme.typography.bodySmall)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!error.details.isNullOrBlank()) {
                     TextButton(
@@ -244,7 +246,10 @@ fun GlobalErrorHost() {
     val shown = current ?: return
     ErrorDialog(
         error = shown.error,
-        onDismiss = { current = queue.removeFirstOrNull() },
+        onDismiss = {
+            UiErrorReporter.clearRecent()
+            current = queue.removeFirstOrNull()
+        },
         onRetry = shown.retry,
     )
 }

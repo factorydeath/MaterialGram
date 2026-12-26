@@ -2,6 +2,7 @@ package app.materialgram.feature.groupadmin.ui
 
 import androidx.lifecycle.ViewModel
 import app.materialgram.core.i18n.tr
+import app.materialgram.core.ui.error.toUserError
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -174,7 +175,7 @@ class GroupAdminViewModel(
 
     fun dismissNotice() = _state.update { it.copy(notice = null) }
 
-    private fun fail(e: Throwable) = _state.update { it.copy(error = e.message ?: "Не удалось выполнить действие") }
+    private fun fail(e: Throwable) = _state.update { it.copy(error = e.toUserError(tr("Не удалось выполнить действие")).message) }
 
     // ── Журнал ──
 
@@ -188,7 +189,7 @@ class GroupAdminViewModel(
     private suspend fun fetchLog() {
         safeCall { repository.adminLog(chatId) }
             .onSuccess { page -> _state.update { it.copy(log = page, logEnd = page.size < 50) } }
-            .onFailure { e -> _state.update { it.copy(log = emptyList(), logEnd = true, error = e.message) } }
+            .onFailure { e -> _state.update { it.copy(log = emptyList(), logEnd = true, error = e.toUserError(tr("Не удалось выполнить действие")).message) } }
     }
 
     fun loadMoreLog() {
@@ -201,7 +202,7 @@ class GroupAdminViewModel(
                 .onSuccess { page ->
                     _state.update { it.copy(log = it.log.orEmpty() + page, logEnd = page.size < 50, logLoadingMore = false) }
                 }
-                .onFailure { e -> _state.update { it.copy(logLoadingMore = false, logEnd = true, error = e.message) } }
+                .onFailure { e -> _state.update { it.copy(logLoadingMore = false, logEnd = true, error = e.toUserError(tr("Не удалось выполнить действие")).message) } }
         }
     }
 
@@ -210,7 +211,7 @@ class GroupAdminViewModel(
     fun loadRequests() = viewModelScope.launch {
         safeCall { repository.joinRequests(chatId) }
             .onSuccess { list -> _state.update { it.copy(requests = list) } }
-            .onFailure { e -> _state.update { it.copy(requests = emptyList(), error = e.message) } }
+            .onFailure { e -> _state.update { it.copy(requests = emptyList(), error = e.toUserError(tr("Не удалось выполнить действие")).message) } }
     }
 
     fun processRequest(userId: Long, approve: Boolean) = viewModelScope.launch {
@@ -234,7 +235,7 @@ class GroupAdminViewModel(
         viewModelScope.launch {
             safeCall { repository.inviteLinks(chatId, revoked = false) to repository.inviteLinks(chatId, revoked = true) }
                 .onSuccess { (active, revoked) -> _state.update { it.copy(links = active, revokedLinks = revoked) } }
-                .onFailure { e -> _state.update { it.copy(links = emptyList(), error = e.message) } }
+                .onFailure { e -> _state.update { it.copy(links = emptyList(), error = e.toUserError(tr("Не удалось выполнить действие")).message) } }
         }
         // Сводка доступна только владельцу: ошибку не показываем, просто скрываем секцию.
         viewModelScope.launch {
@@ -338,7 +339,7 @@ class GroupAdminViewModel(
                             loading = false,
                             loadingMore = false,
                             end = current.items.isEmpty(),
-                            error = e.message ?: "Не удалось загрузить участников",
+                            error = e.toUserError(tr("Не удалось загрузить участников")).message,
                         ),
                     )
                 }
@@ -351,14 +352,14 @@ class GroupAdminViewModel(
         val auto = safeCall { repository.autoDeleteTime(chatId) }.getOrDefault(0)
         safeCall { repository.slowModeDelay(chatId) }
             .onSuccess { delay -> _state.update { it.copy(slowMode = delay, autoDelete = auto, slowModeLoaded = true) } }
-            .onFailure { e -> _state.update { it.copy(slowModeLoaded = true, error = e.message) } }
+            .onFailure { e -> _state.update { it.copy(slowModeLoaded = true, error = e.toUserError(tr("Не удалось выполнить действие")).message) } }
     }
 
     fun setSlowMode(seconds: Int) = viewModelScope.launch {
         val before = _state.value.slowMode
         _state.update { it.copy(slowMode = seconds) }
         safeCall { repository.setSlowModeDelay(chatId, seconds) }
-            .onFailure { e -> _state.update { it.copy(slowMode = before, error = e.message) } }
+            .onFailure { e -> _state.update { it.copy(slowMode = before, error = e.toUserError(tr("Не удалось выполнить действие")).message) } }
     }
 
     // ── Группа обсуждения канала ──
@@ -377,7 +378,7 @@ class GroupAdminViewModel(
             safeCall { repository.suitableDiscussionChats() }
                 .onSuccess { list -> _state.update { it.copy(suitableChats = list, suitableChatsLoading = false) } }
                 .onFailure { e ->
-                    _state.update { it.copy(suitableChats = emptyList(), suitableChatsLoading = false, error = e.message) }
+                    _state.update { it.copy(suitableChats = emptyList(), suitableChatsLoading = false, error = e.toUserError(tr("Не удалось выполнить действие")).message) }
                 }
         }
     }
@@ -402,7 +403,7 @@ class GroupAdminViewModel(
                     it.copy(notice = tr(if (stars == 0L) "Платные сообщения выключены" else "Цена платного сообщения изменена"))
                 }
             }
-            .onFailure { e -> _state.update { it.copy(paidPrice = before, error = e.message) } }
+            .onFailure { e -> _state.update { it.copy(paidPrice = before, error = e.toUserError(tr("Не удалось выполнить действие")).message) } }
     }
 
     private fun loadForum() = viewModelScope.launch {
@@ -421,7 +422,7 @@ class GroupAdminViewModel(
                     it.copy(notice = tr(if (enabled) "Режим форума включён" else "Режим форума выключен"))
                 }
             }
-            .onFailure { e -> _state.update { it.copy(isForum = before, error = e.message) } }
+            .onFailure { e -> _state.update { it.copy(isForum = before, error = e.toUserError(tr("Не удалось выполнить действие")).message) } }
     }
 
     // ── Реакции чата ──
@@ -440,7 +441,7 @@ class GroupAdminViewModel(
         _state.update { it.copy(reactionsEmojis = emojis) }
         safeCall { repository.setChatReactions(chatId, emojis, _state.value.reactionsMax) }
             .onSuccess { _state.update { it.copy(notice = tr("Настройки реакций сохранены")) } }
-            .onFailure { e -> _state.update { it.copy(reactionsEmojis = before, error = e.message) } }
+            .onFailure { e -> _state.update { it.copy(reactionsEmojis = before, error = e.toUserError(tr("Не удалось выполнить действие")).message) } }
     }
 
     /** Назначает группу обсуждения; [discussionChatId] = 0 — отвязать. */
@@ -456,7 +457,7 @@ class GroupAdminViewModel(
                 }
             }
             .onFailure { e ->
-                _state.update { it.copy(discussionChatId = beforeId, discussionTitle = beforeTitle, error = e.message) }
+                _state.update { it.copy(discussionChatId = beforeId, discussionTitle = beforeTitle, error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             }
     }
 
@@ -483,7 +484,7 @@ class GroupAdminViewModel(
                     }
                 }
                 .onFailure { e ->
-                    _state.update { it.copy(permissionsLoaded = true, error = e.message) }
+                    _state.update { it.copy(permissionsLoaded = true, error = e.toUserError(tr("Не удалось выполнить действие")).message) }
                     if (_state.value.members == null && membersJob?.isActive != true) loadMembers(reset = true)
                 }
         }
@@ -554,7 +555,7 @@ class GroupAdminViewModel(
                             members = if (reset) emptyList() else s.members,
                             membersEnd = true,
                             membersLoadingMore = false,
-                            error = e.message,
+                            error = e.toUserError(tr("Не удалось выполнить действие")).message,
                         )
                     }
                 }
@@ -593,7 +594,7 @@ class GroupAdminViewModel(
                 }
                 .onFailure { e ->
                     if (generation != addSearchGeneration) return@onFailure
-                    _state.update { it.copy(addCandidates = emptyList(), addCandidatesLoading = false, error = e.message) }
+                    _state.update { it.copy(addCandidates = emptyList(), addCandidatesLoading = false, error = e.toUserError(tr("Не удалось выполнить действие")).message) }
                 }
         }
     }
@@ -728,7 +729,7 @@ class GroupAdminViewModel(
         val before = _state.value.autoDelete
         _state.update { it.copy(autoDelete = seconds) }
         safeCall { repository.setAutoDeleteTime(chatId, seconds) }
-            .onFailure { e -> _state.update { it.copy(autoDelete = before, error = e.message) } }
+            .onFailure { e -> _state.update { it.copy(autoDelete = before, error = e.toUserError(tr("Не удалось выполнить действие")).message) } }
     }
 
     companion object {

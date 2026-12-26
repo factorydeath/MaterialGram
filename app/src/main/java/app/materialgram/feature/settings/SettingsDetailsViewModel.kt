@@ -1,6 +1,8 @@
 package app.materialgram.feature.settings
 
 import androidx.lifecycle.ViewModel
+import app.materialgram.core.i18n.tr
+import app.materialgram.core.ui.error.toUserError
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -87,7 +89,7 @@ class SettingsDetailsViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message) }
+                _state.update { it.copy(error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             }
         }
     }
@@ -386,7 +388,7 @@ class SettingsDetailsViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message) }
+                _state.update { it.copy(error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             } finally {
                 _state.update { it.copy(unblocking = it.unblocking - item) }
             }
@@ -428,7 +430,7 @@ class SettingsDetailsViewModel(
             } catch (e: PasskeyCancelled) {
                 // Пользователь закрыл системный диалог: это не ошибка.
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message) }
+                _state.update { it.copy(error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             } finally {
                 _state.update { it.copy(passkeyBusy = false) }
             }
@@ -448,7 +450,7 @@ class SettingsDetailsViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message) }
+                _state.update { it.copy(error = e.toUserError(tr("Не удалось выполнить действие")).message) }
             } finally {
                 _state.update { it.copy(removingPasskey = null) }
             }

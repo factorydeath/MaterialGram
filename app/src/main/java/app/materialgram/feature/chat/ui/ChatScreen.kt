@@ -1850,11 +1850,19 @@ fun ChatScreen(
     }
 
     giveawayInfo?.let { info ->
-        GiveawayInfoDialog(state = info, onDismiss = viewModel::dismissGiveawayInfo)
+        GiveawayInfoDialog(
+            state = info,
+            onDismiss = viewModel::dismissGiveawayInfo,
+            onRetry = { viewModel.openGiveawayInfo(info.messageId) },
+        )
     }
 
     messageStats?.let { stats ->
-        MessageStatsDialog(state = stats, onDismiss = viewModel::dismissMessageStatistics)
+        MessageStatsDialog(
+            state = stats,
+            onDismiss = viewModel::dismissMessageStatistics,
+            onRetry = { viewModel.openMessageStatistics(stats.messageId) },
+        )
     }
 
     reactionPeople?.let { people ->

@@ -13,6 +13,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -115,6 +116,7 @@ fun GiftMarketplaceSheet(
     var catalog by remember { mutableStateOf<List<GiftCatalogEntry>>(emptyList()) }
     var catalogLoading by remember { mutableStateOf(true) }
     var catalogError by remember { mutableStateOf<String?>(null) }
+    var balanceError by remember { mutableStateOf(false) }
     var catalogTick by remember { mutableIntStateOf(0) }
     var search by remember { mutableStateOf("") }
     var marketFilter by remember { mutableStateOf(MarketFilter.All) }
@@ -141,6 +143,8 @@ fun GiftMarketplaceSheet(
         catalogLoading = true
         catalogError = null
         runCatching { giftRepository.refreshStarBalance() }
+            .onSuccess { balanceError = false }
+            .onFailure { balanceError = true }
         runCatching { giftRepository.catalog() }
             .onSuccess {
                 catalog = it
@@ -237,13 +241,13 @@ fun GiftMarketplaceSheet(
                 busy = detailsBusy,
                 onBusyChange = { detailsBusy = it },
                 showBack = true,
-                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f),
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(GiftSheetHeightFraction),
             )
         } else {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.90f)
+                    .fillMaxHeight(GiftSheetHeightFraction)
                     .padding(horizontal = 16.dp),
             ) {
                 val collection = activeCollection
@@ -251,7 +255,11 @@ fun GiftMarketplaceSheet(
                     MarketHeader(
                         title = tr("Подарки и NFT"),
                         subtitle = buildString {
-                            if (balance != null) append(tr("⭐ {0}", formatStars(balance!!))) else append(tr("Загрузка баланса…"))
+                            when {
+                                balance != null -> append(tr("⭐ {0}", formatStars(balance!!)))
+                                balanceError -> append(tr("Баланс недоступен — проверьте соединение"))
+                                else -> append(tr("Загрузка баланса…"))
+                            }
                             if (catalog.isNotEmpty()) append(" · ").append(tr("{0} коллекций", catalog.size))
                         },
                         onClose = onDismiss,
@@ -333,13 +341,10 @@ fun GiftMarketplaceSheet(
                             }
                         }
                         catalogError != null -> {
-                            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                                GiftEmptyState(
-                                    icon = Icons.Filled.Refresh,
-                                    title = tr("Каталог не загрузился"),
-                                    subtitle = catalogError,
-                                    actionLabel = tr("Повторить"),
-                                    onAction = { catalogTick++ },
+                            Box(Modifier.fillMaxWidth().weight(1f).padding(16.dp), contentAlignment = Alignment.Center) {
+                                InlineErrorCard(
+                                    error = catalogError.orEmpty().toUserError(tr("Не удалось загрузить каталог подарков")),
+                                    onRetry = { catalogTick++ },
                                 )
                             }
                         }
@@ -457,13 +462,10 @@ fun GiftMarketplaceSheet(
                             }
                         }
                         resaleError != null && page == null -> {
-                            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                                GiftEmptyState(
-                                    icon = Icons.Filled.Refresh,
-                                    title = tr("Лоты не загрузились"),
-                                    subtitle = resaleError,
-                                    actionLabel = tr("Повторить"),
-                                    onAction = { reloadResale(collection) },
+                            Box(Modifier.fillMaxWidth().weight(1f).padding(16.dp), contentAlignment = Alignment.Center) {
+                                InlineErrorCard(
+                                    error = resaleError.orEmpty().toUserError(tr("Не удалось загрузить лоты маркета")),
+                                    onRetry = { reloadResale(collection) },
                                 )
                             }
                         }
@@ -519,6 +521,15 @@ fun GiftMarketplaceSheet(
                                              },
                                          )
                                      }
+                                    if (resaleError != null) {
+                                        item(span = { GridItemSpan(maxLineSpan) }, key = "resale-error") {
+                                            InlineErrorCard(
+                                                error = resaleError.orEmpty().toUserError(tr("Не удалось загрузить лоты маркета")),
+                                                onRetry = { reloadResale(collection, append = true) },
+                                                modifier = Modifier.padding(bottom = 8.dp),
+                                            )
+                                        }
+                                    }
                                     if (page.nextOffset.isNotEmpty()) {
                                         item(span = { GridItemSpan(maxLineSpan) }, key = "resale-more") {
                                             OutlinedButton(
@@ -644,11 +655,14 @@ fun GiftMarketplaceSheet(
                     Toast.makeText(context, tr("Подарок распродан"), Toast.LENGTH_SHORT).show()
                 } else {
                     scope.launch {
-                        runCatching { chatRepository.sendGift(chatId, item.id) }
-                            .onSuccess { Toast.makeText(context, tr("Подарок отправлен!"), Toast.LENGTH_SHORT).show() }
-                            .onFailure {
-                                UiErrorReporter.report(it, tr("Не удалось отправить подарок"))
-                            }
+                        try {
+                            chatRepository.sendGift(chatId, item.id)
+                            Toast.makeText(context, tr("Подарок отправлен!"), Toast.LENGTH_SHORT).show()
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            UiErrorReporter.report(e, tr("Не удалось отправить подарок"))
+                        }
                     }
                 }
                 sendRegular = null
@@ -767,7 +781,10 @@ private fun CollectionHero(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         item.remainingCount?.let { remaining ->
                             HeroStatChip(
                                 if (remaining > 0) tr("Осталось {0}", remaining) else tr("Распродано"),

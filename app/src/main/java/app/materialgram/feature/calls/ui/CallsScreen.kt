@@ -27,7 +27,9 @@ import androidx.compose.material.icons.automirrored.filled.CallMissed
 import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Videocam
+import app.materialgram.core.ui.component.InlineErrorCard
 import app.materialgram.core.ui.component.LoadingIndicator
+import app.materialgram.core.ui.error.toUserError
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -113,9 +115,14 @@ fun CallsScreen(
         }
         when {
             state.loading -> LoadingIndicator(Modifier.align(Alignment.Center).padding(contentPadding), contained = true)
+            state.error != null && calls.isEmpty() -> InlineErrorCard(
+                error = state.error.orEmpty().toUserError(tr("Не удалось загрузить звонки")),
+                onRetry = viewModel::retry,
+                modifier = Modifier.align(Alignment.Center).padding(contentPadding).padding(24.dp),
+            )
             calls.isEmpty() -> EmptyCalls(
-                text = state.error ?: if (state.calls.isEmpty()) "Звонков нет" else "Ничего не найдено",
-                isError = state.error != null,
+                text = if (state.calls.isEmpty()) "Звонков нет" else "Ничего не найдено",
+                isError = false,
                 modifier = Modifier.align(Alignment.Center).padding(contentPadding),
             )
         }

@@ -7,13 +7,9 @@ package app.materialgram.feature.gift.ui
 
 import app.materialgram.core.ui.component.DialogActionButton
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -69,6 +65,7 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -91,14 +88,17 @@ import androidx.compose.ui.unit.sp
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.ui.component.Button
 import app.materialgram.core.ui.component.FilledTonalButton
+import app.materialgram.core.ui.component.InlineErrorCard
 import app.materialgram.core.ui.component.LocalOpenLink
 import app.materialgram.core.ui.component.OutlinedButton
+import app.materialgram.core.ui.error.toUserError
 import app.materialgram.feature.chat.data.ChatRepository
 import app.materialgram.feature.gift.data.GiftRepository
 import app.materialgram.feature.gift.data.ProfileGiftUi
 import app.materialgram.feature.gift.data.UpgradedAttributeUi
 import app.materialgram.feature.gift.data.UpgradedGiftDetails
 import app.materialgram.feature.gift.data.UpgradedGiftValueUi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -143,7 +143,7 @@ fun GiftDetailsFullDialog(
             onClose = onDismiss,
             busy = busy,
             onBusyChange = { busy = it },
-            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.94f),
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(GiftSheetHeightFraction),
         )
     }
 }
@@ -175,21 +175,32 @@ internal fun GiftDetailsContent(
 
     var valueInfo by remember(up?.slug) { mutableStateOf<UpgradedGiftValueUi?>(null) }
     var valueLoaded by remember(up?.slug) { mutableStateOf(up?.slug.isNullOrBlank()) }
+    var valueError by remember(up?.slug) { mutableStateOf<String?>(null) }
+    var valueTick by remember(up?.slug) { mutableIntStateOf(0) }
     var showSellResaleDialog by remember { mutableStateOf(false) }
     var showTransferPicker by remember { mutableStateOf(false) }
     var showBuyTargetPicker by remember { mutableStateOf(false) }
     var showUpgradeConfirm by remember { mutableStateOf(false) }
     var keepOriginalOnUpgrade by remember { mutableStateOf(true) }
 
-    LaunchedEffect(up?.slug) {
+    LaunchedEffect(up?.slug, valueTick) {
         val slug = up?.slug.orEmpty()
         if (slug.isBlank()) {
             valueInfo = null
+            valueError = null
             valueLoaded = true
             return@LaunchedEffect
         }
         valueLoaded = false
-        valueInfo = runCatching { giftRepository.upgradedGiftValue(slug) }.getOrNull()
+        valueError = null
+        try {
+            valueInfo = giftRepository.upgradedGiftValue(slug)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            valueInfo = null
+            valueError = e.toUserError(tr("Не удалось получить цену")).message
+        }
         valueLoaded = true
     }
 
@@ -197,18 +208,18 @@ internal fun GiftDetailsContent(
         if (busy) return
         onBusyChange(true)
         scope.launch {
-            runCatching { block() }
-                .onSuccess {
-                    Toast.makeText(context, successToast.replace("⭐ ", ""), Toast.LENGTH_SHORT).show()
-                    onMutated()
-                    onBusyChange(false)
-                    if (closeAfter) onClose()
-                }
-                .onFailure { e ->
-                    UiErrorReporter.report(e, tr("Не удалось выполнить действие"))
-                    onBusyChange(false)
-                }
-            if (busy) onBusyChange(false)
+            try {
+                block()
+                Toast.makeText(context, successToast.replace("⭐ ", ""), Toast.LENGTH_SHORT).show()
+                onMutated()
+                onBusyChange(false)
+                if (closeAfter) onClose()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                UiErrorReporter.report(e, tr("Не удалось выполнить действие"))
+                onBusyChange(false)
+            }
         }
     }
 
@@ -299,16 +310,23 @@ internal fun GiftDetailsContent(
 
             if (up != null) {
                 item(key = "value") {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        AnimatedVisibility(
-                            visible = !valueLoaded,
-                            enter = fadeIn() + expandVertically(),
-                        ) {
-                            GiftLoadingBox(Modifier.height(84.dp))
-                        }
-                        val info = valueInfo
-                        if (valueLoaded && info != null && (info.value > 0L || info.minimumPrice > 0L || info.averageSalePrice > 0L || info.telegramListedCount + info.fragmentListedCount > 0)) {
-                            MarketValueSection(info)
+                    Column(
+                        Modifier.animateContentSize(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        val err = valueError
+                        when {
+                            !valueLoaded -> GiftLoadingBox(Modifier.height(84.dp))
+                            err != null -> InlineErrorCard(
+                                error = err.toUserError(tr("Не удалось получить цену")),
+                                onRetry = { valueTick++ },
+                            )
+                            else -> {
+                                val info = valueInfo
+                                if (info != null && (info.value > 0L || info.minimumPrice > 0L || info.averageSalePrice > 0L || info.telegramListedCount + info.fragmentListedCount > 0)) {
+                                    MarketValueSection(info)
+                                }
+                            }
                         }
                     }
                 }
@@ -649,8 +667,8 @@ private fun GiftHero(
     var revealed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { revealed = true }
     val stickerScale by animateFloatAsState(
-        targetValue = if (revealed) 1f else 0.72f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        targetValue = if (revealed) 1f else 0.94f,
+        animationSpec = tween(220),
         label = "giftHeroScale",
     )
     val stickerAlpha by animateFloatAsState(

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -73,16 +73,18 @@ import app.materialgram.core.ui.component.LoadingIndicator
 import app.materialgram.core.ui.component.LocalOpenLink
 import app.materialgram.core.ui.component.OutlinedButton
 import app.materialgram.core.ui.component.TelegramStarText
+import app.materialgram.core.ui.component.TextButton
+import app.materialgram.core.ui.error.toUserError
 import app.materialgram.core.ui.component.rememberFileBitmap
 import app.materialgram.core.ui.format.formatStars
 import app.materialgram.core.ui.rememberDeviceTier
-import app.materialgram.feature.chat.data.ChatItem
 import app.materialgram.feature.chat.data.ChatRepository
 import app.materialgram.feature.chat.data.FileState
 import app.materialgram.feature.chat.data.StickerFmt
 import app.materialgram.feature.chat.data.StickerItem
 import app.materialgram.feature.gift.data.CollectibleDetails
 import app.materialgram.feature.gift.data.ProfileGiftUi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import java.text.DateFormat
@@ -184,15 +186,31 @@ fun RecipientPickerDialog(
     onDismiss: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
-    var chats by remember { mutableStateOf<List<ChatItem>>(emptyList()) }
+    val chats by chatRepository.chats.collectAsState()
     var selfId by remember { mutableStateOf<Long?>(null) }
     var selfName by remember { mutableStateOf<String?>(null) }
+    var selfLoading by remember { mutableStateOf(includeSelf) }
+    var selfError by remember { mutableStateOf<String?>(null) }
+    var selfTick by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(Unit) {
-        val prof = runCatching { chatRepository.loadProfile() }.getOrNull()
-        selfId = prof?.id
-        selfName = prof?.name
-        chats = chatRepository.chats.value
+    LaunchedEffect(selfTick, includeSelf) {
+        if (!includeSelf) {
+            selfLoading = false
+            return@LaunchedEffect
+        }
+        selfLoading = true
+        selfError = null
+        try {
+            val prof = chatRepository.loadProfile()
+            selfId = prof.id
+            selfName = prof.name
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            selfError = e.toUserError(tr("Не удалось загрузить профиль")).message
+        } finally {
+            selfLoading = false
+        }
     }
 
     val shown = remember(chats, query) {
@@ -208,12 +226,23 @@ fun RecipientPickerDialog(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Поиск чата или канала…") },
+                    placeholder = { Text(tr("Поиск чата или канала…")) },
                     singleLine = true,
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
+                selfError?.let { err ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            err,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { selfTick++ }) { Text(tr("Повторить")) }
+                    }
+                }
+                LazyColumn(Modifier.fillMaxWidth().height(260.dp)) {
                     val me = selfId
                     if (includeSelf && me != null && query.isBlank()) {
                         item(key = "self", contentType = "self-chat") {
@@ -224,8 +253,16 @@ fun RecipientPickerDialog(
                                 Icon(Icons.Filled.Bookmark, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                                 Spacer(Modifier.width(10.dp))
                                 Column {
-                                    Text(tr("Себе ({0})", selfName.orEmpty()), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                    Text("Сохранить подарок в свой профиль", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        selfName?.takeIf { it.isNotBlank() }?.let { tr("Себе ({0})", it) } ?: tr("Мой профиль"),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        tr("Сохранить подарок в свой профиль"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
                             }
                         }
@@ -240,11 +277,21 @@ fun RecipientPickerDialog(
                             Text(c.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
+                    if (shown.isEmpty() && !selfLoading && (selfId == null || query.isNotBlank())) {
+                        item(key = "empty", contentType = "empty") {
+                            Text(
+                                tr("Нет доступных чатов"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(8.dp),
+                            )
+                        }
+                    }
                 }
             }
         },
         confirmButton = {},
-        dismissButton = { DialogActionButton(text = "Отмена", onClick = onDismiss, primary = false) },
+        dismissButton = { DialogActionButton(text = tr("Отмена"), onClick = onDismiss, primary = false) },
     )
 }
 
@@ -278,7 +325,11 @@ fun CollectibleInfoDialog(
                     loading -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                         LoadingIndicator(Modifier.size(28.dp))
                     }
-                    error != null -> Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                    error != null -> TelegramStarText(
+                        error.toUserError(tr("Не удалось загрузить информацию о коллекционном объекте")).message,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                     details != null -> {
                         val isPhone = details.isAnonymousNumber
                         val start = if (isPhone) Color(0xFFFFCE54) else Color(0xFF9B8CFF)
@@ -387,7 +438,7 @@ fun CollectibleInfoDialog(
             }
         },
         dismissButton = {
-            DialogActionButton(text = "Закрыть", onClick = onDismiss, primary = false)
+            DialogActionButton(text = tr("Закрыть"), onClick = onDismiss, primary = false)
         },
     )
 }

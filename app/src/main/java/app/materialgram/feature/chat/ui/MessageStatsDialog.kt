@@ -16,6 +16,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import app.materialgram.core.ui.component.AppDialog
+import app.materialgram.core.ui.component.InlineErrorCard
+import app.materialgram.core.ui.error.toUserError
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +30,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.materialgram.core.i18n.Text
+import app.materialgram.core.i18n.tr
 import dev.g000sha256.tdl.dto.StatisticalGraph
 import dev.g000sha256.tdl.dto.StatisticalGraphData
 import java.util.Locale
@@ -75,6 +78,7 @@ private fun formatStatValue(v: Double): String = when {
 fun MessageStatsDialog(
     state: MessageStatsUi,
     onDismiss: () -> Unit,
+    onRetry: (() -> Unit)? = null,
 ) {
     AppDialog(
         onDismissRequest = onDismiss,
@@ -87,7 +91,10 @@ fun MessageStatsDialog(
                     Spacer(Modifier.width(10.dp))
                     Text("Загружаем статистику…")
                 }
-                state.error != null -> Text(state.error, color = MaterialTheme.colorScheme.error)
+                state.error != null -> InlineErrorCard(
+                    error = state.error.orEmpty().toUserError(tr("Не удалось загрузить статистику")),
+                    onRetry = onRetry,
+                )
                 state.interaction.isEmpty() && state.reactions.isEmpty() ->
                     Text("Статистика пока недоступна", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> Column(

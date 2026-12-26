@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.materialgram.core.i18n.tr
+import app.materialgram.core.ui.error.toUserError
 import app.materialgram.feature.chat.data.CallItem
 import app.materialgram.feature.chat.data.ChatRepository
 import app.materialgram.feature.chat.data.FileState
@@ -42,6 +44,11 @@ class CallsViewModel(private val repository: ChatRepository) : ViewModel() {
         reload()
     }
 
+    fun retry() {
+        _state.update { it.copy(loading = true, error = null) }
+        reload()
+    }
+
     private fun reload() {
         job?.cancel()
         nextOffset = ""
@@ -73,7 +80,7 @@ class CallsViewModel(private val repository: ChatRepository) : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 endReached = true
-                _state.update { it.copy(loading = false, error = e.message) }
+                _state.update { it.copy(loading = false, error = e.toUserError(tr("Не удалось загрузить звонки")).message) }
             }
         }
     }

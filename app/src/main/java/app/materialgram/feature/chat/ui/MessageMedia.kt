@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.materialgram.core.ui.component.TelegramStar
 import app.materialgram.core.ui.component.TelegramStarText
+import app.materialgram.core.ui.error.toUserError
 import app.materialgram.core.ui.component.rememberFileBitmap
 import app.materialgram.core.ui.component.rememberMiniThumb
 import app.materialgram.core.ui.format.formatStars
@@ -245,7 +246,11 @@ fun PaidMediaPurchaseDialog(
                 }
                 if (error != null) {
                     Spacer(Modifier.height(10.dp))
-                    Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                    TelegramStarText(
+                        error.toUserError(tr("Не удалось купить медиа")).message,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
             }
         },

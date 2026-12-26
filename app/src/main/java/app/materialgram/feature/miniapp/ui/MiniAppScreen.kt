@@ -94,6 +94,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.materialgram.core.i18n.Text
 import app.materialgram.core.i18n.tr
+import app.materialgram.core.ui.error.toUserError
 import app.materialgram.core.ui.component.Button
 import app.materialgram.core.ui.component.LinearWavyProgressIndicator
 import app.materialgram.core.ui.component.LoadingIndicator
@@ -223,7 +224,7 @@ fun MiniAppScreen(
         } else {
             result
                 .onSuccess { launch = it }
-                .onFailure { error = it.message ?: tr("Не удалось открыть мини-приложение") }
+                .onFailure { error = it.toUserError(tr("Не удалось открыть мини-приложение")).message }
         }
     }
     DisposableEffect(launch) {
@@ -625,7 +626,7 @@ fun MiniAppScreen(
                         }
                     }
 
-                    val failure = error ?: pageError
+                    val failure = (error ?: pageError)?.toUserError(tr("Не удалось открыть мини-приложение"))?.message
                     if (failure != null) {
                         Column(
                             Modifier.fillMaxSize().padding(32.dp),

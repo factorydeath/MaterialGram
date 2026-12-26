@@ -34,6 +34,12 @@ object UiErrorReporter {
     private var lastKey: String? = null
     private var lastAt: Long = 0L
 
+    /** Сбрасывает окно дедупликации после закрытия диалога, чтобы повторная ошибка не терялась. */
+    fun clearRecent() {
+        lastKey = null
+        lastAt = 0L
+    }
+
     fun report(error: UserError, retry: (() -> Unit)? = null) {
         val key = buildString {
             append(error.title).append('\u0000')

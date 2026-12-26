@@ -22,16 +22,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Star
 import app.materialgram.core.ui.component.ExpressiveCheckbox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -58,9 +56,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.ui.component.Button
+import app.materialgram.core.ui.component.InlineErrorCard
 import app.materialgram.core.ui.component.LoadingIndicator
 import app.materialgram.core.ui.component.TelegramStar
 import app.materialgram.core.ui.component.TelegramStarText
+import app.materialgram.core.ui.error.UserError
 import app.materialgram.core.ui.format.formatStars
 import app.materialgram.core.ui.DeviceTier
 import app.materialgram.core.ui.rememberDeviceTier
@@ -81,6 +81,7 @@ fun SendGiftSheet(
     onSend: (GiftCatalogItem, note: String, hideName: Boolean, payUpgrade: Boolean) -> Unit,
     onDismiss: () -> Unit,
     onRetry: () -> Unit = {},
+    error: UserError? = null,
 ) {
     var selected by remember { mutableStateOf<GiftCatalogItem?>(null) }
     var note by remember { mutableStateOf("") }
@@ -108,9 +109,8 @@ fun SendGiftSheet(
         Column(
             Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.90f)
+                .fillMaxHeight(GiftSheetHeightFraction)
                 .imePadding()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
             Row(
@@ -162,7 +162,7 @@ fun SendGiftSheet(
                 loading -> {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(3),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 320.dp),
+                        modifier = Modifier.fillMaxWidth().weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(vertical = 8.dp),
@@ -170,8 +170,16 @@ fun SendGiftSheet(
                         items(9) { GiftSkeletonCard() }
                     }
                 }
+                error != null -> {
+                    Box(
+                        Modifier.fillMaxWidth().weight(1f).padding(vertical = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        InlineErrorCard(error = error, onRetry = onRetry)
+                    }
+                }
                 catalog.isEmpty() -> {
-                    Box(Modifier.fillMaxWidth().heightIn(min = 180.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                         GiftEmptyState(
                             icon = Icons.Filled.CardGiftcard,
                             title = tr("Каталог пуст"),
@@ -183,32 +191,36 @@ fun SendGiftSheet(
                 }
                 else -> {
                     val picked = selected
-                    if (picked != null) {
-                        SelectedGiftPreview(picked, chatRepository)
-                        Spacer(Modifier.height(8.dp))
-                    } else {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                tr("Все подарки в каталоге распроданы"),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.padding(12.dp),
-                            )
-                        }
-                        Spacer(Modifier.height(8.dp))
-                    }
-
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(3),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 320.dp),
+                        modifier = Modifier.fillMaxWidth().weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(bottom = 8.dp),
+                        contentPadding = PaddingValues(bottom = 12.dp),
                     ) {
+                        item(
+                            key = "preview",
+                            span = { GridItemSpan(maxLineSpan) },
+                            contentType = "send-gift-preview",
+                        ) {
+                            if (picked != null) {
+                                SelectedGiftPreview(picked, chatRepository)
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(22.dp),
+                                    color = MaterialTheme.colorScheme.errorContainer,
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 92.dp),
+                                ) {
+                                    Box(Modifier.padding(12.dp), contentAlignment = Alignment.CenterStart) {
+                                        Text(
+                                            tr("Все подарки в каталоге распроданы"),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         items(catalog, key = { it.id }, contentType = { "send-gift" }) { item ->
                             GiftSendCard(
                                 item = item,
@@ -218,51 +230,61 @@ fun SendGiftSheet(
                                 onClick = { if (!item.isSoldOut && !sending) selected = item },
                             )
                         }
-                    }
-
-                    OutlinedTextField(
-                        value = note,
-                        onValueChange = { if (it.length <= 128) note = it },
-                        enabled = !sending,
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = RoundedCornerShape(18.dp),
-                        placeholder = { Text(tr("Подпись к подарку (необязательно)")) },
-                    )
-                    Row(
-                        Modifier.fillMaxWidth().clickable(enabled = !sending) { hideName = !hideName },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ExpressiveCheckbox(checked = hideName, onCheckedChange = { if (!sending) hideName = it })
-                        Text(tr("Скрыть моё имя"), style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (picked != null && picked.upgradeStarCount > 0L) {
-                        Row(
-                            Modifier.fillMaxWidth().clickable(enabled = !sending) { payUpgrade = !payUpgrade },
-                            verticalAlignment = Alignment.CenterVertically,
+                        item(
+                            key = "composer",
+                            span = { GridItemSpan(maxLineSpan) },
+                            contentType = "send-gift-composer",
                         ) {
-                            ExpressiveCheckbox(checked = payUpgrade, onCheckedChange = { if (!sending) payUpgrade = it })
-                            TelegramStarText(
-                                tr("Оплатить улучшение (+{0} ⭐)", formatStars(picked.upgradeStarCount)),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
-                    val totalStars = (picked?.starCount ?: 0L) +
-                        if (payUpgrade) (picked?.upgradeStarCount ?: 0L) else 0L
-                    Button(
-                        onClick = {
-                            picked?.let { onSend(it, note, hideName, payUpgrade && it.upgradeStarCount > 0L) }
-                        },
-                        enabled = !sending && picked != null && !picked.isSoldOut,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                    ) {
-                        if (sending) {
-                            LoadingIndicator(Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(tr("Отправка…"))
-                        } else {
-                            TelegramStarText(tr("Отправить · ⭐ {0}", formatStars(totalStars)))
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Spacer(Modifier.height(4.dp))
+                                OutlinedTextField(
+                                    value = note,
+                                    onValueChange = { if (it.length <= 128) note = it },
+                                    enabled = !sending,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(18.dp),
+                                    placeholder = { Text(tr("Подпись к подарку (необязательно)")) },
+                                )
+                                Row(
+                                    Modifier.fillMaxWidth().clickable(enabled = !sending) { hideName = !hideName },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    ExpressiveCheckbox(checked = hideName, onCheckedChange = { if (!sending) hideName = it })
+                                    Text(tr("Скрыть моё имя"), style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (picked != null && picked.upgradeStarCount > 0L) {
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable(enabled = !sending) { payUpgrade = !payUpgrade },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        ExpressiveCheckbox(checked = payUpgrade, onCheckedChange = { if (!sending) payUpgrade = it })
+                                        TelegramStarText(
+                                            tr("Оплатить улучшение (+{0} ⭐)", formatStars(picked.upgradeStarCount)),
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
+                                }
+                                val totalStars = (picked?.starCount ?: 0L) +
+                                    if (payUpgrade) (picked?.upgradeStarCount ?: 0L) else 0L
+                                Button(
+                                    onClick = {
+                                        picked?.let { onSend(it, note, hideName, payUpgrade && it.upgradeStarCount > 0L) }
+                                    },
+                                    enabled = !sending && picked != null && !picked.isSoldOut,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp),
+                                ) {
+                                    if (sending) {
+                                        LoadingIndicator(Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(tr("Отправка…"))
+                                    } else if (picked == null) {
+                                        Text(tr("Выберите подарок"))
+                                    } else {
+                                        TelegramStarText(tr("Отправить · ⭐ {0}", formatStars(totalStars)))
+                                    }
+                                }
+                            }
                         }
                     }
                 }

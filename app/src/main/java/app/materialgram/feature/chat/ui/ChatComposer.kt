@@ -136,6 +136,7 @@ import androidx.compose.ui.unit.dp
 import app.materialgram.R
 import app.materialgram.core.i18n.Text
 import app.materialgram.core.i18n.tr
+import app.materialgram.core.ui.error.toUserError
 import com.airbnb.lottie.AsyncUpdates
 import com.airbnb.lottie.LottieProperty
 import com.airbnb.lottie.RenderMode
@@ -276,8 +277,8 @@ internal fun InlineResultsBar(
         }
         val error = state.error
         when {
-            error != null -> Text(
-                error,
+            error != null -> TelegramStarText(
+                error.toUserError(tr("Не удалось запустить бота")).message,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
