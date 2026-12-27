@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -20,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -34,6 +36,9 @@ class BypassService : Service() {
     private var job: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var lastText: String? = null
+    private var lastNotifyAt = 0L
+    private var pendingText: String? = null
+    private var updateJob: Job? = null
 
     private val container get() = (application as MaterialGramApp).container
 
@@ -125,6 +130,7 @@ class BypassService : Service() {
 
     private fun promote(text: String): Boolean = try {
         lastText = text
+        lastNotifyAt = SystemClock.elapsedRealtime()
         val notification = build(text)
         try {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -139,9 +145,34 @@ class BypassService : Service() {
         false
     }
 
+    /**
+     * Статус обхода обновляется часто (статистика трафика раз в 2 с), но перерисовывать уведомление
+     * так часто нельзя: это будит систему и расходует батарею. Промежуточные значения копим и
+     * публикуем не чаще раза в [NOTIFY_MIN_INTERVAL_MS], а последнее — обязательно.
+     */
     private fun update(text: String) {
-        if (text == lastText) return
+        if (text == lastText) {
+            pendingText = null
+            return
+        }
+        pendingText = text
+        val now = SystemClock.elapsedRealtime()
+        if (lastText == null || now - lastNotifyAt >= NOTIFY_MIN_INTERVAL_MS) {
+            publish(text)
+            return
+        }
+        if (updateJob?.isActive == true) return
+        updateJob = scope.launch {
+            delay((NOTIFY_MIN_INTERVAL_MS - (SystemClock.elapsedRealtime() - lastNotifyAt)).coerceAtLeast(1L))
+            val next = pendingText ?: return@launch
+            pendingText = null
+            if (next != lastText) publish(next)
+        }
+    }
+
+    private fun publish(text: String) {
         lastText = text
+        lastNotifyAt = SystemClock.elapsedRealtime()
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, build(text))
     }
 
@@ -185,6 +216,7 @@ class BypassService : Service() {
         private const val ACTION_DISABLE = "app.materialgram.bypass.DISABLE"
         private const val WAKELOCK_MS = 30 * 60 * 1000L
         private const val WAKELOCK_REFRESH_MS = 20 * 60 * 1000L
+        private const val NOTIFY_MIN_INTERVAL_MS = 15_000L
 
         fun start(context: Context) {
             try {

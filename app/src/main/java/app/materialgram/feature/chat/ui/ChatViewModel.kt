@@ -900,6 +900,9 @@ class ChatViewModel(
                             canDeleteForAll = chatInfo.canDeleteForAll,
                             paidMessageStars = chatInfo.paidMessageStars,
                             emojiStatusId = chatInfo.emojiStatusId,
+                            unreadMentions = chatInfo.unreadMentions,
+                            unreadReactions = chatInfo.unreadReactions,
+                            unreadPollVotes = chatInfo.unreadPollVotes,
                             quickReaction = quick,
                             deletedIds = s.deletedIds + deletedFrom(low).map { it.id },
                             edits = snapshot.edits + s.edits,
@@ -925,6 +928,9 @@ class ChatViewModel(
                             canDeleteForAll = chatInfo.canDeleteForAll,
                             paidMessageStars = chatInfo.paidMessageStars,
                             emojiStatusId = chatInfo.emojiStatusId,
+                            unreadMentions = chatInfo.unreadMentions,
+                            unreadReactions = chatInfo.unreadReactions,
+                            unreadPollVotes = chatInfo.unreadPollVotes,
                             quickReaction = quick,
                         )
                     }
@@ -1064,10 +1070,17 @@ class ChatViewModel(
     /** Сообщает собеседнику, что пользователь печатает; не чаще раза в 4 секунды. */
     fun notifyTyping() {
         if (!_state.value.canSendMessages) return
-        val now = System.currentTimeMillis()
+        val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastTypingAt < 4_000L) return
         lastTypingAt = now
-        viewModelScope.launch { repository.sendTyping(chatId) }
+        viewModelScope.launch { runCatching { repository.sendTyping(chatId) } }
+    }
+
+    /** Сбрасывает статус «печатает…», когда поле ввода очищено или сообщение отправлено. */
+    fun cancelTyping() {
+        if (lastTypingAt == 0L) return
+        lastTypingAt = 0L
+        viewModelScope.launch { runCatching { repository.sendTyping(chatId, cancel = true) } }
     }
 
     /** Удаление с анимацией: сперва пузырь плавно растворяется, затем сообщение уходит и список сдвигается. */
@@ -1337,6 +1350,21 @@ class ChatViewModel(
             )
             false
         }
+    }
+
+    fun readAllMentions() = action(tr("Упоминания отмечены прочитанными")) {
+        repository.readAllChatMentions(chatId)
+        _state.update { it.copy(unreadMentions = 0) }
+    }
+
+    fun readAllReactions() = action(tr("Реакции отмечены прочитанными")) {
+        repository.readAllChatReactions(chatId)
+        _state.update { it.copy(unreadReactions = 0) }
+    }
+
+    fun readAllPollVotes() = action(tr("Голоса в опросах отмечены прочитанными")) {
+        repository.readAllChatPollVotes(chatId)
+        _state.update { it.copy(unreadPollVotes = 0) }
     }
 
     /** Повторная отправка сообщения, которое не ушло (TDLib: resendMessages). */

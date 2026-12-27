@@ -67,6 +67,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.materialgram.core.settings.PlateArea
+import app.materialgram.core.ui.icon.PremiumStarIcon
+import app.materialgram.core.ui.icon.StarsCoinIcon
+import app.materialgram.core.ui.icon.isMultiColorIcon
 import app.materialgram.core.ui.glass.plateColor
 import kotlin.math.max
 import kotlin.math.min
@@ -127,11 +130,14 @@ fun SectionLabel(text: String) {
 @Composable
 private fun SettingIconTile(icon: ImageVector) {
     val scheme = MaterialTheme.colorScheme
+    val multiColor = icon.isMultiColorIcon()
+    val container = if (multiColor) scheme.surfaceContainerHigh else scheme.secondaryContainer
+    val content = if (multiColor) Color.Unspecified else scheme.onSecondaryContainer
     Box(
-        Modifier.size(40.dp).clip(CircleShape).background(scheme.secondaryContainer),
+        Modifier.size(40.dp).clip(CircleShape).background(container),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = scheme.onSecondaryContainer, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -451,7 +457,8 @@ private val AutoIcons: List<Pair<List<String>, ImageVector>> = listOf(
     listOf("устройств", "сеанс") to Icons.Filled.Laptop,
     listOf("помощь", "faq", "вопрос") to Icons.AutoMirrored.Filled.HelpOutline,
     listOf("подарк") to Icons.Filled.CardGiftcard,
-    listOf("звёзд", "premium", "премиум") to Icons.Filled.Star,
+    listOf("premium", "премиум") to PremiumStarIcon,
+    listOf("звёзд", "stars") to StarsCoinIcon,
     listOf("бизнес") to Icons.Filled.Storefront,
     listOf("информац", "приложен") to Icons.Filled.Info,
 )

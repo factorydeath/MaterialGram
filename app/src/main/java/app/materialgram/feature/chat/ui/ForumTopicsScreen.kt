@@ -505,7 +505,7 @@ private fun TopicRow(topic: ForumTopicItem, onClick: () -> Unit, onLongClick: ()
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                if (topic.isGeneral) "#" else topic.name.firstOrNull()?.uppercase() ?: "#",
+                if (topic.isGeneral) "#" else app.materialgram.core.i18n.safeInitial(topic.name).ifEmpty { "#" },
                 color = accent,
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium,

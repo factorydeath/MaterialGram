@@ -2256,6 +2256,21 @@
   "Не удалось загрузить участников": "Could not load members",
   "Не удалось загрузить контакты": "Could not load contacts",
   "Не удалось загрузить звонки": "Could not load calls",
-  "Не удалось загрузить подарки": "Could not load gifts"
+  "Не удалось загрузить подарки": "Could not load gifts",
+  "Telegram Premium": "Telegram Premium",
+  "Возможности Premium": "Premium features",
+  "Все операции": "All transactions",
+  "Демо": "Demo",
+  "Демо-значок Premium": "Demo Premium badge",
+  "Избранное": "Saved Messages",
+  "История операций": "Transaction history",
+  "История операций в Telegram Stars пока пуста.": "Your Telegram Stars transaction history is empty.",
+  "Не удалось загрузить историю операций. Проверьте соединение.": "Failed to load transaction history. Check your connection.",
+  "Подарить звёзды": "Gift Stars",
+  "Подписка активна": "Subscription active",
+  "Подписка не активна": "Subscription inactive",
+  "Показывать золотой значок Premium в шапке настроек для проверки оформления. Подписка не активируется.": "Show a golden Premium badge in the settings header to preview the design. This does not activate a subscription.",
+  "Покупайте звёзды, отправляйте подарки и покупайте коллекционные NFT на маркете.": "Buy Stars, send gifts and purchase collectible NFTs on the marketplace.",
+  "Проверяем статус…": "Checking status…"
  }
 }

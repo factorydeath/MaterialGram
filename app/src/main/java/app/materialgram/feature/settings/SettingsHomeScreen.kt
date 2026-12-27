@@ -45,7 +45,6 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -81,6 +80,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import app.materialgram.BuildConfig
 import app.materialgram.core.settings.SettingsRepository
 import app.materialgram.core.ui.component.FileAvatar
+import app.materialgram.core.ui.icon.PremiumStarIcon
+import app.materialgram.core.ui.icon.TelegramPlaneIcon
 import app.materialgram.feature.account.data.AccountManager
 import app.materialgram.feature.chat.data.ChatRepository
 import app.materialgram.feature.chat.data.FileState
@@ -166,6 +167,7 @@ fun SettingsHomeScreen(
     onOpenProfile: (Long) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsState()
+    val ownPremium by viewModel.ownPremium.collectAsState()
     val update by updater.state.collectAsState()
     LaunchedEffect(Unit) { updater.check() }
     val context = LocalContext.current
@@ -217,6 +219,7 @@ fun SettingsHomeScreen(
             viewModel = viewModel,
             accountManager = accountManager,
             settings = settings,
+            ownPremium = ownPremium,
             // Тап по аватару — просмотр (если фото нет, сразу выбор нового), значок камеры — смена.
             onOpenAvatar = { if (state.avatars.isNotEmpty()) showAvatars = true else changeAvatar() },
             onChangeAvatar = changeAvatar,
@@ -319,7 +322,7 @@ internal fun homeEntries(devices: String?, language: String?): List<HomeEntry> =
     HomeEntry("archive", "Архивы", "Архивные чаты", Icons.Filled.Archive, null, SettingsPage.Archive),
     HomeEntry("notifications", "Уведомления", "Звуки, сигналы, бейджи", Icons.Filled.Notifications, null, SettingsPage.Notifications),
     HomeEntry("system", "Система", "Данные и память, язык, энергосбережение", Icons.Filled.Settings, language, SettingsPage.SystemHub),
-    HomeEntry("telegram", "Telegram", "Premium, Звёзды, Бизнес, подарки, помощь", Icons.Filled.Star, null, SettingsPage.TelegramHub),
+    HomeEntry("telegram", "Telegram", "Premium, Звёзды, Бизнес, подарки, помощь", TelegramPlaneIcon, null, SettingsPage.TelegramHub),
 )
 
 @Composable
@@ -334,6 +337,7 @@ private fun ProfileHeader(
     viewModel: SettingsHomeViewModel,
     accountManager: AccountManager,
     settings: SettingsRepository,
+    ownPremium: Boolean?,
     onOpenAvatar: () -> Unit,
     onChangeAvatar: () -> Unit,
     onEditProfile: () -> Unit,
@@ -342,7 +346,8 @@ private fun ProfileHeader(
 ) {
     val profile = state.profile
     val accounts by accountManager.accounts.collectAsState()
-    val premium by settings.localPremium.collectAsState()
+    val demoPremium by settings.localPremium.collectAsState()
+    val realPremium = ownPremium == true
     val scheme = MaterialTheme.colorScheme
 
     Surface(
@@ -401,17 +406,20 @@ private fun ProfileHeader(
                                 .weight(1f, fill = false)
                                 .clickable(role = Role.Button, onClickLabel = "Открыть профиль", onClick = onOpenProfile),
                         )
-                        if (premium) {
+                        if (realPremium || demoPremium) {
                             Spacer(Modifier.width(6.dp))
-                            Box(
-                                Modifier.size(24.dp).clip(CircleShape).background(scheme.tertiaryContainer),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    Icons.Filled.Star,
-                                    contentDescription = "Premium",
-                                    tint = scheme.onTertiaryContainer,
-                                    modifier = Modifier.size(16.dp),
+                            Icon(
+                                PremiumStarIcon,
+                                contentDescription = if (realPremium) tr("Telegram Premium") else tr("Демо-значок Premium"),
+                                tint = androidx.compose.ui.graphics.Color.Unspecified,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            if (!realPremium) {
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    "Демо",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = scheme.onPrimaryContainer.copy(alpha = 0.7f),
                                 )
                             }
                         }
@@ -476,6 +484,9 @@ data class SettingsHomeState(
 class SettingsHomeViewModel(private val repository: ChatRepository) : ViewModel() {
     private val _state = MutableStateFlow(SettingsHomeState())
     val state: StateFlow<SettingsHomeState> = _state.asStateFlow()
+
+    /** Реальный Telegram Premium текущего пользователя (обновляется из TDLib). */
+    val ownPremium: StateFlow<Boolean?> = repository.ownPremium
 
     init {
         viewModelScope.launch {

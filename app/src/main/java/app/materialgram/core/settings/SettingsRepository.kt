@@ -636,7 +636,13 @@ class SettingsRepository(private val context: Context) {
         if (stored != null && stored.length == 32 && stored.all { it in '0'..'9' || it in 'a'..'f' }) return stored
         val bytes = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
         val fresh = bytes.joinToString("") { "%02x".format(it) }
-        prefs.edit { putString("bypass_secret", SecureValue.encode(fresh) ?: fresh) }
+        val encoded = SecureValue.encode(fresh)
+        if (encoded != null) {
+            prefs.edit { putString("bypass_secret", encoded) }
+        } else {
+            // Никогда не пишем секрет открытым текстом: без Keystore он останется только в памяти процесса.
+            android.util.Log.w("MaterialGramSettings", "bypassSecret: Keystore unavailable, secret is not persisted")
+        }
         return fresh
     }
 
@@ -1148,7 +1154,7 @@ class SettingsRepository(private val context: Context) {
         updateFilters { f -> f.copy(shadowBanned = f.shadowBanned.filterNot { it.userId == userId }) }
 
     private val _localPremium = MutableStateFlow(prefs.getBoolean(KEY_LOCAL_PREMIUM, false))
-    /** Локальный Premium: статус и звезда только в этом клиенте, сервер Telegram не затрагивается. */
+    /** Демо-значок Premium в шапке настроек для проверки оформления; подписку Telegram не активирует. */
     val localPremium: StateFlow<Boolean> = _localPremium.asStateFlow()
 
     fun setLocalPremium(enabled: Boolean) {

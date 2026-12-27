@@ -434,6 +434,7 @@ fun ChatScreen(
     var recordingKind by remember { mutableStateOf<RecordKind?>(null) }
     var recordLocked by remember { mutableStateOf(false) }
     var recordCancelled by remember { mutableStateOf(false) }
+    var recordPaused by remember { mutableStateOf(false) }
     var recordSlideProgress by remember { mutableFloatStateOf(1f) }
     var recordLockProgress by remember { mutableFloatStateOf(0f) }
     var recordElapsedMs by remember { mutableLongStateOf(0L) }
@@ -454,6 +455,7 @@ fun ChatScreen(
             kind = kind,
             locked = recordLocked,
             cancelled = recordCancelled,
+            paused = recordPaused,
             slideProgress = recordSlideProgress,
             lockProgress = recordLockProgress,
         )
@@ -490,6 +492,7 @@ fun ChatScreen(
             recordingKind = null
             recordLocked = false
             recordCancelled = false
+            recordPaused = false
             recordSlideProgress = 1f
             recordLockProgress = 0f
             recordElapsedMs = 0L
@@ -550,6 +553,7 @@ fun ChatScreen(
             recordSlideProgress = 1f
             recordLockProgress = 0f
             recordCancelled = false
+            recordPaused = false
             recordLocked = locked
             recordFinishing = false
             recordingKind = RecordKind.Voice
@@ -585,6 +589,7 @@ fun ChatScreen(
                     recordingKind = null
                     recordLocked = false
                     recordCancelled = false
+                    recordPaused = false
                     recordSlideProgress = 1f
                     recordLockProgress = 0f
                     recordElapsedMs = 0L
@@ -617,6 +622,7 @@ fun ChatScreen(
         recordSlideProgress = 1f
         recordLockProgress = 0f
         recordCancelled = false
+        recordPaused = false
         recordLocked = locked
         recordFinishing = false
         recordingKind = RecordKind.Round
@@ -671,20 +677,57 @@ fun ChatScreen(
     }
     val onRecordSend = { finishRecording(true) }
     val onRecordCancel = { finishRecording(false) }
+    val onRecordTogglePause = {
+        val kind = recordingKind
+        if (kind != null && recordLocked && !recordCancelled && !recordFinishing) {
+            if (recordPaused) {
+                val resumed = when (kind) {
+                    RecordKind.Voice -> voiceRecorder.resume()
+                    RecordKind.Round -> roundRecorder.resume()
+                }
+                if (resumed) {
+                    recordPaused = false
+                    if (kind == RecordKind.Round) {
+                        recordStartedAt = SystemClock.elapsedRealtime() - recordElapsedMs
+                    }
+                }
+            } else {
+                val activeMs = when (kind) {
+                    RecordKind.Voice -> voiceRecorder.activeMs()
+                    RecordKind.Round -> (SystemClock.elapsedRealtime() - recordStartedAt).coerceAtLeast(0L)
+                }
+                val paused = when (kind) {
+                    RecordKind.Voice -> voiceRecorder.pause()
+                    RecordKind.Round -> activeMs < RecordMaxMs && roundRecorder.pause()
+                }
+                if (paused) {
+                    recordElapsedMs = activeMs.coerceAtMost(RecordMaxMs)
+                    recordPaused = true
+                    recordAmplitude = 0f
+                }
+            }
+        }
+    }
 
     LaunchedEffect(recordingKind) {
         val kind = recordingKind ?: return@LaunchedEffect
-        val started = recordStartedAt
         while (true) {
-            val elapsed = (SystemClock.elapsedRealtime() - started).coerceAtLeast(0L)
+            val elapsed = when (kind) {
+                RecordKind.Voice -> voiceRecorder.activeMs()
+                RecordKind.Round -> if (recordPaused) {
+                    recordElapsedMs
+                } else {
+                    (SystemClock.elapsedRealtime() - recordStartedAt).coerceAtLeast(0L)
+                }
+            }
             recordElapsedMs = elapsed
-            recordAmplitude = if (kind == RecordKind.Voice) {
-                voiceRecorder.amplitude()
-            } else {
-                (0.35f + 0.25f * kotlin.math.abs(kotlin.math.sin(elapsed / 180f))).coerceIn(0f, 1f)
+            recordAmplitude = when {
+                recordPaused -> 0f
+                kind == RecordKind.Voice -> voiceRecorder.amplitude()
+                else -> (0.35f + 0.25f * kotlin.math.abs(kotlin.math.sin(elapsed / 180f))).coerceIn(0f, 1f)
             }
             if (elapsed >= RecordMaxMs && !recordFinishing) {
-                finishRecording(true)
+                finishRecording(!recordCancelled)
                 break
             }
             delay(50)
@@ -1542,6 +1585,7 @@ fun ChatScreen(
                 rootOrigin = rootOrigin,
                 onSend = onRecordSend,
                 onCancel = onRecordCancel,
+                onTogglePause = onRecordTogglePause,
                 modifier = Modifier.align(Alignment.TopStart),
             )
         }

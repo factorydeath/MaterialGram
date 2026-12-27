@@ -38,6 +38,20 @@ class RecordingStateTest {
     }
 
     @Test
+    fun slideUpDoesNotLockWhenSwipedLeftBelow70Percent() {
+        val tooFarLeft = updateRecordDrag(voice, dx = -56f, dy = -57f, widthPx = 1_000f, density = 1f)
+        assertFalse(tooFarLeft.locked)
+        assertFalse(tooFarLeft.lockJustReached)
+        assertFalse(tooFarLeft.cancelled)
+        assertEquals(0.6f, tooFarLeft.slideProgress, 0.001f)
+
+        val atThreshold = updateRecordDrag(voice, dx = -42f, dy = -57f, widthPx = 1_000f, density = 1f)
+        assertTrue(atThreshold.locked)
+        assertTrue(atThreshold.lockJustReached)
+        assertEquals(0.7f, atThreshold.slideProgress, 0.001f)
+    }
+
+    @Test
     fun slideLeftArmsAndThenCancels() {
         val armed = updateRecordDrag(voice, dx = -80f, dy = 0f, widthPx = 1_000f, density = 1f)
         assertTrue(armed.cancelled)

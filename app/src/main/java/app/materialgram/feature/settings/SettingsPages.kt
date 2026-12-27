@@ -9,7 +9,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -138,9 +137,9 @@ fun SettingsPageContent(
         SettingsPage.SharedFilters -> SharedFiltersScreen(container.settings, contentPadding)
         SettingsPage.ShadowBan -> ShadowBanScreen(container.settings, contentPadding)
         SettingsPage.Premium -> {
-            val real by produceState<Boolean?>(null) { value = container.chatRepository.isPremium() }
-            val local by container.settings.localPremium.collectAsState()
-            PremiumScreen(if (local) true else real, contentPadding)
+            val premium by container.chatRepository.ownPremium.collectAsState()
+            LaunchedEffect(Unit) { container.chatRepository.refreshOwnPremium() }
+            PremiumScreen(premium, contentPadding)
         }
         SettingsPage.Stars -> StarsScreen(
             contentPadding = contentPadding,

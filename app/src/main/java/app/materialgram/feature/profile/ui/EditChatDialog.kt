@@ -67,12 +67,15 @@ import app.materialgram.core.ui.component.Button
 import app.materialgram.core.ui.component.FileAvatar
 import app.materialgram.core.ui.component.LoadingIndicator
 import app.materialgram.core.ui.component.TextButton
+import app.materialgram.feature.chat.data.ChatReactionsConfig
+import app.materialgram.feature.chat.data.DefaultReactionEmojis
 import app.materialgram.feature.chat.data.GroupPerms
 import app.materialgram.feature.chat.data.ProfileDetails
 import app.materialgram.feature.chat.data.ProfileKind
 import app.materialgram.feature.chat.data.UsernameCheck
 import app.materialgram.feature.settings.component.SectionLabel
 import app.materialgram.feature.settings.component.SettingGroup
+import app.materialgram.feature.settings.component.SettingRow
 import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -122,9 +125,22 @@ fun EditChatDialog(
     var origPerms by remember { mutableStateOf<GroupPerms?>(null) }
     var link by remember { mutableStateOf(details.link) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var reactions by remember { mutableStateOf<ChatReactionsConfig?>(null) }
+    var origReactions by remember { mutableStateOf<ChatReactionsConfig?>(null) }
+    var showReactions by remember { mutableStateOf(false) }
+    var reactionEmojis by remember { mutableStateOf(DefaultReactionEmojis) }
     val isGroup = details.kind == ProfileKind.GROUP
+    val isSupergroupOrChannel = details.kind == ProfileKind.GROUP || details.kind == ProfileKind.CHANNEL
     LaunchedEffect(Unit) {
         if (isGroup) viewModel.loadPerms()?.let { perms = it; origPerms = it }
+        if (isSupergroupOrChannel && details.canEdit) {
+            viewModel.loadChatReactions()?.let { reactions = it; origReactions = it }
+        }
+    }
+    LaunchedEffect(showReactions) {
+        if (showReactions) {
+            reactionEmojis = runCatching { viewModel.availableChatReactionEmojis() }.getOrDefault(DefaultReactionEmojis)
+        }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -159,8 +175,9 @@ fun EditChatDialog(
     val usernameOk = !details.canSetUsername || !isPublic || username == originalUsername ||
             usernameCheck == UsernameCheck.Ok
     val permsChanged = perms != origPerms
-    val changed = permsChanged || title.trim() != details.title || description.trim() != details.description ||
-            photoPath != null || removePhoto || usernameChanged
+    val reactionsChanged = reactions != null && reactions != origReactions
+    val changed = permsChanged || reactionsChanged || title.trim() != details.title ||
+            description.trim() != details.description || photoPath != null || removePhoto || usernameChanged
     val canSave = title.isNotBlank() && !busy && changed && usernameOk &&
             !(details.canSetUsername && isPublic && !usernameValid)
 
@@ -183,6 +200,20 @@ fun EditChatDialog(
             },
             dismissButton = { DialogActionButton(text = "Отмена", onClick = { confirmDelete = false }, primary = false) },
         )
+    }
+
+    if (showReactions) {
+        reactions?.let { current ->
+            ChatReactionsDialog(
+                initial = current,
+                emojis = reactionEmojis,
+                onSave = {
+                    reactions = it
+                    showReactions = false
+                },
+                onDismiss = { showReactions = false },
+            )
+        }
     }
 
     Dialog(
@@ -360,6 +391,19 @@ fun EditChatDialog(
                         }
                     }
 
+                    reactions?.let { r ->
+                        SectionLabel("Реакции")
+                        SettingGroup {
+                            item {
+                                SettingRow(
+                                    "Реакции в чате",
+                                    subtitle = reactionsSummary(r),
+                                    onClick = { showReactions = true },
+                                )
+                            }
+                        }
+                    }
+
                     link?.let { l ->
                         SectionLabel("Пригласительная ссылка")
                         SettingGroup {
@@ -412,6 +456,15 @@ fun EditChatDialog(
                                         return@launch
                                     }
                                 }
+                                val newReactions = reactions
+                                if (reactionsChanged && newReactions != null) {
+                                    val reactionOk = runCatching { viewModel.saveChatReactions(newReactions) }.isSuccess
+                                    if (!reactionOk) {
+                                        Toast.makeText(context, tr("Не удалось сохранить реакции"), Toast.LENGTH_SHORT).show()
+                                        busy = false
+                                        return@launch
+                                    }
+                                }
                                 val warnings = viewModel.saveEdit(
                                     title = title.trim().takeIf { it != details.title },
                                     description = description.trim().takeIf { it != details.description },
@@ -456,4 +509,135 @@ private fun PermRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Switch(checked = checked, onCheckedChange = null)
     }
+}
+
+private fun reactionsSummary(config: ChatReactionsConfig): String = when {
+    config.all -> "Все реакции"
+    config.emojis.isEmpty() && config.customEmojiIds.isEmpty() && !config.paidReaction -> "Отключены"
+    else -> buildString {
+        if (config.emojis.isNotEmpty()) {
+            append(config.emojis.take(12).joinToString(" "))
+            if (config.emojis.size > 12) append("…")
+        }
+        if (config.customEmojiIds.isNotEmpty()) append(" +${config.customEmojiIds.size} эмодзи")
+        if (config.paidReaction) append(" +⭐")
+    }.trim()
+}
+
+private enum class ChatReactionMode(val label: String) {
+    All("Все"),
+    Some("Выбранные"),
+    None("Выкл."),
+}
+
+@Composable
+private fun ChatReactionsDialog(
+    initial: ChatReactionsConfig,
+    emojis: List<String>,
+    onSave: (ChatReactionsConfig) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var mode by remember(initial) {
+        mutableStateOf(
+            when {
+                initial.all -> ChatReactionMode.All
+                initial.emojis.isEmpty() -> ChatReactionMode.None
+                else -> ChatReactionMode.Some
+            },
+        )
+    }
+    var selected by remember(initial) { mutableStateOf(initial.emojis.toSet()) }
+    val scheme = MaterialTheme.colorScheme
+    AppDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Реакции в чате") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+            ) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    ChatReactionMode.entries.forEachIndexed { index, item ->
+                        SegmentedButton(
+                            selected = mode == item,
+                            onClick = { mode = item },
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = ChatReactionMode.entries.size),
+                        ) { Text(item.label) }
+                    }
+                }
+                when (mode) {
+                    ChatReactionMode.All -> Text(
+                        "Участники смогут ставить любые реакции Telegram.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurfaceVariant,
+                    )
+                    ChatReactionMode.None -> Text(
+                        "Реакции в этом чате будут отключены.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurfaceVariant,
+                    )
+                    ChatReactionMode.Some -> {
+                        Text(
+                            "Выберите реакции, которые можно ставить в чате.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = scheme.onSurfaceVariant,
+                        )
+                        emojis.chunked(5).forEach { row ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+                            ) {
+                                row.forEach { emoji ->
+                                    val on = emoji in selected
+                                    Surface(
+                                        onClick = {
+                                            selected = if (on) selected - emoji else selected + emoji
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (on) scheme.primaryContainer else scheme.surfaceContainerHigh,
+                                        contentColor = if (on) scheme.onPrimaryContainer else scheme.onSurface,
+                                        modifier = Modifier.weight(1f).height(40.dp),
+                                    ) {
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            Text(emoji, style = MaterialTheme.typography.titleMedium)
+                                        }
+                                    }
+                                }
+                                repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            val keepsStoredReactions = initial.customEmojiIds.isNotEmpty() || initial.paidReaction
+            DialogActionButton(
+                text = "Сохранить",
+                onClick = {
+                    val result = when (mode) {
+                        ChatReactionMode.All -> initial.copy(
+                            all = true,
+                            emojis = emptyList(),
+                            customEmojiIds = emptyList(),
+                            paidReaction = false,
+                        )
+                        ChatReactionMode.None -> initial.copy(
+                            all = false,
+                            emojis = emptyList(),
+                            customEmojiIds = emptyList(),
+                            paidReaction = false,
+                        )
+                        ChatReactionMode.Some -> initial.copy(
+                            all = false,
+                            emojis = emojis.filter { it in selected },
+                        )
+                    }
+                    onSave(result)
+                },
+                enabled = mode != ChatReactionMode.Some || selected.isNotEmpty() || keepsStoredReactions,
+            )
+        },
+        dismissButton = { DialogActionButton(text = "Отмена", onClick = onDismiss, primary = false) },
+    )
 }

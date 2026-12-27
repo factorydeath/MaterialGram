@@ -84,12 +84,13 @@ fun NotificationsScreen(
     val scope = rememberCoroutineScope()
 
     // Переключатели личных чатов, групп и каналов хранятся в Telegram: на других устройствах они те же.
-    LaunchedEffect(Unit) {
+    suspend fun refreshScopes() {
         for (target in NotificationScope.entries) {
             val remote = client.getScopeNotificationSettings(target.scope()).okOrNull() ?: continue
             settings.updateNotifications { target.write(it, remote.muteFor == 0) }
         }
     }
+    LaunchedEffect(Unit) { refreshScopes() }
     fun syncScope(target: NotificationScope, enabled: Boolean) {
         settings.updateNotifications { target.write(it, enabled) }
         scope.launch {
@@ -206,9 +207,26 @@ fun NotificationsScreen(
         )
         NotificationDialog.Reset -> ConfirmDialog(
             title = "Сбросить настройки?",
-            text = "Все настройки уведомлений вернутся к значениям по умолчанию.",
+            text = "Все настройки уведомлений в Telegram и приложении вернутся к значениям по умолчанию, включая особые настройки для отдельных чатов.",
             confirmLabel = "Сбросить",
-            onConfirm = { settings.resetNotifications(); dialog = null },
+            onConfirm = {
+                dialog = null
+                scope.launch {
+                    val failure = runCatching { client.resetAllNotificationSettings().getOrThrow() }.exceptionOrNull()
+                    if (failure is CancellationException) throw failure
+                    if (failure != null) {
+                        Toast.makeText(
+                            context,
+                            failure.message ?: tr("Не удалось сбросить настройки"),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                        return@launch
+                    }
+                    settings.resetNotifications()
+                    refreshScopes()
+                    Toast.makeText(context, tr("Настройки уведомлений сброшены"), Toast.LENGTH_SHORT).show()
+                }
+            },
             onDismiss = { dialog = null },
         )
         null -> Unit

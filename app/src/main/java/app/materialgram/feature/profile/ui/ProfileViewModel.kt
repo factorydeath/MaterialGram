@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.ui.error.toUserError
 import app.materialgram.feature.chat.data.ChatBrief
+import app.materialgram.feature.chat.data.ChatReactionsConfig
 import app.materialgram.feature.chat.data.ChatRepository
 import app.materialgram.feature.chat.data.FileState
 import app.materialgram.feature.chat.data.GiftCatalogItem
@@ -295,6 +296,9 @@ class ProfileViewModel(
     suspend fun checkUsername(username: String): UsernameCheck =
         runCatching { repository.checkChatUsernameFor(chatId, username) }.getOrDefault(UsernameCheck.Unavailable)
 
+    /** Ссылка на собственный профиль для отправки; null — получить не удалось. */
+    suspend fun ownUserLink(): String? = runCatching { repository.ownUserLink() }.getOrNull()
+
     /** Сохраняет правки; возвращает предупреждения или бросает исключение. */
     suspend fun saveEdit(
         title: String?,
@@ -311,6 +315,13 @@ class ProfileViewModel(
     suspend fun loadPerms(): GroupPerms? = runCatching { repository.loadGroupPerms(chatId) }.getOrNull()
 
     suspend fun savePerms(perms: GroupPerms) = repository.saveGroupPerms(chatId, perms)
+
+    suspend fun loadChatReactions(): ChatReactionsConfig? =
+        runCatching { repository.loadChatReactions(chatId) }.getOrNull()
+
+    suspend fun saveChatReactions(config: ChatReactionsConfig) = repository.saveChatReactions(chatId, config)
+
+    suspend fun availableChatReactionEmojis(): List<String> = repository.availableChatReactionEmojis(chatId)
 
     suspend fun revokeLink(): String = repository.revokeInviteLink(chatId).also { reload() }
 

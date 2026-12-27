@@ -505,8 +505,8 @@ fun MiniAppScreen(
                                     }
                                     val bridge = MiniAppBridge { t, d -> latest(t, d) }
                                     // Безопасный мост: только главный фрейм и только origin мини-приложения.
-                                    val allowed = launch?.url?.let(MiniAppBridge::originOf)
-                                        ?.let { bridge.attach(this, it) } == true
+                                    val allowedOrigin = launch?.url?.let(MiniAppBridge::originOf)
+                                    val allowed = allowedOrigin?.let { bridge.attach(this, it) } == true
                                     if (!allowed) pageError = "Мини-приложение недоступно: обновите WebView"
                                     settings.apply {
                                         javaScriptEnabled = true
@@ -523,33 +523,48 @@ fun MiniAppScreen(
                                     webViewClient = object : WebViewClient() {
                                         override fun onPageStarted(v: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                                             super.onPageStarted(v, url, favicon)
-                                            MiniAppBridge.injectShim(v)
+                                            // Мост внедряем только в страницы origin'а мини-приложения.
+                                            if (allowedOrigin != null && !url.isNullOrEmpty() &&
+                                                MiniAppBridge.originOf(url) == allowedOrigin) {
+                                                MiniAppBridge.injectShim(v)
+                                            }
                                         }
 
                                         override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                                             val u = r.url
+                                            val target = u.toString()
                                             val scheme0 = u.scheme?.lowercase()
-                                            val host = u.host?.lowercase().orEmpty()
                                             return when {
                                                 (scheme0 == "http" || scheme0 == "https") &&
-                                                        app.materialgram.core.ui.component.isTelegramUrl(u.toString()) -> {
-                                                    latestOpenLink(u.toString())
+                                                        app.materialgram.core.ui.component.isTelegramUrl(target) -> {
+                                                    latestOpenLink(target)
                                                     latestClose()
                                                     true
                                                 }
-                                                scheme0 == "https" -> false
-                                                scheme0 == "http" -> {
-                                                    v.loadUrl(app.materialgram.core.ui.component.httpsOnly(u.toString()))
-                                                    true
+                                                scheme0 == "https" || scheme0 == "http" -> {
+                                                    // Внутри WebView остаёмся только на origin мини-приложения;
+                                                    // чужие сайты открываем во внешнем браузере, а не в окне с мостом и cookie.
+                                                    if (allowedOrigin != null && MiniAppBridge.originOf(target) == allowedOrigin) {
+                                                        false
+                                                    } else {
+                                                        val upgraded = app.materialgram.core.ui.component.httpsOnly(target)
+                                                        if (allowedOrigin != null && scheme0 == "http" &&
+                                                            MiniAppBridge.originOf(upgraded) == allowedOrigin) {
+                                                            v.loadUrl(upgraded)
+                                                        } else {
+                                                            openExternally(v.context, target)
+                                                        }
+                                                        true
+                                                    }
                                                 }
                                                 scheme0 == "tg" -> {
-                                                    latestOpenLink(u.toString())
+                                                    latestOpenLink(target)
                                                     latestClose()
                                                     true
                                                 }
                                                 else -> {
                                                     // Не даём странице запускать произвольные intent:/file:-схемы.
-                                                    openExternally(v.context, u.toString())
+                                                    openExternally(v.context, target)
                                                     true
                                                 }
                                             }

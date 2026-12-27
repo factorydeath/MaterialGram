@@ -10,6 +10,7 @@ internal data class RecordingUi(
     val kind: RecordKind,
     val locked: Boolean = false,
     val cancelled: Boolean = false,
+    val paused: Boolean = false,
     val slideProgress: Float = 1f,
     val lockProgress: Float = 0f,
 )
@@ -64,7 +65,8 @@ internal fun updateRecordDrag(
     val lock = (-dy / (RecordLockDp * density)).coerceIn(0f, 1f)
     val armed = alpha < RecordCancelFraction
     val cancelNow = alpha <= 0f
-    val lockJustReached = !armed && lock >= 1f
+    // Как в Telegram: закреп не срабатывает, если палец одновременно уведён влево (progress < 0.7).
+    val lockJustReached = !armed && lock >= 1f && alpha >= 0.7f
     return RecordDragResult(
         slideProgress = alpha,
         lockProgress = lock,

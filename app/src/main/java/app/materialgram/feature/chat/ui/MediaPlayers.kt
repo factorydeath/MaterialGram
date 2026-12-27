@@ -111,8 +111,12 @@ fun LoopingVideo(path: String, modifier: Modifier = Modifier, muted: Boolean = t
                             player.setDataSource(path)
                             player.isLooping = true
                             if (muted) player.setVolume(0f, 0f)
-                            player.setOnVideoSizeChangedListener { _, vw, vh -> view.fit(vw, vh, crop) }
-                            player.setOnPreparedListener { it.start() }
+                            player.setOnVideoSizeChangedListener { _, vw, vh ->
+                                runCatching { view.fit(vw, vh, crop) }
+                            }
+                            // Колбэки MediaPlayer приходят на главном потоке: ошибка start()/setSurface()
+                            // не должна ронять приложение из-за битого WebM/стикера.
+                            player.setOnPreparedListener { mp -> runCatching { mp.start() } }
                             player.setOnErrorListener { _, _, _ -> true }
                             player.prepareAsync()
                         }
@@ -123,7 +127,8 @@ fun LoopingVideo(path: String, modifier: Modifier = Modifier, muted: Boolean = t
                     }
 
                     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-                        surface?.release()
+                        runCatching { player.setSurface(null) }
+                        runCatching { surface?.release() }
                         surface = null
                         return true
                     }
@@ -134,7 +139,32 @@ fun LoopingVideo(path: String, modifier: Modifier = Modifier, muted: Boolean = t
     )
 }
 
-private val TgsJsonCache = android.util.LruCache<String, String>(128)
+// Кэш ограничен не числом файлов, а размером JSON: иначе крупные TGS из NFT-подарков
+// могли занять сотни мегабайт и уронить процесс по OOM.
+private val TgsJsonCache = object : android.util.LruCache<String, String>(8 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: String): Int = value.length.coerceAtLeast(1)
+}
+
+private const val MAX_TGS_COMPRESSED_BYTES = 4L * 1024 * 1024
+private const val MAX_TGS_JSON_CHARS = 4 * 1024 * 1024
+
+/** Читает .tgs с ограничением размера: сжатый файл и распакованный JSON не могут быть безразмерными. */
+private fun loadTgsJson(path: String): String? = runCatching {
+    val file = File(path)
+    if (!file.isFile || file.length() <= 0L || file.length() > MAX_TGS_COMPRESSED_BYTES) return@runCatching null
+    GZIPInputStream(file.inputStream().buffered()).bufferedReader(Charsets.UTF_8).use { reader ->
+        val out = StringBuilder()
+        val buf = CharArray(16 * 1024)
+        while (true) {
+            val n = reader.read(buf)
+            if (n < 0) break
+            if (out.length + n > MAX_TGS_JSON_CHARS) return@runCatching null
+            out.append(buf, 0, n)
+        }
+        val text = out.toString().trimStart()
+        if (!text.startsWith("{")) null else text
+    }
+}.getOrNull()
 
 /** Анимированный стикер .tgs (gzip-JSON Lottie с кэшем распакованного JSON). */
 @Composable
@@ -142,9 +172,7 @@ fun TgsSticker(path: String, modifier: Modifier = Modifier, animate: Boolean = t
     val json by produceState<String?>(TgsJsonCache.get(path), path) {
         if (value != null) return@produceState
         value = withContext(Dispatchers.IO) {
-            TgsJsonCache.get(path) ?: runCatching {
-                GZIPInputStream(File(path).inputStream()).bufferedReader().use { it.readText() }
-            }.getOrNull()?.also { TgsJsonCache.put(path, it) }
+            TgsJsonCache.get(path) ?: loadTgsJson(path)?.also { TgsJsonCache.put(path, it) }
         }
     }
     val source = json ?: return

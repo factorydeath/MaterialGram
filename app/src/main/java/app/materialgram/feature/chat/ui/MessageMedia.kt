@@ -99,6 +99,12 @@ fun MessageMedia(
     showPaidPrice: Boolean = true,
     /** Время сообщения для кружка: в Telegram оно рисуется поверх видео, а не в пузыре. */
     timeLabel: String? = null,
+    /** Состояние отправки/загрузки круглого видеосообщения: кольцо прогресса и повтор при ошибке. */
+    sending: Boolean = false,
+    failed: Boolean = false,
+    canRetry: Boolean = false,
+    sendError: String? = null,
+    onRetry: (() -> Unit)? = null,
 ) {
     // Платное медиа, которое ещё не куплено: файлов нет, показываем размытую заглушку с ценой.
     if (media.locked) {
@@ -131,7 +137,17 @@ fun MessageMedia(
         MediaKind.DOCUMENT -> DocumentRow(media, full, onClick)
         MediaKind.VOICE -> VoiceNoteRow(media, viewModel, full)
         MediaKind.AUDIO -> AudioFileRow(media, full) { viewModel.download(media.fileId, 16) }
-        MediaKind.VIDEO_NOTE -> VideoNoteView(media, viewModel, full, timeLabel)
+        MediaKind.VIDEO_NOTE -> VideoNoteView(
+            media = media,
+            viewModel = viewModel,
+            full = full,
+            timeLabel = timeLabel,
+            sending = sending,
+            failed = failed,
+            canRetry = canRetry,
+            sendError = sendError,
+            onRetry = onRetry,
+        )
         MediaKind.STICKER -> Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable { stickerSetOpen = true }) {
             StickerView(media, viewModel, full)
         }

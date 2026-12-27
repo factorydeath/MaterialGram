@@ -15,7 +15,9 @@ import kotlinx.coroutines.launch
  * Когда процесса нет — подстраховывает [UpdateCheckWorker].
  */
 object UpdatePoller {
-    private const val INTERVAL_MS = 60_000L
+    // Фоновая проверка не должна будить сеть каждую минуту: свежие релизы всё равно приходят
+    // не чаще нескольких раз в день, а WorkManager подстрахует, когда процесса нет.
+    private const val INTERVAL_MS = 10 * 60_000L
     private var started = false
 
     fun start(app: MaterialGramApp) {

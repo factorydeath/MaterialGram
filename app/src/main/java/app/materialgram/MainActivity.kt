@@ -69,6 +69,7 @@ import app.materialgram.feature.badge.ui.LocalMaterialGramUsers
 import app.materialgram.feature.notifications.ConnectionService
 import app.materialgram.feature.notifications.NotificationCenter
 import app.materialgram.feature.settings.player.MusicPlaybackService
+import app.materialgram.feature.calls.ui.CallOverlay
 import app.materialgram.feature.security.data.LockType
 import app.materialgram.feature.security.ui.LockGate
 import app.materialgram.navigation.MaterialGramNavHost
@@ -111,7 +112,11 @@ class MainActivity : ComponentActivity() {
         notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
         // Флаг защиты ставим до первого кадра, чтобы превью в «Недавних» не успело показать содержимое.
-        applySecureFlag(container.appLock.settings.value.let { it.type != LockType.None && it.secureScreen })
+        applySecureFlag(
+            container.appLock.settings.value.let {
+                it.type != LockType.None && (it.secureScreen || container.appLock.locked.value)
+            },
+        )
 
         if (savedInstanceState == null) handleIntent(intent)
 
@@ -133,6 +138,7 @@ class MainActivity : ComponentActivity() {
             val glass by container.settings.glass.collectAsState()
             val plates by container.plates.plates.collectAsState()
             val lock by container.appLock.settings.collectAsState()
+            val locked by container.appLock.locked.collectAsState()
             val dark = isDarkTheme(theme)
             val secure = lock.type != LockType.None && lock.secureScreen
             val materialgramUsers by container.chatRepository.materialgramUsers.collectAsState()
@@ -179,9 +185,11 @@ class MainActivity : ComponentActivity() {
 
             // Секретный чат открыт — защищаем окно; настройка блокировки — защищает и диалоги.
             val secretOpen by app.materialgram.core.ui.SecureScreen.count.collectAsState()
-            LaunchedEffect(secure, secretOpen > 0) {
+            LaunchedEffect(secure, secretOpen > 0, locked) {
                 app.materialgram.core.ui.SecureScreen.global.value = secure
-                applySecureFlag(secure)
+                // Пока приложение заблокировано, прячем содержимое и из «Недавних»,
+                // даже если пользователь не включил отдельную настройку «Скрывать содержимое».
+                applySecureFlag(secure || locked)
             }
 
             // Входящий звонок должен быть виден и на заблокированном экране.
@@ -245,6 +253,9 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.align(Alignment.TopCenter),
                             )
                         }
+                        // Звонок рисуется поверх замка: иначе экран блокировки перекрывает
+                        // входящий вызов и кнопки «Принять/Отклонить» становятся недоступны.
+                        CallOverlay(container.callManager, container.chatRepository)
                     }
                 }
             }

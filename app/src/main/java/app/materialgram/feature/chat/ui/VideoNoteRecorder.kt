@@ -146,6 +146,9 @@ class RoundVideoRecorder(private val context: Context) {
         var pendingStart = false
         var resumeAfterBind = false
         var switching = false
+        var pausing = false
+        var paused = false
+        var pausePending = false
         var muted = false
     }
 
@@ -227,29 +230,36 @@ class RoundVideoRecorder(private val context: Context) {
         if (previewView !== view) return
         previewView = null
         val current = session
-        if (current != null && !current.finished &&
-            (current.recording != null || recordingState || current.pendingStart)
-        ) {
+        if (current != null && !current.finished && hasPendingWork(current)) {
             finish(send = false)
         }
         if (current == null || !current.awaitingFinalize) unbindAll()
     }
 
-    fun start() {
-        val current = session ?: return
-        if (closed || current.finished) return
+    private fun hasPendingWork(current: Session): Boolean =
+        current.recording != null ||
+            recordingState ||
+            current.pendingStart ||
+            current.pausing ||
+            current.paused ||
+            current.pausePending ||
+            current.segments.isNotEmpty()
+
+    fun start(): Boolean {
+        val current = session ?: return false
+        if (closed || current.finished || current.paused || current.pausing || current.pausePending) return false
         val capture = videoCapture
         if (capture == null) {
             current.pendingStart = true
-            return
+            return false
         }
         current.pendingStart = false
-        if (current.recording != null) return
+        if (current.recording != null) return true
         val cameraGranted = ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
         if (!cameraGranted) {
             current.onError(tr("Нет доступа к камере"))
-            return
+            return false
         }
         val file = File(context.cacheDir, "round_${System.currentTimeMillis()}.mp4")
         if (current.segments.isEmpty()) current.startedAt = System.currentTimeMillis()
@@ -270,10 +280,51 @@ class RoundVideoRecorder(private val context: Context) {
             file.delete()
             recordingState = false
             current.onError(tr("Не удалось начать запись"))
-            return
+            return false
         }
         current.recording = started
         recordingState = true
+        return true
+    }
+
+    /** Пауза: закрываем текущий кусок, сохраняя уже записанные сегменты до продолжения. */
+    fun pause(): Boolean {
+        val current = session ?: return false
+        if (closed || current.finished || current.paused || current.pausing) return false
+        if (!recordingState || current.switching || current.awaitingFinalize) return false
+        val active = current.recording ?: return false
+        current.recording = null
+        current.pausing = true
+        current.pausePending = true
+        current.awaitingFinalize = true
+        current.paused = true
+        recordingState = false
+        if (runCatching { active.stop() }.isFailure) {
+            current.recording = active
+            current.pausing = false
+            current.pausePending = false
+            current.awaitingFinalize = false
+            current.paused = false
+            recordingState = true
+            return false
+        }
+        return true
+    }
+
+    /** Продолжение после паузы: стартует новый сегмент, прошлые сохраняются для склейки. */
+    fun resume(): Boolean {
+        val current = session ?: return false
+        if (closed || current.finished || !current.paused) return false
+        if (current.pausing || current.pausePending || current.awaitingFinalize ||
+            current.switching || current.resumeAfterBind
+        ) return false
+        if (videoCapture == null) return false
+        current.paused = false
+        if (!start()) {
+            if (!current.finished) current.paused = true
+            return false
+        }
+        return true
     }
 
     fun finish(send: Boolean) {
@@ -281,58 +332,95 @@ class RoundVideoRecorder(private val context: Context) {
         if (current.finished) return
         current.finished = true
         current.sendOnFinalize = send
-        current.finishRequested = true
         val active = current.recording
-        if (active != null) {
-            current.recording = null
-            current.awaitingFinalize = send
-            val stopped = runCatching { active.stop() }.isSuccess
-            if (!stopped) {
-                current.awaitingFinalize = false
+        if (active == null) {
+            // Остановка уже запрошена (переворот камеры, пауза) и ждём Finalize:
+            // последний кусок ещё не в segments, поэтому отдаём результат только после Finalize.
+            if (current.switching || current.resumeAfterBind || current.pausing || current.awaitingFinalize) {
+                current.finishRequested = true
+                current.switching = false
+                switching = false
+                current.resumeAfterBind = false
+                current.pausing = false
+                current.pausePending = false
+                current.paused = false
+                recordingState = false
+                if (current.awaitingFinalize) return
                 val segs = current.segments.toList()
                 current.segments.clear()
                 if (send && segs.isNotEmpty()) {
                     deliver(current, segs, current.startedAt)
                 } else {
                     segs.forEach { it.delete() }
-                    if (send) current.onError(tr("Запись не удалась"))
+                    if (send) current.onTooShort()
                 }
+                if (previewView == null) unbindAll()
+                return
             }
-        } else if (current.switching || current.resumeAfterBind) {
+            if (current.pendingStart) {
+                current.pendingStart = false
+                recordingState = false
+                val segs = current.segments.toList()
+                current.segments.clear()
+                segs.forEach { it.delete() }
+                if (send) current.onCameraNotReady()
+                if (previewView == null) unbindAll()
+                return
+            }
+            val segs = current.segments.toList()
+            current.segments.clear()
+            recordingState = false
+            current.paused = false
+            current.pausing = false
+            current.pausePending = false
+            if (send && segs.isNotEmpty()) {
+                deliver(current, segs, current.startedAt)
+            } else {
+                segs.forEach { it.delete() }
+                if (send) current.onTooShort()
+            }
+            if (previewView == null) unbindAll()
+            return
+        }
+        if (current.switching || current.pausing) {
+            // stop() уже вызывался для смены камеры/паузы — не зовём его повторно.
+            current.recording = null
+            current.finishRequested = true
             current.switching = false
-            current.resumeAfterBind = false
             switching = false
+            current.resumeAfterBind = false
+            current.pausing = false
+            current.pausePending = false
+            current.paused = false
+            current.awaitingFinalize = true
+            recordingState = false
+            return
+        }
+        current.recording = null
+        current.finishRequested = true
+        current.awaitingFinalize = true
+        current.pausing = false
+        current.pausePending = false
+        current.paused = false
+        recordingState = false
+        if (runCatching { active.stop() }.isFailure) {
+            current.awaitingFinalize = false
             val segs = current.segments.toList()
             current.segments.clear()
             if (send && segs.isNotEmpty()) {
                 deliver(current, segs, current.startedAt)
             } else {
                 segs.forEach { it.delete() }
-                if (send) current.onTooShort()
-            }
-        } else if (current.pendingStart) {
-            current.pendingStart = false
-            if (send) current.onCameraNotReady()
-        } else {
-            val segs = current.segments.toList()
-            current.segments.clear()
-            if (send && segs.isNotEmpty()) {
-                deliver(current, segs, current.startedAt)
-            } else {
-                segs.forEach { it.delete() }
-                if (send) current.onTooShort()
+                if (send) current.onError(tr("Запись не удалась"))
             }
         }
-        recordingState = false
         if (previewView == null && !current.awaitingFinalize) unbindAll()
     }
 
     fun release() {
         closed = true
         val current = session
-        if (current != null && !current.finished &&
-            (current.recording != null || recordingState || current.pendingStart)
-        ) {
+        if (current != null && !current.finished && hasPendingWork(current)) {
             finish(send = false)
         }
         if (current == null || !current.awaitingFinalize) unbindAll()
@@ -344,11 +432,19 @@ class RoundVideoRecorder(private val context: Context) {
     fun flipCamera() {
         if (!cameraReady) return
         val current = session
-        if (recordingState && current?.recording != null && !current.switching) {
+        if (recordingState && current?.recording != null && !current.switching && !current.pausing) {
             current.switching = true
+            current.awaitingFinalize = true
             switching = true
-            runCatching { current.recording?.stop() }
+            if (runCatching { current.recording?.stop() }.isFailure) {
+                current.switching = false
+                current.awaitingFinalize = false
+                switching = false
+            }
         } else if (!recordingState) {
+            if (current != null && (current.pausing || current.pausePending || current.awaitingFinalize ||
+                    current.switching || current.resumeAfterBind)
+            ) return
             front = !front
             current?.onCameraUsed?.invoke(front)
             bindCamera()
@@ -450,8 +546,8 @@ class RoundVideoRecorder(private val context: Context) {
                 val message = tr("Не удалось включить камеру")
                 cameraError = message
                 val current = session
-                if (current != null) {
-                    current.finished = true
+                if (current != null && !current.finished) {
+                    finish(send = false)
                     current.onError(message)
                 }
             }
@@ -473,31 +569,8 @@ class RoundVideoRecorder(private val context: Context) {
         if (current !== session) {
             if (!event.hasError() && file.length() > 0) current.segments.add(file) else file.delete()
             if (current.sendOnFinalize && !current.delivered) {
-                if (current.segments.isNotEmpty()) {
-                    deliver(current, current.segments.toList(), current.startedAt)
-                } else {
-                    current.delivered = true
-                    current.onError(tr("Запись не удалась"))
-                }
-            } else {
-                current.segments.forEach { it.delete() }
-            }
-            return
-        }
-        current.awaitingFinalize = false
-        if (!event.hasError() && file.length() > 0) current.segments.add(file) else file.delete()
-        if (current.switching && !current.finishRequested) {
-            current.recording = null
-            current.resumeAfterBind = true
-            front = !front
-            current.onCameraUsed(front)
-            bindCamera()
-        } else {
-            current.switching = false
-            switching = false
-            val segs = current.segments.toList()
-            current.segments.clear()
-            if (current.sendOnFinalize && !current.delivered) {
+                val segs = current.segments.toList()
+                current.segments.clear()
                 if (segs.isNotEmpty()) {
                     deliver(current, segs, current.startedAt)
                 } else {
@@ -505,7 +578,66 @@ class RoundVideoRecorder(private val context: Context) {
                     current.onError(tr("Запись не удалась"))
                 }
             } else {
+                current.segments.forEach { it.delete() }
+                current.segments.clear()
+            }
+            return
+        }
+        current.awaitingFinalize = false
+        if (!event.hasError() && file.length() > 0) current.segments.add(file) else file.delete()
+        when {
+            current.finishRequested -> {
+                current.recording = null
+                current.switching = false
+                switching = false
+                current.resumeAfterBind = false
+                current.pausing = false
+                current.pausePending = false
+                current.paused = false
+                recordingState = false
+                val segs = current.segments.toList()
+                current.segments.clear()
+                if (current.sendOnFinalize && !current.delivered) {
+                    if (segs.isNotEmpty()) {
+                        deliver(current, segs, current.startedAt)
+                    } else {
+                        current.delivered = true
+                        current.onError(tr("Запись не удалась"))
+                    }
+                } else {
+                    segs.forEach { it.delete() }
+                }
+            }
+            current.switching -> {
+                current.recording = null
+                current.resumeAfterBind = true
+                front = !front
+                current.onCameraUsed(front)
+                bindCamera()
+            }
+            current.pausing -> {
+                current.recording = null
+                current.pausing = false
+                current.pausePending = false
+                current.paused = true
+            }
+            else -> {
+                val orphaned = current.recording != null
+                current.recording = null
+                current.switching = false
+                switching = false
+                current.resumeAfterBind = false
+                current.pausing = false
+                current.pausePending = false
+                current.paused = false
+                recordingState = false
+                val segs = current.segments.toList()
+                current.segments.clear()
                 segs.forEach { it.delete() }
+                if (orphaned && !current.finished) {
+                    current.finished = true
+                    current.onError(tr("Запись не удалась"))
+                }
             }
         }
         if (previewView == null || closed) unbindAll()

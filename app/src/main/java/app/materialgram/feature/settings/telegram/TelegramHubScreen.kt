@@ -8,13 +8,10 @@ import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.QuestionMark
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.VerifiedUser
 import app.materialgram.core.ui.component.AppDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.res.painterResource
-import app.materialgram.R
 import app.materialgram.core.i18n.Text
 import app.materialgram.core.ui.component.ReportErrorEffect
 import androidx.compose.runtime.Composable
@@ -28,6 +25,8 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withLink
+import app.materialgram.core.ui.icon.PremiumStarIcon
+import app.materialgram.core.ui.icon.StarsCoinIcon
 import app.materialgram.feature.settings.SettingsHomeViewModel
 import app.materialgram.feature.settings.SettingsPage
 import app.materialgram.feature.settings.component.SectionLabel
@@ -45,6 +44,7 @@ fun TelegramHubScreen(
     onGift: () -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
+    val ownPremium by viewModel.ownPremium.collectAsState()
     var askDialog by remember { mutableStateOf(false) }
 
     val openUrl = app.materialgram.core.ui.component.LocalOpenLink.current
@@ -56,8 +56,19 @@ fun TelegramHubScreen(
 
     SettingsPageColumn(contentPadding) {
         SettingGroup {
-            item { SettingRow("Telegram Premium", icon = Icons.Filled.Star, onClick = { onNavigate(SettingsPage.Premium) }) }
-            item { SettingRow("Звёзды Telegram", iconPainter = painterResource(R.drawable.ic_telegram_star), onClick = { onNavigate(SettingsPage.Stars) }) }
+            item {
+                SettingRow(
+                    "Telegram Premium",
+                    subtitle = when (ownPremium) {
+                        true -> "Подписка активна"
+                        false -> "Подписка не активна"
+                        null -> "Проверяем статус…"
+                    },
+                    icon = PremiumStarIcon,
+                    onClick = { onNavigate(SettingsPage.Premium) },
+                )
+            }
+            item { SettingRow("Звёзды Telegram", icon = StarsCoinIcon, onClick = { onNavigate(SettingsPage.Stars) }) }
             item { SettingRow("Telegram для бизнеса", icon = Icons.Filled.Storefront, onClick = { onNavigate(SettingsPage.Business) }) }
             item { SettingRow("Отправить подарок", icon = Icons.Filled.CardGiftcard, onClick = onGift) }
         }

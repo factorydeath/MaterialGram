@@ -395,6 +395,19 @@ fun ProfileScreen(
                 }) else null,
                 blocked = state.isBlocked,
                 onAdmin = onOpenAdmin?.let { open -> { open(details.chatId) } },
+                onShareOwn = if (details.isSelf) ({
+                    scope.launch {
+                        val url = viewModel.ownUserLink()
+                        if (url == null) {
+                            Toast.makeText(context, tr("Не удалось получить ссылку"), Toast.LENGTH_SHORT).show()
+                        } else {
+                            val send = Intent(Intent.ACTION_SEND)
+                                .setType("text/plain")
+                                .putExtra(Intent.EXTRA_TEXT, url)
+                            context.startActivity(Intent.createChooser(send, null))
+                        }
+                    }
+                }) else null,
                 onLeave = { confirmLeave = true },
             )
             val media = remember(state.shared) { state.shared.filter { it.media?.kind in MediaKinds } }
@@ -1062,6 +1075,7 @@ private fun actionsFor(
     onToggleBlock: (() -> Unit)? = null,
     blocked: Boolean = false,
     onAdmin: (() -> Unit)? = null,
+    onShareOwn: (() -> Unit)? = null,
     onLeave: () -> Unit,
 ): List<ProfileAction> {
     val edit = ProfileAction(Icons.Filled.Edit, tr("Изменить"), onEdit)
@@ -1096,12 +1110,13 @@ private fun actionsFor(
     }
     return when (details.kind) {
         ProfileKind.USER, ProfileKind.BOT -> if (details.isSelf) listOf(
-            ProfileAction(Icons.Filled.Bookmark, tr("Заметки"), onOpenChat),
+            ProfileAction(Icons.Filled.Bookmark, tr("Избранное"), onOpenChat),
             gift,
             edit,
         ) + (if (onEmojiStatus != null) listOf(ProfileAction(Icons.Filled.EmojiEmotions, tr("Статус"), onEmojiStatus)) else emptyList()) +
             (if (onAccentColor != null) listOf(ProfileAction(Icons.Filled.Palette, tr("Цвет профиля"), onAccentColor)) else emptyList()) +
-            (if (onPublicChats != null) listOf(ProfileAction(Icons.Filled.Campaign, tr("Мои каналы"), onPublicChats)) else emptyList())
+            (if (onPublicChats != null) listOf(ProfileAction(Icons.Filled.Campaign, tr("Мои каналы"), onPublicChats)) else emptyList()) +
+            (if (onShareOwn != null) listOf(ProfileAction(Icons.Filled.Share, tr("Ссылка"), onShareOwn)) else emptyList())
         else listOf(
             ProfileAction(Icons.Filled.ChatBubble, tr("Чат"), onOpenChat),
             ProfileAction(Icons.Filled.Call, tr("Звонок")) { if (details.kind == ProfileKind.BOT) dial() else onCall(false) },

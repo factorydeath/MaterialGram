@@ -77,7 +77,6 @@ import app.materialgram.feature.auth.ui.AuthViewModel
 import app.materialgram.feature.browser.ui.BrowserScreen
 import app.materialgram.feature.browser.instantview.InstantViewScreen
 import app.materialgram.feature.browser.instantview.isInstantViewHost
-import app.materialgram.feature.calls.ui.CallOverlay
 import app.materialgram.feature.chat.comments.navigation.commentsRoute
 import app.materialgram.feature.chat.ui.ChatOrTopics
 import app.materialgram.feature.groupadmin.ui.GroupAdminScreen
@@ -641,8 +640,6 @@ fun MaterialGramNavHost(container: AppContainer) {
                     onDismiss = { openedNftGift = null },
                 )
             }
-            // Звонок — самый верхний слой: свёрнутая панель должна быть видна и над мини-приложением.
-            CallOverlay(container.callManager, container.chatRepository)
         }
     }
 }

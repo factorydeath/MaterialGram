@@ -1,9 +1,8 @@
 package app.materialgram.feature.chat.data
 
-import androidx.core.content.edit
-
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -12,38 +11,44 @@ import java.util.concurrent.ConcurrentHashMap
  * приложения UI не знает локальный путь, пока снова не попросит файл. Индекс убирает
  * мигание «скачать» и лишние запросы для гифок, стикеров, фото и видео.
  *
- * Ключ — fileId в рамках аккаунта: у разных аккаунтов TDLib нумерация независима,
- * поэтому хранилище создаётся с именем каталога аккаунта.
+ * Ключ — постоянный идентификатор файла TDLib (`remote.uniqueId` / `remote.id`), а не
+ * числовой `file.id`: он уникален только в пределах запуска TDLib и после перезапуска
+ * может достаться другому файлу. Хранилище создаётся с именем каталога аккаунта.
  */
 internal class MediaPathStore(context: Context, accountDir: String) {
     private val prefs: SharedPreferences = context.applicationContext
         .getSharedPreferences("materialgram_media_paths_$accountDir", Context.MODE_PRIVATE)
-    private val paths = ConcurrentHashMap<Int, String>()
+    private val paths = ConcurrentHashMap<String, String>()
 
     init {
         val stored = prefs.all
         var dirty = false
-        for ((key, value) in stored) {
-            val id = key.toIntOrNull() ?: continue
+        for ((rawKey, value) in stored) {
+            // Старые записи по числовому fileId больше нельзя использовать: file.id меняется между запусками.
+            if (!rawKey.startsWith(KEY_PREFIX)) {
+                dirty = true
+                continue
+            }
+            val key = rawKey.removePrefix(KEY_PREFIX)
             val path = (value as? String)?.takeIf { it.isNotEmpty() && File(it).exists() }
-            if (path != null) paths[id] = path else dirty = true
+            if (key.isNotEmpty() && path != null) paths[key] = path else dirty = true
         }
         if (dirty || stored.size != paths.size) persist()
     }
 
     /** Путь к уже скачанному файлу; null, если файл удалён очисткой кэша. */
-    fun get(fileId: Int): String? = paths[fileId]?.takeIf { File(it).exists() }
+    fun get(fileKey: String): String? = paths[fileKey]?.takeIf { File(it).exists() }
 
-    fun put(fileId: Int, path: String) {
-        if (fileId == 0 || path.isEmpty()) return
-        val previous = paths.put(fileId, path)
+    fun put(fileKey: String, path: String) {
+        if (fileKey.isEmpty() || path.isEmpty()) return
+        val previous = paths.put(fileKey, path)
         if (previous == path) return
         if (paths.size > MAX_ENTRIES) {
             // Самые старые записи не нужны: TDLib всё равно отдаст файл по запросу.
             paths.keys.take(paths.size - MAX_ENTRIES).forEach { paths.remove(it) }
             persist()
         } else {
-            prefs.edit { putString(fileId.toString(), path) }
+            prefs.edit { putString(KEY_PREFIX + fileKey, path) }
         }
     }
 
@@ -63,11 +68,12 @@ internal class MediaPathStore(context: Context, accountDir: String) {
     private fun persist() {
         prefs.edit {
             clear()
-            paths.forEach { (id, path) -> putString(id.toString(), path) }
+            paths.forEach { (key, path) -> putString(KEY_PREFIX + key, path) }
         }
     }
 
     private companion object {
+        const val KEY_PREFIX = "uid:"
         const val MAX_ENTRIES = 2_000
     }
 }

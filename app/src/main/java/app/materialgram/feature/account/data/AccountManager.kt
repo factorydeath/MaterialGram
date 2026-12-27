@@ -178,6 +178,20 @@ class AccountManager(context: Context) {
     }
 
     /**
+     * Удаляет локальные данные активного аккаунта (базу TDLib и файлы) и пересобирает контейнер.
+     * Удаление выполняется в [flushPendingDeletes] после остановки TDLib, а не под работающим клиентом
+     * и не на главном потоке.
+     */
+    fun wipeActiveAccountDataAndReload() {
+        val current = _activeAccountId.value
+        deleteData(current)
+        updateAccounts { list ->
+            list.map { if (it.id == current) AccountEntry(id = current, name = "Новый аккаунт") else it }
+        }
+        applyAccountChange()
+    }
+
+    /**
      * Вызывать после успешного выхода из активного аккаунта (TDLib уже удалил его базу).
      * Если есть другие аккаунты — этот убирается из списка и активным становится первый из оставшихся,
      * иначе запись остаётся пустой и после перезапуска откроется экран входа. Затем приложение перезапускается.

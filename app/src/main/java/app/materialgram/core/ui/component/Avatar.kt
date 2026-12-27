@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.materialgram.core.i18n.safeInitial
 
 /** Круглая аватарка: картинка из файла TDLib, а пока её нет — первая буква названия. */
 @Composable
@@ -62,7 +63,7 @@ fun Avatar(
                     modifier = contentModifier,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Text(title.take(1).uppercase(), style = MaterialTheme.typography.titleMedium)
+                        Text(safeInitial(title), style = MaterialTheme.typography.titleMedium)
                     }
                 }
             }

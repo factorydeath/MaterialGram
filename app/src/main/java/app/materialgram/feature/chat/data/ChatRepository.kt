@@ -21,10 +21,15 @@ import app.materialgram.feature.badge.data.MaterialGramBanner
 import app.materialgram.feature.browser.instantview.InstantViewPage
 import app.materialgram.feature.browser.instantview.mapInstantView
 import dev.g000sha256.tdl.TdlResult
+import dev.g000sha256.tdl.dto.AuthorizationStateClosed
+import dev.g000sha256.tdl.dto.AuthorizationStateReady
 import dev.g000sha256.tdl.dto.BlockListMain
 import dev.g000sha256.tdl.dto.CallDiscardReasonDeclined
 import dev.g000sha256.tdl.dto.CallDiscardReasonMissed
 import dev.g000sha256.tdl.dto.Chat
+import dev.g000sha256.tdl.dto.ChatAvailableReactions
+import dev.g000sha256.tdl.dto.ChatAvailableReactionsAll
+import dev.g000sha256.tdl.dto.ChatAvailableReactionsSome
 import dev.g000sha256.tdl.dto.ChatListArchive
 import dev.g000sha256.tdl.dto.ChatListFolder
 import dev.g000sha256.tdl.dto.ChatListMain
@@ -68,6 +73,9 @@ import dev.g000sha256.tdl.dto.UpdateChatPhoto
 import dev.g000sha256.tdl.dto.UpdateChatPosition
 import dev.g000sha256.tdl.dto.UpdateChatReadInbox
 import dev.g000sha256.tdl.dto.UpdateChatReadOutbox
+import dev.g000sha256.tdl.dto.UpdateChatUnreadMentionCount
+import dev.g000sha256.tdl.dto.UpdateChatUnreadPollVoteCount
+import dev.g000sha256.tdl.dto.UpdateChatUnreadReactionCount
 import dev.g000sha256.tdl.dto.OptionValueString
 import dev.g000sha256.tdl.dto.InputInvoiceMessage
 import dev.g000sha256.tdl.dto.InputMessageLocation
@@ -219,11 +227,11 @@ import dev.g000sha256.tdl.dto.PollVoter
 import dev.g000sha256.tdl.dto.PublicForwardMessage
 import dev.g000sha256.tdl.dto.PublicForwardStory
 import dev.g000sha256.tdl.dto.Story
+import dev.g000sha256.tdl.dto.ReactionType
 import dev.g000sha256.tdl.dto.ReactionTypeCustomEmoji
 import dev.g000sha256.tdl.dto.ReactionTypeEmoji
 import dev.g000sha256.tdl.dto.ArchiveChatListSettings
 import dev.g000sha256.tdl.dto.ReactionTypePaid
-import dev.g000sha256.tdl.dto.ReactionType
 import dev.g000sha256.tdl.dto.SearchMessagesFilterAudio
 import dev.g000sha256.tdl.dto.SearchMessagesFilterEmpty
 import dev.g000sha256.tdl.dto.SearchMessagesFilterPinned
@@ -264,6 +272,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.withLock
@@ -371,10 +380,16 @@ class ChatRepository(
 
     private val _ownUserId = MutableStateFlow(0L)
 
-    /** Название чата для UI: чат с самим собой («Избранное») называется «Заметки». */
+    private val _ownPremium = MutableStateFlow<Boolean?>(null)
+    /** Реальный Telegram Premium текущего пользователя из TDLib; null — статус ещё не получен. */
+    val ownPremium: StateFlow<Boolean?> = _ownPremium.asStateFlow()
+
+    /** Название чата для UI: чат с самим собой («Избранное») называется как в Telegram — «Избранное». */
     private fun dev.g000sha256.tdl.dto.Chat.displayTitle(): String {
         val me = _ownUserId.value
-        return if (me != 0L && (type as? ChatTypePrivate)?.userId == me) tr("Заметки") else title
+        return app.materialgram.core.i18n.safeForDisplay(
+            if (me != 0L && (type as? ChatTypePrivate)?.userId == me) tr("Избранное") else title,
+        )
     }
     /** Id текущего пользователя (0, пока не известен). */
     val ownUserId: StateFlow<Long> = _ownUserId.asStateFlow()
@@ -482,6 +497,9 @@ class ChatRepository(
         val lastReadOutboxId: Long = 0L,
         val emojiStatusId: Long = 0L,
         val draftText: String = "",
+        val unreadMentionCount: Int = 0,
+        val unreadReactionCount: Int = 0,
+        val unreadPollVoteCount: Int = 0,
     )
 
     private fun EmojiStatus?.customEmojiId(): Long = when (val t = this?.type) {
@@ -501,6 +519,8 @@ class ChatRepository(
 
     /** Состояния файлов по отдельным потокам: обновление одного файла не будит весь список чатов/сообщений. */
     private val fileFlows = ConcurrentHashMap<Int, MutableStateFlow<FileState>>()
+    /** Постоянный ключ файла для каждого fileId в текущем запуске TDLib. */
+    private val fileKeys = ConcurrentHashMap<Int, String>()
     /** Текущий максимальный приоритет активной загрузки для дедупликации повторных запросов. */
     private val inFlightDownloads = ConcurrentHashMap<Int, Int>()
 
@@ -508,13 +528,18 @@ class ChatRepository(
         // Не очищаем всё разом: иначе живые экраны потеряют свои подписки на обновления.
         if (fileFlows.size > 8192) {
             fileFlows.entries.removeAll { it.value.subscriptionCount.value == 0 }
+            fileKeys.keys.removeAll { it !in fileFlows.keys }
         }
-        return fileFlows.getOrPut(fileId) {
-            // Сразу отдаём сохранённый путь: гифки, стикеры и медиа не мигают кнопкой «скачать».
-            val cachedPath = mediaPaths.get(fileId)
-            MutableStateFlow(if (cachedPath != null) FileState(path = cachedPath) else FileState())
-        }
+        return fileFlows.getOrPut(fileId) { MutableStateFlow(FileState()) }
     }
+
+    /**
+     * Постоянный ключ файла для кэша путей. Числовой file.id живёт только до перезапуска TDLib,
+     * поэтому хранить путь по нему между запусками нельзя — иначе аватарка другого файла
+     * (например, сервисного чата Telegram) подставится под новым id.
+     */
+    private fun fileCacheKey(file: TdFile): String? =
+        file.remote.uniqueId.takeIf { it.isNotEmpty() } ?: file.remote.id.takeIf { it.isNotEmpty() }
 
     private inline fun <T> Flow<T>.collectSafe(tag: String, crossinline block: suspend (T) -> Unit) {
         scope.launch(updateDispatcher) {
@@ -683,6 +708,38 @@ class ChatRepository(
         publish()
     }
 
+    private fun applyChatUnreadMention(update: UpdateChatUnreadMentionCount) {
+        chatStates.update { map ->
+            val state = map[update.chatId] ?: return@update map
+            map + (update.chatId to state.copy(unreadMentionCount = update.unreadMentionCount))
+        }
+        publish()
+    }
+
+    private fun applyChatUnreadReaction(update: UpdateChatUnreadReactionCount) {
+        chatStates.update { map ->
+            val state = map[update.chatId] ?: return@update map
+            map + (update.chatId to state.copy(unreadReactionCount = update.unreadReactionCount))
+        }
+        publish()
+    }
+
+    private fun applyChatUnreadPollVote(update: UpdateChatUnreadPollVoteCount) {
+        chatStates.update { map ->
+            val state = map[update.chatId] ?: return@update map
+            map + (update.chatId to state.copy(unreadPollVoteCount = update.unreadPollVoteCount))
+        }
+        publish()
+    }
+
+    private fun updateChatState(chatId: Long, transform: (ChatState) -> ChatState) {
+        chatStates.update { map ->
+            val state = map[chatId] ?: return@update map
+            map + (chatId to transform(state))
+        }
+        publish()
+    }
+
     private suspend fun applyChatReadOutbox(update: UpdateChatReadOutbox) {
         chatStates.update { map ->
             val state = map[update.chatId] ?: return@update map
@@ -796,6 +853,9 @@ class ChatRepository(
             lastReadOutboxId = chat.lastReadOutboxMessageId,
             emojiStatusId = chat.emojiStatus.customEmojiId(),
             draftText = chat.draftMessage.previewText(),
+            unreadMentionCount = chat.unreadMentionCount,
+            unreadReactionCount = chat.unreadReactionCount,
+            unreadPollVoteCount = chat.unreadPollVoteCount,
         )
     }
 
@@ -818,6 +878,23 @@ class ChatRepository(
     }
 
     fun start() {
+        client.userUpdates.collectSafe("userUpdates") { update ->
+            val user = update.user
+            if (_ownUserId.value == 0L) refreshOwnPremium()
+            if (user.id == _ownUserId.value) _ownPremium.value = user.isPremium
+        }
+        scope.launch(updateDispatcher) {
+            telegram.authState.filterNotNull().collect { state ->
+                when (state) {
+                    is AuthorizationStateReady -> refreshOwnPremium()
+                    is AuthorizationStateClosed -> {
+                        _ownUserId.value = 0L
+                        _ownPremium.value = null
+                    }
+                    else -> Unit
+                }
+            }
+        }
         client.savedMessagesTopicUpdates.collectSafe("savedTopics") { update ->
             savedTopicRaw[update.topic.id] = update.topic
             _savedTopicsVersion.value++
@@ -909,6 +986,27 @@ class ChatRepository(
                 return@collectSafe
             }
             applyChatReadInbox(update)
+        }
+        client.chatUnreadMentionCountUpdates.collectSafe("chatUnreadMention") { update ->
+            if (!chatStates.value.containsKey(update.chatId)) {
+                bufferChatUpdate(update.chatId) { applyChatUnreadMention(update) }
+                return@collectSafe
+            }
+            applyChatUnreadMention(update)
+        }
+        client.chatUnreadReactionCountUpdates.collectSafe("chatUnreadReaction") { update ->
+            if (!chatStates.value.containsKey(update.chatId)) {
+                bufferChatUpdate(update.chatId) { applyChatUnreadReaction(update) }
+                return@collectSafe
+            }
+            applyChatUnreadReaction(update)
+        }
+        client.chatUnreadPollVoteCountUpdates.collectSafe("chatUnreadPollVote") { update ->
+            if (!chatStates.value.containsKey(update.chatId)) {
+                bufferChatUpdate(update.chatId) { applyChatUnreadPollVote(update) }
+                return@collectSafe
+            }
+            applyChatUnreadPollVote(update)
         }
         client.newMessageUpdates.collectSafe("newMessage") { update ->
             // Изменение цены платных сообщений приходит служебным сообщением — кэш надо сбросить.
@@ -1581,6 +1679,7 @@ class ChatRepository(
         ).getOrThrow()
         withContext(Dispatchers.IO) {
             if (everything) {
+                fileKeys.clear()
                 fileFlows.values.forEach { it.value = FileState() }
             } else {
                 mediaPaths.pruneMissing()
@@ -1647,10 +1746,13 @@ class ChatRepository(
     /** Запоминает состояние файла; не затирает уже известный путь устаревшими данными из старого сообщения. */
     private fun track(file: TdFile?) {
         if (file == null) return
+        val key = fileCacheKey(file)
         val completedPath = if (file.local.isDownloadingCompleted) file.local.path.takeIf { it.isNotEmpty() } else null
-        if (completedPath != null) mediaPaths.put(file.id, completedPath)
+        if (completedPath != null && key != null) mediaPaths.put(key, completedPath)
+        // После перезапуска TDLib локальный путь берём из индекса по постоянному ключу файла.
+        val path = completedPath ?: key?.let { mediaPaths.get(it) }
         val new = FileState(
-            path = completedPath,
+            path = path,
             downloaded = file.local.downloadedSize,
             total = sizeOf(file),
             active = file.local.isDownloadingActive,
@@ -1659,7 +1761,10 @@ class ChatRepository(
         )
         val flow = fileFlow(file.id)
         val old = flow.value
-        if (old != new && !(new.path == null && old.path != null)) {
+        val previousKey = if (key != null) fileKeys.put(file.id, key) else fileKeys[file.id]
+        val sameFile = key == null || previousKey == null || previousKey == key
+        // Если TDLib переиспользовал fileId под другой файл, старый путь обязательно сбрасываем.
+        if (old != new && (!sameFile || new.path != null || old.path == null)) {
             flow.value = new
         }
     }
@@ -1742,6 +1847,9 @@ class ChatRepository(
             canDeleteForAll = chat.canBeDeletedForAllUsers,
             paidMessageStars = paidStars,
             emojiStatusId = statusId,
+            unreadMentions = chat.unreadMentionCount,
+            unreadReactions = chat.unreadReactionCount,
+            unreadPollVotes = chat.unreadPollVoteCount,
         )
     }.getOrDefault(ChatInfo(title = getChatTitle(chatId)))
 
@@ -2289,13 +2397,13 @@ class ChatRepository(
     }
 
     /** Отправляет в чат статус «печатает…» (с учётом темы форума). */
-    suspend fun sendTyping(chatId: Long) {
+    suspend fun sendTyping(chatId: Long, cancel: Boolean = false) {
         runCatching {
             client.sendChatAction(
                 chatId = chatId,
                 topicId = topicParam(chatId),
                 businessConnectionId = "",
-                action = ChatActionTyping(),
+                action = if (cancel) ChatActionCancel() else ChatActionTyping(),
             ).getOrThrow()
         }
     }
@@ -2636,6 +2744,24 @@ class ChatRepository(
         }
     }
 
+    /** Отмечает все упоминания в чате прочитанными (readAllChatMentions). */
+    suspend fun readAllChatMentions(chatId: Long) {
+        client.readAllChatMentions(chatId = chatId).getOrThrow()
+        updateChatState(chatId) { it.copy(unreadMentionCount = 0) }
+    }
+
+    /** Отмечает все реакции на сообщения пользователя прочитанными (readAllChatReactions). */
+    suspend fun readAllChatReactions(chatId: Long) {
+        client.readAllChatReactions(chatId = chatId).getOrThrow()
+        updateChatState(chatId) { it.copy(unreadReactionCount = 0) }
+    }
+
+    /** Отмечает все голоса в опросах пользователя прочитанными (readAllChatPollVotes). */
+    suspend fun readAllChatPollVotes(chatId: Long) {
+        client.readAllChatPollVotes(chatId = chatId).getOrThrow()
+        updateChatState(chatId) { it.copy(unreadPollVoteCount = 0) }
+    }
+
     private fun prepareAvatar(file: TdFile) {
         track(file)
         if (!file.local.isDownloadingCompleted) download(file.id, priority = 1)
@@ -2707,6 +2833,9 @@ class ChatRepository(
             deletedMessages = runCatching { deletedMessages(chatId).size }.getOrDefault(0),
         )
     }
+
+    /** HTTPS-ссылка на профиль текущего пользователя (getUserLink). */
+    suspend fun ownUserLink(): String = client.getUserLink().getOrThrow().url
 
     /** Данные для экрана профиля чата [chatId] (пользователь, группа или канал). */
     suspend fun loadProfileDetails(chatId: Long): ProfileDetails {
@@ -3017,6 +3146,62 @@ class ChatRepository(
     suspend fun availableReactions(chatId: Long, messageId: Long): List<String> =
         availableReactionsInfo(chatId, messageId).emojis
 
+    /** Текущие настройки реакций чата (ChatAvailableReactions). */
+    suspend fun loadChatReactions(chatId: Long): ChatReactionsConfig {
+        val chat = client.getChat(chatId = chatId).getOrThrow()
+        return when (val available = chat.availableReactions) {
+            is ChatAvailableReactionsAll -> ChatReactionsConfig(
+                all = true,
+                emojis = emptyList(),
+                maxReactionCount = available.maxReactionCount,
+            )
+            is ChatAvailableReactionsSome -> {
+                val raw = available.reactions.orEmpty().filterNotNull()
+                ChatReactionsConfig(
+                    all = false,
+                    emojis = raw.mapNotNull { (it as? ReactionTypeEmoji)?.emoji },
+                    maxReactionCount = available.maxReactionCount,
+                    customEmojiIds = raw.mapNotNull { (it as? ReactionTypeCustomEmoji)?.customEmojiId },
+                    paidReaction = raw.any { it is ReactionTypePaid },
+                )
+            }
+        }
+    }
+
+    /** Меняет набор реакций чата (setChatAvailableReactions); пустой список при all = false отключает реакции. */
+    suspend fun saveChatReactions(chatId: Long, config: ChatReactionsConfig) {
+        val max = config.maxReactionCount.coerceIn(1, 11)
+        val available: ChatAvailableReactions = if (config.all) {
+            ChatAvailableReactionsAll(maxReactionCount = max)
+        } else {
+            val reactions = buildList<ReactionType> {
+                if (config.paidReaction) add(ReactionTypePaid())
+                config.emojis.distinct().forEach { add(ReactionTypeEmoji(emoji = it)) }
+                config.customEmojiIds.distinct().forEach { add(ReactionTypeCustomEmoji(customEmojiId = it)) }
+            }
+            ChatAvailableReactionsSome(
+                reactions = reactions.toTypedArray(),
+                maxReactionCount = max,
+            )
+        }
+        client.setChatAvailableReactions(chatId = chatId, availableReactions = available).getOrThrow()
+    }
+
+    /** Эмодзи для выбора реакций чата: активные из TDLib плюс базовый набор. */
+    suspend fun availableChatReactionEmojis(chatId: Long): List<String> {
+        val remote = runCatching {
+            val chat = client.getChat(chatId = chatId).getOrThrow()
+            val messageId = chat.lastMessage?.id ?: 0L
+            if (messageId == 0L) return@runCatching emptyList()
+            val result = client.getMessageAvailableReactions(chatId = chatId, messageId = messageId, rowSize = 25).getOrThrow()
+            (result.topReactions.orEmpty().filterNotNull() +
+                    result.recentReactions.orEmpty().filterNotNull() +
+                    result.popularReactions.orEmpty().filterNotNull())
+                .mapNotNull { (it.type as? ReactionTypeEmoji)?.emoji }
+        }.getOrDefault(emptyList())
+        return (remote + DefaultReactionEmojis).distinct()
+    }
+
     /** Вид чата (личный, группа, канал); при ошибке считается личным. */
     suspend fun chatKind(chatId: Long): ChatKind {
         kindCache[chatId]?.let { return it }
@@ -3054,37 +3239,19 @@ class ChatRepository(
     ) {
         val finalText = text
         val effectiveEmojis = customEmojis
-        var messageId = messageId
-        // Сразу после отправки TDLib иногда ещё не успевает синхронизировать сообщение
-        // с серверной историей. В этот короткий момент editMessageText может вернуть
-        // message_not_found. Повторяем только эту временную ошибку.
-        var last: Throwable? = null
-        repeat(4) { attempt ->
-            try {
-                messageId = realId(messageId)
-                client.editMessageText(
-                    chatId = chatId,
-                    messageId = messageId,
-                    replyMarkup = null,
-                    inputMessageContent = InputMessageText(
-                        text = buildFormattedText(finalText, emptyMap(), effectiveEmojis, emptyList()),
-                        linkPreviewOptions = null,
-                        clearDraft = false,
-                    ),
-                ).getOrThrow()
-                return
-            } catch (e: Throwable) {
-                last = e
-                android.util.Log.w("MaterialGramEdit", "editText failed chat=$chatId id=$messageId mapped=${sentIdMap.containsKey(messageId)} attempt=$attempt: ${e.message}")
-                val message = e.message.orEmpty().lowercase()
-                val temporaryNotFound = message.contains("message_not_found") ||
-                        message.contains("message not found") ||
-                        message.contains("message-not-found")
-                if (!temporaryNotFound || attempt == 3) throw e
-                delay(250L * (attempt + 1))
-            }
+        val formatted = buildFormattedText(finalText, emptyMap(), effectiveEmojis, emptyList())
+        retryTemporaryMessageNotFound(chatId, "editText", messageId) { targetId ->
+            client.editMessageText(
+                chatId = chatId,
+                messageId = targetId,
+                replyMarkup = null,
+                inputMessageContent = InputMessageText(
+                    text = formatted,
+                    linkPreviewOptions = null,
+                    clearDraft = false,
+                ),
+            ).getOrThrow()
         }
-        throw last ?: IllegalStateException(tr("Не удалось изменить сообщение"))
     }
 
     /** Меняет подпись к медиа-сообщению (фото, видео, документ, аудио, голосовое). */
@@ -3096,21 +3263,41 @@ class ChatRepository(
     ) {
         val finalText = text
         val effectiveEmojis = customEmojis
-        var id = messageId
+        val formatted = buildFormattedText(finalText, emptyMap(), effectiveEmojis, emptyList())
+        retryTemporaryMessageNotFound(chatId, "editCaption", messageId) { targetId ->
+            client.editMessageCaption(
+                chatId = chatId,
+                messageId = targetId,
+                replyMarkup = null,
+                caption = formatted,
+                showCaptionAboveMedia = false,
+            ).getOrThrow()
+        }
+    }
+
+    /**
+     * Сразу после отправки TDLib иногда ещё не успевает синхронизировать сообщение
+     * с серверной историей. В этот короткий момент правка может вернуть
+     * message_not_found. Повторяем только эту временную ошибку.
+     */
+    private suspend fun retryTemporaryMessageNotFound(
+        chatId: Long,
+        operation: String,
+        messageId: Long,
+        action: suspend (Long) -> Unit,
+    ) {
         var last: Throwable? = null
         repeat(4) { attempt ->
+            val targetId = realId(messageId)
             try {
-                id = realId(id)
-                client.editMessageCaption(
-                    chatId,
-                    id,
-                    null,
-                    buildFormattedText(finalText, emptyMap(), effectiveEmojis, emptyList()),
-                    false,
-                ).getOrThrow()
+                action(targetId)
                 return
             } catch (e: Throwable) {
                 last = e
+                android.util.Log.w(
+                    "MaterialGramEdit",
+                    "$operation failed chat=$chatId id=$messageId realId=$targetId mapped=${sentIdMap.containsKey(messageId)} attempt=$attempt: ${e.message}",
+                )
                 val message = e.message.orEmpty().lowercase()
                 val temporaryNotFound = message.contains("message_not_found") ||
                         message.contains("message not found") ||
@@ -3878,6 +4065,7 @@ class ChatRepository(
     suspend fun loadProfile(): ProfileItem {
         val me = client.getMe().getOrThrow()
         _ownUserId.value = me.id
+        _ownPremium.value = me.isPremium
         val avatar = me.profilePhoto?.big ?: me.profilePhoto?.small
         if (avatar != null) {
             track(avatar)
@@ -3974,8 +4162,17 @@ class ChatRepository(
         miniThumb = null,
     )
 
+    /** Перечитывает данные текущего пользователя из TDLib и обновляет [ownPremium]. */
+    suspend fun refreshOwnPremium(): Boolean? = runCatching { client.getMe().getOrThrow() }
+        .onSuccess { me ->
+            _ownUserId.value = me.id
+            _ownPremium.value = me.isPremium
+        }
+        .getOrNull()
+        ?.isPremium
+
     /** true, если у текущего пользователя подключён Telegram Premium. */
-    suspend fun isPremium(): Boolean = runCatching { client.getMe().getOrThrow().isPremium }.getOrDefault(false)
+    suspend fun isPremium(): Boolean = refreshOwnPremium() ?: false
 
     /** Число активных сеансов («Устройства») или null, если получить не удалось. */
     suspend fun activeSessionsCount(): Int? =
@@ -4218,6 +4415,9 @@ class ChatRepository(
                 lastMessageEmojis = state.lastMessage?.emojis.orEmpty(),
                 emojiStatusId = state.emojiStatusId,
                 draftText = state.draftText,
+                unreadMentionCount = state.unreadMentionCount,
+                unreadReactionCount = state.unreadReactionCount,
+                unreadPollVoteCount = state.unreadPollVoteCount,
             )
         }
         _chats.value = all.filter { it.order != 0L }.sortedByDescending { it.order }
@@ -5210,19 +5410,21 @@ class ChatRepository(
         client.getAvailableGifts().getOrThrow()
             .gifts.orEmpty()
             .filterNotNull()
-            .map { item ->
-                val g = item.gift
-                val limits = g.overallLimits
-                GiftCatalogItem(
-                    id = g.id,
-                    sticker = mapSticker(g.sticker),
-                    starCount = g.starCount,
-                    isPremium = g.isPremium,
-                    isLimited = limits != null,
-                    remainingCount = limits?.remainingCount,
-                    upgradeStarCount = g.upgradeStarCount,
-                    title = item.title,
-                )
+            .mapNotNull { item ->
+                runCatching {
+                    val g = item.gift
+                    val limits = g.overallLimits
+                    GiftCatalogItem(
+                        id = g.id,
+                        sticker = mapSticker(g.sticker),
+                        starCount = g.starCount,
+                        isPremium = g.isPremium,
+                        isLimited = limits != null,
+                        remainingCount = limits?.remainingCount,
+                        upgradeStarCount = g.upgradeStarCount,
+                        title = app.materialgram.core.i18n.safeForDisplay(item.title),
+                    )
+                }.getOrNull()
             }
     }
 
@@ -5249,33 +5451,35 @@ class ChatRepository(
             limit = 60,
         ).getOrThrow().gifts.orEmpty().filterNotNull()
         raw.mapNotNull { entry ->
-            when (val g = entry.gift) {
-                is SentGiftRegular -> ReceivedGiftItem(
-                    receivedGiftId = entry.receivedGiftId,
-                    title = tr("Подарок"),
-                    senderName = if (entry.isPrivate) null else senderLabel(entry.senderId),
-                    text = entry.text.text,
-                    sticker = mapSticker(g.gift.sticker),
-                    starCount = g.gift.starCount,
-                    number = entry.uniqueGiftNumber,
-                    isUpgraded = false,
-                    isPrivate = entry.isPrivate,
-                    date = entry.date,
-                )
-                is SentGiftUpgraded -> ReceivedGiftItem(
-                    receivedGiftId = entry.receivedGiftId,
-                    title = g.gift.title,
-                    senderName = if (entry.isPrivate) null else senderLabel(entry.senderId),
-                    text = entry.text.text,
-                    sticker = mapSticker(g.gift.model.sticker),
-                    starCount = 0L,
-                    number = g.gift.number,
-                    totalUpgraded = g.gift.totalUpgradedCount,
-                    isUpgraded = true,
-                    isPrivate = entry.isPrivate,
-                    date = entry.date,
-                )
-            }
+            runCatching {
+                when (val g = entry.gift) {
+                    is SentGiftRegular -> ReceivedGiftItem(
+                        receivedGiftId = entry.receivedGiftId,
+                        title = tr("Подарок"),
+                        senderName = if (entry.isPrivate) null else senderLabel(entry.senderId),
+                        text = app.materialgram.core.i18n.safeForDisplay(entry.text.text),
+                        sticker = mapSticker(g.gift.sticker),
+                        starCount = g.gift.starCount,
+                        number = entry.uniqueGiftNumber,
+                        isUpgraded = false,
+                        isPrivate = entry.isPrivate,
+                        date = entry.date,
+                    )
+                    is SentGiftUpgraded -> ReceivedGiftItem(
+                        receivedGiftId = entry.receivedGiftId,
+                        title = app.materialgram.core.i18n.safeForDisplay(g.gift.title),
+                        senderName = if (entry.isPrivate) null else senderLabel(entry.senderId),
+                        text = app.materialgram.core.i18n.safeForDisplay(entry.text.text),
+                        sticker = mapSticker(g.gift.model.sticker),
+                        starCount = 0L,
+                        number = g.gift.number,
+                        totalUpgraded = g.gift.totalUpgradedCount,
+                        isUpgraded = true,
+                        isPrivate = entry.isPrivate,
+                        date = entry.date,
+                    )
+                }
+            }.getOrNull()
         }
     }
 
@@ -5379,6 +5583,11 @@ class ChatRepository(
         client.clearAllDraftMessages(excludeSecretChats = false).getOrThrow()
         drafts.clearAll()
         cloudDrafts.clear()
+    }
+
+    /** Удаляет пользователя из списка контактов (removeContacts). */
+    suspend fun removeContact(userId: Long) {
+        client.removeContacts(userIds = longArrayOf(userId)).getOrThrow()
     }
 
     /** Добавляет контакт по номеру телефона и открывает с ним чат, если он зарегистрирован. */

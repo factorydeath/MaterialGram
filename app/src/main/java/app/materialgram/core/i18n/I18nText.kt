@@ -39,7 +39,7 @@ fun Text(
     style: TextStyle = LocalTextStyle.current,
 ) {
     M3Text(
-        text = tr(text), modifier = modifier, color = color, fontSize = fontSize, fontStyle = fontStyle,
+        text = safeForDisplay(tr(text)), modifier = modifier, color = color, fontSize = fontSize, fontStyle = fontStyle,
         fontWeight = fontWeight, fontFamily = fontFamily, letterSpacing = letterSpacing,
         textDecoration = textDecoration, textAlign = textAlign, lineHeight = lineHeight, overflow = overflow,
         softWrap = softWrap, maxLines = maxLines, minLines = minLines, onTextLayout = onTextLayout, style = style,

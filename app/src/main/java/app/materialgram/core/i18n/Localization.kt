@@ -115,8 +115,20 @@ object Localization {
     }
 
     private fun apply(code: String) {
-        table = resolve(code, 0)
         currentCode = code
+        if (code == SOURCE) {
+            table = emptyMap()
+            return
+        }
+        // Чтение и разбор JSON (до нескольких мегабайт) не должны блокировать главный поток:
+        // до загрузки tr() отдаёт русские оригиналы, затем Compose перерисует экран.
+        table = emptyMap()
+        loader.launch {
+            val loaded = resolve(code, 0)
+            withContext(Dispatchers.Main.immediate) {
+                if (currentCode == code) table = loaded
+            }
+        }
     }
 
     // ---------- хранилище ----------

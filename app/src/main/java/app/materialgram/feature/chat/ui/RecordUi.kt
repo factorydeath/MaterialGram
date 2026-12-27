@@ -34,9 +34,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -91,7 +92,11 @@ internal fun RecordPanel(
         ),
         label = "recordDotPulse",
     )
-    val dotColor = if (recording.cancelled) scheme.error else Color(0xFFE53935)
+    val dotColor = when {
+        recording.cancelled -> scheme.error
+        recording.paused -> scheme.primary
+        else -> Color(0xFFE53935)
+    }
     var appeared by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { appeared = true }
     val enter by animateFloatAsState(
@@ -121,7 +126,7 @@ internal fun RecordPanel(
                         .graphicsLayer {
                             scaleX = enter
                             scaleY = enter
-                            alpha = enter * if (recording.cancelled) 1f else pulse
+                            alpha = enter * if (recording.cancelled || recording.paused) 1f else pulse
                         }
                         .clip(CircleShape)
                         .background(dotColor),
@@ -152,6 +157,12 @@ internal fun RecordPanel(
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                    recording.paused -> Text(
+                        tr("Пауза"),
+                        color = scheme.primary,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
                     )
                     recording.locked -> Text(
                         tr("Отмена"),
@@ -192,7 +203,7 @@ internal fun RecordPanel(
     }
 }
 
-/** Круглая кнопка записи поверх композера: волны, иконка, замок и подсказка. */
+/** Круглая кнопка записи поверх композера: волны, иконка, замок/пауза и подсказка. */
 @Composable
 internal fun RecordCircleOverlay(
     recording: RecordingUi,
@@ -201,13 +212,15 @@ internal fun RecordCircleOverlay(
     rootOrigin: Offset,
     onSend: () -> Unit,
     onCancel: () -> Unit,
+    onTogglePause: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
     val size = 132.dp
-    val sizePx = with(density) { size.toPx() }
-    val x = centerInRoot.x - rootOrigin.x - sizePx / 2f
-    val y = centerInRoot.y - rootOrigin.y - sizePx / 2f
+    val containerSize = 160.dp
+    val containerPx = with(density) { containerSize.toPx() }
+    val x = centerInRoot.x - rootOrigin.x - containerPx / 2f
+    val y = centerInRoot.y - rootOrigin.y - containerPx / 2f
     var showLockHint by remember { mutableStateOf(true) }
     var appeared by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -215,8 +228,8 @@ internal fun RecordCircleOverlay(
         delay(2600)
         showLockHint = false
     }
-    LaunchedEffect(recording.locked, recording.cancelled) {
-        if (recording.locked || recording.cancelled) showLockHint = false
+    LaunchedEffect(recording.locked, recording.cancelled, recording.paused) {
+        if (recording.locked || recording.cancelled || recording.paused) showLockHint = false
     }
     val controlsEnter by animateFloatAsState(
         targetValue = if (appeared) 1f else 0f,
@@ -226,20 +239,50 @@ internal fun RecordCircleOverlay(
     Box(
         modifier = modifier
             .offset { IntOffset(x.roundToInt(), y.roundToInt()) }
-            .size(size)
-            .pointerInput(recording.locked, recording.cancelled) {
-                detectTapGestures {
-                    if (recording.cancelled) onCancel() else if (recording.locked) onSend()
-                }
-            },
+            .size(containerSize),
         contentAlignment = Alignment.Center,
     ) {
-        RecordCircle(recording = recording, amplitude = amplitude, modifier = Modifier.fillMaxSize())
-        if (!recording.cancelled) {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .pointerInput(recording.locked, recording.cancelled) {
+                    detectTapGestures {
+                        if (recording.cancelled) onCancel() else if (recording.locked) onSend()
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            RecordCircle(recording = recording, amplitude = amplitude, modifier = Modifier.fillMaxSize())
+        }
+        if (recording.locked && !recording.cancelled) {
             Box(
                 Modifier
                     .align(Alignment.TopCenter)
-                    .offset(y = (-34).dp + 10.dp * (1f - recording.lockProgress.coerceIn(0f, 1f)))
+                    .size(36.dp)
+                    .graphicsLayer {
+                        scaleX = controlsEnter
+                        scaleY = controlsEnter
+                        alpha = controlsEnter
+                    }
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        if (recording.paused) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.5f),
+                    )
+                    .clickable(role = Role.Button, onClick = onTogglePause),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (recording.paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                    contentDescription = if (recording.paused) tr("Продолжить") else tr("Пауза"),
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        } else if (!recording.cancelled) {
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = 10.dp * (1f - recording.lockProgress.coerceIn(0f, 1f)))
                     .size(36.dp)
                     .graphicsLayer {
                         scaleX = controlsEnter
@@ -251,7 +294,7 @@ internal fun RecordCircleOverlay(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    if (recording.locked) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                    Icons.Filled.LockOpen,
                     contentDescription = tr("Закрепить запись"),
                     tint = Color.White,
                     modifier = Modifier.size(18.dp),
@@ -259,10 +302,10 @@ internal fun RecordCircleOverlay(
             }
         }
         AnimatedVisibility(
-            visible = showLockHint && !recording.locked && !recording.cancelled,
+            visible = showLockHint && !recording.locked && !recording.cancelled && !recording.paused,
             enter = fadeIn(tween(150)),
             exit = fadeOut(tween(200)),
-            modifier = Modifier.align(Alignment.TopCenter).offset(y = (-78).dp),
+            modifier = Modifier.align(Alignment.TopCenter).offset(y = (-34).dp),
         ) {
             Surface(
                 shape = RoundedCornerShape(10.dp),
@@ -323,7 +366,13 @@ private fun RecordCircle(
             val center = Offset(size.width / 2f, size.height / 2f)
             val baseRadius = 41.dp.toPx()
             val level = amplitude().coerceIn(0f, 1f)
-            val waveAlpha = (if (recording.cancelled) slide else 1f) * wavesEnter
+            val waveAlpha = (
+                when {
+                    recording.cancelled -> slide
+                    recording.paused -> 0f
+                    else -> 1f
+                }
+                ) * wavesEnter
             if (waveAlpha > 0.01f) {
                 drawBlob(
                     center = center,

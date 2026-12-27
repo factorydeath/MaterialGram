@@ -127,9 +127,11 @@ fun GiftStickerPreview(
     val showTgs = path != null && sticker.format == StickerFmt.TGS && (animated || still == null)
     val showWebm = path != null && sticker.format == StickerFmt.WEBM && animated
     Box(modifier, contentAlignment = Alignment.Center) {
-        if (still != null && !showTgs && !showWebm) {
+        // Превью/эмодзи рисуем и под TGS: если битый Lottie-файл не отрисуется,
+        // пользователь увидит запасную картинку, а не пустое место.
+        if (still != null && !showWebm) {
             Image(still, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        } else if (!showTgs && !showWebm && sticker.emoji.isNotEmpty()) {
+        } else if (!showWebm && sticker.emoji.isNotEmpty()) {
             Text(sticker.emoji, fontSize = 36.sp)
         }
         if (showTgs) {
