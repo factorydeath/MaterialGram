@@ -63,6 +63,17 @@ class ContactsViewModel(private val repository: ChatRepository) : ViewModel() {
         }
     }
 
+    fun removeContact(userId: Long) {
+        viewModelScope.launch {
+            try {
+                repository.removeContact(userId)
+                refresh()
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
     fun clearError() = _state.update { it.copy(error = null) }
 
     fun fileState(fileId: Int): Flow<FileState> = repository.fileState(fileId)

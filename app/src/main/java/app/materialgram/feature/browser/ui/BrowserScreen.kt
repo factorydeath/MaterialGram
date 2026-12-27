@@ -77,7 +77,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -89,17 +88,12 @@ import app.materialgram.core.ui.component.LocalOpenLink
 import app.materialgram.core.ui.component.httpsOnly
 import app.materialgram.core.ui.component.isTelegramUrl
 import app.materialgram.core.ui.component.openExternally
-import app.materialgram.core.ui.glass.LocalGlass
-import app.materialgram.core.ui.glass.backdropSource
-import app.materialgram.core.ui.glass.glass
-import app.materialgram.core.ui.glass.glassTopBar
-import app.materialgram.core.ui.glass.rememberBackdropState
 
 /**
- * Встроенный браузер на WebView. Страница рисуется на весь экран, а верхняя и нижняя панели —
- * стеклянные: под ними содержимое страницы размывается (как в списке чатов и в чате).
+ * Встроенный браузер на WebView. Страница занимает область между верхней и нижней панелями:
+ * так WebView не перекрывается полупрозрачными слоями и не дёргается при перерисовке/зуме.
  * Доступ к файлам, камере, микрофону и геолокации страницам закрыт, загрузки уходят во внешнее приложение.
- * Ссылки Telegram (t.me, tg://) уходят в клиент, остальные схемы (tel, mailto, intent, market и т.п.) — системе.
+ * Ссылки Telegram (t.me, tg://) уходят в клиент, безопасные схемы (https/http, tel, mailto, geo, tg) — системе.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -119,8 +113,6 @@ fun BrowserScreen(initialUrl: String, onClose: () -> Unit) {
     var bottomBarPx by remember { mutableIntStateOf(0) }
     val topBarDp = with(density) { topBarPx.toDp() }
     val bottomBarDp = with(density) { bottomBarPx.toDp() }
-    val insetTopState = rememberUpdatedState(topBarDp.value.toInt())
-    val insetBottomState = rememberUpdatedState(bottomBarDp.value.toInt())
 
     // Ссылки Telegram внутри страницы открываем средствами приложения (разбор через TDLib), а не в самом WebView.
     val openLinkInApp by rememberUpdatedState(LocalOpenLink.current)
@@ -166,7 +158,8 @@ fun BrowserScreen(initialUrl: String, onClose: () -> Unit) {
                             true
                         }
                         scheme in BlockedSchemes || scheme.isEmpty() -> true
-                        // tel:, mailto:, sms:, geo:, market:, whatsapp: и прочие схемы приложений — системе, но только по тапу пользователя.
+                        // tel:, mailto:, geo: и другие разрешённые схемы — системе, но только по тапу пользователя;
+                        // остальные (intent-подобные, файловые и т.п.) отсекает allowlist в openExternally.
                         else -> {
                             if (request.hasGesture()) openExternally(context, raw)
                             true
@@ -181,15 +174,10 @@ fun BrowserScreen(initialUrl: String, onClose: () -> Unit) {
                     canForward = view.canGoForward()
                 }
 
-                override fun onPageCommitVisible(view: WebView, pageUrl: String?) {
-                    applyPageInsets(view, insetTopState.value, insetBottomState.value)
-                }
-
                 override fun onPageFinished(view: WebView, pageUrl: String?) {
                     if (pageUrl != null) url = pageUrl
                     canBack = view.canGoBack()
                     canForward = view.canGoForward()
-                    applyPageInsets(view, insetTopState.value, insetBottomState.value)
                 }
 
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, err: WebResourceError) {
@@ -203,7 +191,11 @@ fun BrowserScreen(initialUrl: String, onClose: () -> Unit) {
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView, newProgress: Int) {
-                    progress = newProgress
+                    // Прогресс приходит очень часто; обновляем состояние только заметными шагами,
+                    // чтобы не перерисовывать весь экран браузера на каждом проценте загрузки.
+                    if (newProgress == 0 || newProgress == 100 || kotlin.math.abs(newProgress - progress) >= 5) {
+                        progress = newProgress
+                    }
                 }
 
                 override fun onReceivedTitle(view: WebView, newTitle: String?) {
@@ -219,8 +211,6 @@ fun BrowserScreen(initialUrl: String, onClose: () -> Unit) {
     }
 
     LaunchedEffect(web) { web.loadUrl(httpsOnly(url)) }
-    // Панели поменяли размер (поворот, жесты навигации) — обновляем отступы уже открытой страницы.
-    LaunchedEffect(web, topBarPx, bottomBarPx) { applyPageInsets(web, insetTopState.value, insetBottomState.value) }
     DisposableEffect(web) {
         onDispose {
             web.stopLoading()
@@ -234,22 +224,19 @@ fun BrowserScreen(initialUrl: String, onClose: () -> Unit) {
     val secure = url.startsWith("https://", ignoreCase = true)
     val loading = progress in 1..99
     val scheme = MaterialTheme.colorScheme
-
-    val backdrop = rememberBackdropState()
-    val glass = LocalGlass.current
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Surface(Modifier.fillMaxSize(), color = scheme.surface) {
         Box(Modifier.fillMaxSize()) {
-            // Страница и экран ошибки — «источник» для размытия: именно их копия просвечивает под панелями.
-            Box(Modifier.fillMaxSize().backdropSource(backdrop)) {
+            // WebView получает ровно свободную область между панелями: без записи его кадров в слой
+            // размытия и без JS-инъекций отступов (именно они вызывали мигание и лаги на страницах).
+            Box(Modifier.fillMaxSize().padding(top = topBarDp, bottom = bottomBarDp)) {
                 AndroidView(factory = { web }, modifier = Modifier.fillMaxSize())
                 error?.let { message ->
                     Surface(Modifier.fillMaxSize(), color = scheme.surface) {
                         Column(
                             Modifier
                                 .fillMaxSize()
-                                .padding(top = topBarDp, bottom = bottomBarDp)
                                 .padding(32.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
@@ -286,7 +273,7 @@ fun BrowserScreen(initialUrl: String, onClose: () -> Unit) {
                     Modifier
                         .fillMaxWidth()
                         .onSizeChanged { topBarPx = it.height }
-                        .glassTopBar(backdrop, glass, tint = scheme.surfaceContainer),
+                        .background(scheme.surfaceContainer),
                 ) {
                     Row(
                         Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
@@ -348,13 +335,13 @@ fun BrowserScreen(initialUrl: String, onClose: () -> Unit) {
                 }
             }
 
-            // Нижняя панель: единое стекло — кнопки и системная навигация составляют одно целое, без отдельной «таблетки».
+            // Нижняя панель: плотная подложка, чтобы кнопки не сливались с содержимым страницы.
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .onSizeChanged { bottomBarPx = it.height }
-                    .glass(backdrop, glass, RectangleShape, tint = scheme.surfaceContainer),
+                    .background(scheme.surfaceContainer),
             ) {
                 Row(
                     Modifier
@@ -388,27 +375,6 @@ fun BrowserScreen(initialUrl: String, onClose: () -> Unit) {
 private val BlockedSchemes = setOf(
     "file", "content", "javascript", "data", "blob", "about", "view-source", "filesystem", "chrome", "chrome-extension",
 )
-
-/**
- * Страница сдвигает свой контент на высоту панелей: тогда начало и конец страницы видны целиком,
- * а при прокрутке содержимое уходит под размытые панели. Единицы — CSS-пиксели (с поправкой на масштаб страницы).
- */
-private fun applyPageInsets(view: WebView, topDp: Int, bottomDp: Int) {
-    if (topDp <= 0 && bottomDp <= 0) return
-    val js = """
-        (function() {
-            var k = (screen.width > 0 && window.innerWidth > 0) ? window.innerWidth / screen.width : 1;
-            var s = document.getElementById('yg-insets');
-            if (!s) {
-                s = document.createElement('style');
-                s.id = 'yg-insets';
-                (document.head || document.documentElement).appendChild(s);
-            }
-            s.textContent = 'html{box-sizing:border-box !important;padding-top:' + ($topDp * k) + 'px !important;padding-bottom:' + ($bottomDp * k) + 'px !important;}';
-        })();
-    """.trimIndent()
-    view.evaluateJavascript(js, null)
-}
 
 /** intent://... со страницы: открываем подходящее приложение, а если его нет — запасную https-ссылку из самой intent-ссылки. */
 private fun openIntentUri(context: Context, view: WebView, raw: String) {

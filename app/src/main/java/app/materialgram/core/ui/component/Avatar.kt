@@ -32,6 +32,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.materialgram.core.i18n.safeInitial
 
 /** «Цветочная» форма Expressive для аватарок с непросмотренными историями. */
 @Composable
@@ -110,7 +111,7 @@ fun Avatar(
                     modifier = contentModifier,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Text(title.take(1).uppercase(), style = MaterialTheme.typography.titleMedium)
+                        Text(safeInitial(title), style = MaterialTheme.typography.titleMedium)
                     }
                 }
             }

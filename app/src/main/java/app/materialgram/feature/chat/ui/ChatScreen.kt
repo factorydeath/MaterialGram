@@ -98,6 +98,7 @@ import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.filled.AddReaction
+import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
@@ -112,6 +113,7 @@ import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.GifBox
 import androidx.compose.material.icons.filled.Image
@@ -126,6 +128,7 @@ import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Poll
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
@@ -471,6 +474,11 @@ fun ChatScreen(
         )
     }
 
+    // Статус «печатает…» у собеседника: отправляем с троттлингом при вводе и сбрасываем при очистке.
+    LaunchedEffect(draftValue.text) {
+        if (draftValue.text.isNotBlank()) viewModel.notifyTyping() else viewModel.cancelTyping()
+    }
+
     val latestDraft by rememberUpdatedState(
         ChatDraft(
             text = draftValue.text,
@@ -535,6 +543,7 @@ fun ChatScreen(
     fun finishSend(ok: Boolean, sent: String) {
         if (!ok || draftValue.text != sent) return
         setDraftText("")
+        viewModel.cancelTyping()
         pendingEmojis = emptyList()
         botCommandsOpen = false
         mode = ComposerMode.Idle
@@ -597,7 +606,15 @@ fun ChatScreen(
     var voiceSeconds by remember { mutableIntStateOf(0) }
     // Голосовое, запущенное кнопкой в панели вложений: не привязано к пальцу, Pill сразу с кнопками.
     var voiceTapMode by remember { mutableStateOf(false) }
+    var voicePaused by remember { mutableStateOf(false) }
+    var voiceSlideProgress by remember { mutableFloatStateOf(1f) }
+    var voiceDragUpPx by remember { mutableFloatStateOf(0f) }
     val voiceDragging = voiceHold == HOLD_ACTIVE || voiceHold == HOLD_LOCKED || voiceHold == HOLD_CANCELLED
+    val voiceCancelToProgress by animateFloatAsState(
+        targetValue = if (voiceHold == HOLD_LOCKED) 1f else 0f,
+        animationSpec = tween(300, easing = FastOutSlowInEasing),
+        label = "voiceCancelToProgress",
+    )
     var voiceLevel by remember { mutableFloatStateOf(0f) }
     // Живая волна: небольшая задержка опроса достаточна для плавной картинки и не грузит микрофон.
     LaunchedEffect(voiceHold) {
@@ -616,6 +633,8 @@ fun ChatScreen(
     var roundHold by remember { mutableStateOf(HOLD_NONE) } // зажатие кнопки кружка
     var roundAuto by remember { mutableStateOf(false) } // окно открыто зажатием: запись стартует сама
     var roundMode by remember { mutableStateOf(false) } // кнопка отправки в режиме кружка, а не голосового
+    var roundSlideProgress by remember { mutableFloatStateOf(1f) }
+    var roundDragUpPx by remember { mutableFloatStateOf(0f) }
     val cameraPrefs by settings.camera.collectAsState()
 
     /** Завершение записи: `send` — отправить результат, иначе отменить и удалить файл. */
@@ -624,6 +643,9 @@ fun ChatScreen(
             val hold = voiceHold
             voiceHold = HOLD_NONE
             voiceTapMode = false
+            voicePaused = false
+            voiceSlideProgress = 1f
+            voiceDragUpPx = 0f
             if (hold != HOLD_CANCELLED && send) {
                 voiceRecorder.stop()?.let { (path, seconds) ->
                     scope.launch { viewModel.sendVoice(path, seconds) }
@@ -655,7 +677,11 @@ fun ChatScreen(
                 focusManager.clearFocus()
                 keyboard?.hide()
                 voiceSeconds = 0
-                voiceHold = HOLD_ACTIVE
+                voicePaused = false
+                voiceSlideProgress = 1f
+                voiceDragUpPx = 0f
+                // Из панели вложений/после выдачи разрешения запись сразу закреплена и с кнопками.
+                voiceHold = if (voiceTapMode) HOLD_LOCKED else HOLD_ACTIVE
                 haptics(Haptics.Kind.Tick)
             } else {
                 voiceTapMode = false
@@ -664,12 +690,21 @@ fun ChatScreen(
     }
     startVoiceRef = startVoiceTap
 
+    // Запуск записи кружка без удержания (из меню вложений или после выдачи разрешений):
+    // сразу в закреплённом режиме, с кнопками удалить/пауза/отправить.
+    val startRoundTap = {
+        focusManager.clearFocus()
+        keyboard?.hide()
+        roundAuto = true
+        roundSlideProgress = 1f
+        roundDragUpPx = 0f
+        roundHold = HOLD_LOCKED
+        roundOpen = true
+        haptics(Haptics.Kind.Tick)
+    }
     val roundPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result[Manifest.permission.RECORD_AUDIO] != false && result[Manifest.permission.CAMERA] != false) {
-            // Клавиатура не должна остаться открытой под панелью записи.
-            focusManager.clearFocus()
-            keyboard?.hide()
-            roundOpen = true
+            startRoundTap()
         } else {
             Toast.makeText(context, tr("Нужны доступ к камере и микрофону"), Toast.LENGTH_SHORT).show()
         }
@@ -678,13 +713,7 @@ fun ChatScreen(
     val openRound = {
         val needed = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         val granted = needed.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
-        roundAuto = false
-        roundHold = HOLD_NONE
-        if (granted) {
-            focusManager.clearFocus()
-            keyboard?.hide()
-            roundOpen = true
-        } else roundPermissions.launch(needed)
+        if (granted) startRoundTap() else roundPermissions.launch(needed)
     }
     // Зажатие кнопки кружка: сразу открываем окно и пишем. Если разрешений нет — просим, дальше обычное окно.
     val onRoundHoldStart = {
@@ -694,6 +723,8 @@ fun ChatScreen(
             focusManager.clearFocus()
             keyboard?.hide()
             roundAuto = true
+            roundSlideProgress = 1f
+            roundDragUpPx = 0f
             roundHold = HOLD_ACTIVE
             roundOpen = true
             haptics(Haptics.Kind.Tick)
@@ -705,23 +736,38 @@ fun ChatScreen(
             roundPermissions.launch(needed)
         }
     }
-    val onRoundHoldDrag = { dx: Float, dy: Float ->
+    val onRoundHoldDrag = drag@{ dx: Float, dy: Float ->
+        val dm = context.resources.displayMetrics
+        val distPx = minOf(dm.widthPixels * 0.35f, 140f * dm.density)
+        val lockPx = 57f * dm.density
         when (roundHold) {
-            HOLD_ACTIVE -> when {
-                dy < -(48 * context.resources.displayMetrics.density) -> {
+            HOLD_ACTIVE -> {
+                val up = (-dy).coerceAtLeast(0f)
+                roundDragUpPx = up
+                val slideP = (1f + dx / distPx).coerceIn(0f, 1f)
+                roundSlideProgress = slideP
+                // Как в Telegram: закреп не срабатывает, если палец сильно уведён влево (progress < 0.7).
+                if (up >= lockPx && slideP >= 0.7f) {
                     roundHold = HOLD_LOCKED
+                    roundSlideProgress = 1f
+                    roundDragUpPx = 0f
                     haptics(Haptics.Kind.Confirm)
-                }
-                dx < -(96 * context.resources.displayMetrics.density) -> {
+                } else if (slideP < 0.45f) {
                     roundHold = HOLD_CANCELLED
                     haptics(Haptics.Kind.Reject)
                 }
             }
             // Пока палец на экране, отмену можно «развернуть» обратно к записи.
-            HOLD_CANCELLED -> if (dx > -(48 * context.resources.displayMetrics.density)) {
-                roundHold = HOLD_ACTIVE
-                haptics(Haptics.Kind.Tick)
+            HOLD_CANCELLED -> {
+                val slideP = (1f + dx / distPx).coerceIn(0f, 1f)
+                roundSlideProgress = slideP
+                roundDragUpPx = (-dy).coerceAtLeast(0f)
+                if (slideP > 0.55f) {
+                    roundHold = HOLD_ACTIVE
+                    haptics(Haptics.Kind.Tick)
+                }
             }
+            else -> Unit
         }
     }
     val onRoundHoldRelease = {
@@ -731,13 +777,18 @@ fun ChatScreen(
         }
     }
 
-    LaunchedEffect(voiceDragging) { // таймер и автоотправка на пределе длины (60 с)
-        if (voiceDragging) {
-            while (voiceHold != HOLD_NONE && voiceHold != HOLD_CANCELLED) {
-                kotlinx.coroutines.delay(1000)
-                voiceSeconds++
-                if (voiceSeconds >= 60) finishVoice(true)
+    LaunchedEffect(voiceDragging, voicePaused) { // таймер без пауз и автоотправка на пределе длины (60 с)
+        if (!voiceDragging || voiceHold == HOLD_NONE) return@LaunchedEffect
+        // Цикл не выходим при HOLD_CANCELLED: пока палец на экране, отмену можно отменить свайпом назад.
+        while (voiceHold != HOLD_NONE) {
+            val activeMs = voiceRecorder.activeMs()
+            voiceSeconds = (activeMs / 1000L).toInt()
+            if (activeMs >= 60_000L) {
+                // На пределе длины в состоянии отмены запись именно отменяем, а не отправляем.
+                finishVoice(voiceHold != HOLD_CANCELLED)
+                break
             }
+            kotlinx.coroutines.delay(50)
         }
     }
 
@@ -870,22 +921,38 @@ fun ChatScreen(
     val glass = LocalGlass.current
     val density = LocalDensity.current
 
-    // Пороги свайпов записи в пикселях: вверх — 48.dp (закреп), влево — 96.dp (отмена).
-    val voiceLockPx = with(density) { 48.dp.toPx() }
-    val voiceCancelPx = with(density) { 96.dp.toPx() }
+    // Метрики жеста записи как в Telegram: вверх 57 dp — закреп, влево до 35% ширины (≤140 dp) — отмена.
+    val voiceLockPx = with(density) { 57.dp.toPx() }
+    val voiceDistPx = minOf(context.resources.displayMetrics.widthPixels * 0.35f, with(density) { 140.dp.toPx() })
     // Свайп во время записи: вверх — закрепить (палец можно убрать), влево — подготовить отмену.
     val onVoiceDrag = { dx: Float, dy: Float ->
-        if (voiceHold == HOLD_ACTIVE) {
-            when {
-                dy < -voiceLockPx -> {
+        when (voiceHold) {
+            HOLD_ACTIVE -> {
+                val up = (-dy).coerceAtLeast(0f)
+                voiceDragUpPx = up
+                val slideP = (1f + dx / voiceDistPx).coerceIn(0f, 1f)
+                voiceSlideProgress = slideP
+                // Как в Telegram: закреп не срабатывает, если палец сильно уведён влево (progress < 0.7).
+                if (up >= voiceLockPx && slideP >= 0.7f) {
                     voiceHold = HOLD_LOCKED
+                    voiceSlideProgress = 1f
+                    voiceDragUpPx = 0f
                     haptics(Haptics.Kind.Confirm)
-                }
-                dx < -voiceCancelPx -> {
+                } else if (slideP < 0.45f) {
                     voiceHold = HOLD_CANCELLED
                     haptics(Haptics.Kind.Reject)
                 }
             }
+            HOLD_CANCELLED -> {
+                val slideP = (1f + dx / voiceDistPx).coerceIn(0f, 1f)
+                voiceSlideProgress = slideP
+                voiceDragUpPx = (-dy).coerceAtLeast(0f)
+                if (slideP > 0.55f) {
+                    voiceHold = HOLD_ACTIVE
+                    haptics(Haptics.Kind.Tick)
+                }
+            }
+            else -> Unit
         }
     }
     // Палец отпущен: обычное удержание — отправить, закреплённое — продолжаем, отмена — скрыть и удалить.
@@ -894,6 +961,15 @@ fun ChatScreen(
             HOLD_ACTIVE -> finishVoice(true)
             HOLD_CANCELLED -> finishVoice(false)
             else -> Unit // после закрепа запись продолжается: завершает Pill или повторное нажатие микрофона
+        }
+    }
+    val toggleVoicePause = {
+        if (voiceHold == HOLD_LOCKED) {
+            if (voicePaused) {
+                if (voiceRecorder.resume()) voicePaused = false
+            } else if (voiceRecorder.pause()) {
+                voicePaused = true
+            }
         }
     }
     var topBarPx by remember { mutableIntStateOf(0) }
@@ -1105,6 +1181,12 @@ fun ChatScreen(
                     overflowOpen = overflowOpen,
                     onOverflow = { overflowOpen = it },
                     onSearch = { searchOpen = true },
+                    unreadMentions = state.unreadMentions,
+                    unreadReactions = state.unreadReactions,
+                    unreadPollVotes = state.unreadPollVotes,
+                    onReadAllMentions = viewModel::readAllMentions,
+                    onReadAllReactions = viewModel::readAllReactions,
+                    onReadAllPollVotes = viewModel::readAllPollVotes,
                     onScheduled = if (state.isSecret) null else ({
                         viewModel.refreshScheduled()
                         scheduledSheetOpen = true
@@ -1144,23 +1226,6 @@ fun ChatScreen(
                 !state.canSendMessages -> ReadOnlyBar()
 
                 else -> Column {
-                    // Пилюля записи голосового: вместо поля ввода — индикатор, таймер и кнопки завершения.
-                    AnimatedVisibility(
-                        visible = voiceDragging,
-                        enter = fadeIn(tween(140)) + expandVertically(spring(dampingRatio = 0.82f, stiffness = 520f)) + scaleIn(initialScale = 0.94f),
-                        exit = fadeOut(tween(110)) + shrinkVertically(tween(160)),
-                    ) {
-                        VoiceRecordingBar(
-                            seconds = voiceSeconds,
-                            level = voiceLevel,
-                            locked = voiceHold == HOLD_LOCKED || voiceHold == HOLD_CANCELLED,
-                            tapMode = voiceTapMode,
-                            cancelled = voiceHold == HOLD_CANCELLED,
-                            onSend = { finishVoice(true) },
-                            onCancel = { finishVoice(false) },
-                        )
-                    }
-
                     val commandMatches = remember(draftValue.text, state.botCommands, botCommandsOpen) {
                         when {
                             state.botCommands.isEmpty() -> emptyList()
@@ -1335,10 +1400,14 @@ fun ChatScreen(
                             )
                         },
                         voiceRecording = voiceDragging,
+                        voiceSeconds = voiceSeconds,
+                        voiceSlideProgress = voiceSlideProgress,
+                        voiceCancelToProgress = voiceCancelToProgress,
+                        voiceTrash = voiceHold == HOLD_CANCELLED,
+                        onVoiceCancelClick = { finishVoice(false) },
                         onVoicePress = startVoiceTap,
                         onVoiceDrag = onVoiceDrag,
                         onVoiceRelease = onVoiceRelease,
-                        onRoundClick = openRound,
                         onRoundHoldStart = onRoundHoldStart,
                         onRoundHoldDrag = onRoundHoldDrag,
                         onRoundHoldRelease = onRoundHoldRelease,
@@ -1381,7 +1450,12 @@ fun ChatScreen(
                             // текст, эмодзи и режим ответа/правки остаются.
                             scope.launch {
                                 val ok = when (target) {
-                                    is ComposerMode.Edit -> viewModel.editAwait(target.message.id, raw, customEmojis = emojis)
+                                    is ComposerMode.Edit -> viewModel.editAwait(
+                                        target.message.id,
+                                        raw,
+                                        customEmojis = emojis,
+                                        isCaption = target.message.media != null,
+                                    )
                                     is ComposerMode.Reply -> viewModel.sendAwait(
                                         raw,
                                         replyToId = target.message.id,
@@ -1403,7 +1477,12 @@ fun ChatScreen(
                             haptics(Haptics.Kind.Confirm)
                             scope.launch {
                                 val ok = when (target) {
-                                    is ComposerMode.Edit -> viewModel.editAwait(target.message.id, raw, customEmojis = emojis)
+                                    is ComposerMode.Edit -> viewModel.editAwait(
+                                        target.message.id,
+                                        raw,
+                                        customEmojis = emojis,
+                                        isCaption = target.message.media != null,
+                                    )
                                     is ComposerMode.Reply -> viewModel.sendAwait(
                                         raw,
                                         replyToId = target.message.id,
@@ -1560,8 +1639,31 @@ fun ChatScreen(
             }
         }
 
+        // Оверлей записи голосового: круг и контролы поверх стеклянной панели (внутри imePadding).
+        if (voiceDragging) {
+            Box(
+                Modifier.align(Alignment.BottomEnd)
+                    .fillMaxWidth()
+                    .padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 10.dp),
+            ) {
+                TelegramRecordingSurface(
+                    amplitude = voiceLevel,
+                    recording = voiceDragging,
+                    locked = voiceHold == HOLD_LOCKED,
+                    paused = voicePaused,
+                    slideProgress = voiceSlideProgress,
+                    cancelToProgress = voiceCancelToProgress,
+                    dragUpPx = voiceDragUpPx,
+                    canceledByGesture = voiceHold == HOLD_CANCELLED,
+                    videoMode = false,
+                    onPauseClick = toggleVoicePause,
+                    onSendClick = { finishVoice(true) },
+                )
+            }
+        }
+
         ScrollDownFab(
-            visible = !atBottom,
+            visible = !atBottom && !voiceDragging,
             onClick = { scope.launch { listState.animateScrollToItem(0) } },
             modifier = Modifier.align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = with(density) { bottomBarPx.toDp() } + 12.dp),
@@ -1590,21 +1692,24 @@ fun ChatScreen(
                     roundOpen = false
                     roundHold = HOLD_NONE
                     roundAuto = false
+                    roundSlideProgress = 1f
+                    roundDragUpPx = 0f
                     scope.launch { viewModel.sendVideoNote(path, seconds, length) }
                     haptics(Haptics.Kind.Confirm)
                 },
-                onDismiss = { roundOpen = false; roundHold = HOLD_NONE; roundAuto = false },
-                autoStart = roundAuto,
-                hold = roundHold,
-                camera = cameraPrefs,
-                sendScope = scope,
-                bottomPadding = with(density) { bottomBarPx.toDp() },
-                onSwitchToVoice = {
+                onDismiss = {
                     roundOpen = false
                     roundHold = HOLD_NONE
                     roundAuto = false
-                    roundMode = false
+                    roundSlideProgress = 1f
+                    roundDragUpPx = 0f
                 },
+                autoStart = roundAuto,
+                hold = roundHold,
+                slideProgress = roundSlideProgress,
+                dragUpPx = roundDragUpPx,
+                camera = cameraPrefs,
+                sendScope = scope,
             )
         }
     }
@@ -1748,10 +1853,13 @@ fun ChatScreen(
         val senderUid = m.senderUserId
         val canModSender = !m.isOutgoing && !m.isService && senderUid != null && senderUid != 0L
         val watchingSender = senderUid != null && "${viewModel.chatId}:$senderUid" in typingWatch.watched
+        val captionEditable = m.media != null &&
+                m.media.kind != MediaKind.STICKER && m.media.kind != MediaKind.VIDEO_NOTE
         MessageMenu(
             message = m,
             isRead = (state.readAt[m.id] ?: 0) > 0,
-            canEdit = m.isOutgoing && m.media == null && m.poll == null && m.location == null && !m.isService,
+            canEdit = m.isOutgoing && (m.media == null || captionEditable) && m.poll == null &&
+                    m.location == null && !m.isService,
             canSave = albumMedia.any { !it.locked },
             canShadowBan = canModSender,
             canWatchTyping = canModSender && state.isGroup,
@@ -2173,6 +2281,12 @@ private fun ChatTopBar(
     overflowOpen: Boolean,
     onOverflow: (Boolean) -> Unit,
     onSearch: () -> Unit,
+    unreadMentions: Int = 0,
+    unreadReactions: Int = 0,
+    unreadPollVotes: Int = 0,
+    onReadAllMentions: () -> Unit = {},
+    onReadAllReactions: () -> Unit = {},
+    onReadAllPollVotes: () -> Unit = {},
     onScheduled: (() -> Unit)? = null,
     onClearHistory: (() -> Unit)? = null,
 ) {
@@ -2251,6 +2365,27 @@ private fun ChatTopBar(
                     leadingIcon = { Icon(Icons.Filled.Search, null) },
                     onClick = { onOverflow(false); onSearch() },
                 )
+                if (unreadMentions > 0) {
+                    DropdownMenuItem(
+                        text = { Text(tr("Прочитать упоминания ({0})", unreadMentions)) },
+                        leadingIcon = { Icon(Icons.Filled.AlternateEmail, null) },
+                        onClick = { onOverflow(false); onReadAllMentions() },
+                    )
+                }
+                if (unreadReactions > 0) {
+                    DropdownMenuItem(
+                        text = { Text(tr("Прочитать реакции ({0})", unreadReactions)) },
+                        leadingIcon = { Icon(Icons.Filled.Favorite, null) },
+                        onClick = { onOverflow(false); onReadAllReactions() },
+                    )
+                }
+                if (unreadPollVotes > 0) {
+                    DropdownMenuItem(
+                        text = { Text(tr("Прочитать голоса ({0})", unreadPollVotes)) },
+                        leadingIcon = { Icon(Icons.Filled.Poll, null) },
+                        onClick = { onOverflow(false); onReadAllPollVotes() },
+                    )
+                }
                 if (onScheduled != null) {
                     DropdownMenuItem(
                         text = { Text("Запланированные") },
@@ -2949,6 +3084,12 @@ private fun MessageRow(
                                         onLockedClick = if (media.locked) ({ onBuyPaidMedia(m.id, media) }) else null,
                                         // Время отправки кружка — всегда снаружи круга (под ним), не перекрывается краями.
                                         timeLabel = if (media.kind == MediaKind.VIDEO_NOTE) metaTime else null,
+                                        // Кружок в процессе отправки/загрузки: кольцо прогресса и повтор при ошибке.
+                                        sending = m.sending,
+                                        failed = m.failed,
+                                        canRetry = m.canRetry,
+                                        sendError = m.sendError,
+                                        onRetry = if (media.kind == MediaKind.VIDEO_NOTE) ({ viewModel.resend(m.id) }) else null,
                                     )
                                     if (bareMedia && media.kind != MediaKind.VIDEO_NOTE) {
                                         MediaMetaBadge(
@@ -3601,10 +3742,14 @@ private fun Composer(
     botMenu: app.materialgram.feature.chat.data.BotMenu? = null,
     onOpenBotMenu: (app.materialgram.feature.chat.data.BotMenu) -> Unit = {},
     voiceRecording: Boolean = false,
+    voiceSeconds: Int = 0,
+    voiceSlideProgress: Float = 1f,
+    voiceCancelToProgress: Float = 0f,
+    voiceTrash: Boolean = false,
+    onVoiceCancelClick: () -> Unit = {},
     onVoicePress: () -> Unit = {},
     onVoiceDrag: (Float, Float) -> Unit = { _, _ -> },
     onVoiceRelease: () -> Unit = {},
-    onRoundClick: () -> Unit = {},
     onRoundHoldStart: () -> Unit = {},
     onRoundHoldDrag: (Float, Float) -> Unit = { _, _ -> },
     onRoundHoldRelease: () -> Unit = {},
@@ -3734,6 +3879,22 @@ private fun Composer(
                 Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
+                if (voiceRecording) {
+                    Box(
+                        Modifier.weight(1f).height(ComposerHeight),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        TelegramRecordingPanel(
+                            seconds = voiceSeconds,
+                            slideProgress = voiceSlideProgress,
+                            cancelToProgress = voiceCancelToProgress,
+                            dotTrash = voiceTrash,
+                            onCancelClick = onVoiceCancelClick,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Spacer(Modifier.size(8.dp))
+                } else {
                 if (botMenu != null) {
                     FilledIconButton(
                         onClick = { onOpenBotMenu(botMenu) },
@@ -3879,6 +4040,7 @@ private fun Composer(
                 )
 
                 Spacer(Modifier.size(8.dp))
+                }
 
                 // Отправить / голосовое / кружок. Переключение голосовое ↔ кружок — как у тайлов быстрых настроек:
                 // круг превращается в скруглённый квадрат (пружина), цвет перетекает, иконка гаснет и появляется заново.
@@ -3944,7 +4106,6 @@ private fun Composer(
                 val pressR by rememberUpdatedState(onRoundHoldStart)
                 val dragR by rememberUpdatedState(onRoundHoldDrag)
                 val releaseR by rememberUpdatedState(onRoundHoldRelease)
-                val tapR by rememberUpdatedState(onRoundClick)
                 val modeChangeR by rememberUpdatedState(onRoundModeChange)
                 val holdGesture = if (kind == ComposerButtonKind.Voice || kind == ComposerButtonKind.Round) {
                     val isRound = kind == ComposerButtonKind.Round
@@ -3961,8 +4122,8 @@ private fun Composer(
                                 val event = if (!recording) withTimeoutOrNull(rem) { awaitPointerEvent() } else awaitPointerEvent()
                                 if (event == null) {
                                     recording = true
+                                    // pressV/pressR сами дают тактильный отклик при успешном старте записи.
                                     if (isRound) pressR() else pressV()
-                                    haptics(Haptics.Kind.Tick)
                                     continue
                                 }
                                 val active = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
@@ -3970,7 +4131,6 @@ private fun Composer(
                                 if (!recording && System.currentTimeMillis() - pressStart >= 280) {
                                     recording = true
                                     if (isRound) pressR() else pressV()
-                                    haptics(Haptics.Kind.Tick)
                                 }
                                 if (recording) {
                                     val delta = active.positionChange()
@@ -3982,11 +4142,9 @@ private fun Composer(
                             }
                             if (recording) {
                                 if (isRound) releaseR() else releaseV()
-                            } else if (isRound) {
-                                // В режиме кружка тап открывает панель записи, а не прячет её.
-                                tapR()
                             } else {
-                                modeChangeR(true) // в режиме микрофона тап переключает на кружок
+                                // Как в оригинальном Telegram: короткий тап переключает микрофон ↔ камеру.
+                                modeChangeR(!isRound)
                             }
                         }
                     }
@@ -4032,7 +4190,16 @@ private fun Composer(
                                 }
                             }
                         },
-                        modifier = Modifier.size(ComposerHeight).graphicsLayer { rotationZ = spin.value }.then(holdGesture).then(sendOptionsGesture),
+                        modifier = Modifier
+                            .size(ComposerHeight)
+                            // Кнопка остаётся в composition во время записи, чтобы не оборвать pointerInput
+                            // жеста удержания; визуально её заменяет круг в оверлее.
+                            .graphicsLayer {
+                                rotationZ = spin.value
+                                alpha = if (voiceRecording) 0f else 1f
+                            }
+                            .then(holdGesture)
+                            .then(sendOptionsGesture),
                         shape = buttonShape,
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = container,
@@ -4105,199 +4272,6 @@ private fun JoinBar(channel: Boolean, joining: Boolean, onJoin: () -> Unit) {
             FilledTonalButton(onClick = onJoin, enabled = !joining) {
                 Text(if (channel) "Подписаться" else "Вступить")
             }
-        }
-    }
-}
-
-/** Пилюля записи голосового: живая волна с микрофона, мягкий таймер и подсказки про свайпы. */
-@Composable
-private fun VoiceRecordingBar(
-    seconds: Int,
-    level: Float,
-    locked: Boolean,
-    tapMode: Boolean,
-    cancelled: Boolean,
-    onSend: () -> Unit,
-    onCancel: () -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val reduceMotion = rememberReduceMotion()
-    val showButtons = locked || tapMode
-
-    val container by animateColorAsState(
-        targetValue = if (cancelled) scheme.errorContainer else scheme.surfaceContainerHigh,
-        animationSpec = tween(180),
-        label = "voiceContainer",
-    )
-    val accent by animateColorAsState(
-        targetValue = if (cancelled) scheme.error else scheme.primary,
-        animationSpec = tween(180),
-        label = "voiceAccent",
-    )
-    val pulse = rememberInfiniteTransition(label = "voicePulse")
-    val dotScale by pulse.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.35f,
-        animationSpec = infiniteRepeatable(tween(620), RepeatMode.Reverse),
-        label = "voiceDotScale",
-    )
-    val bob by pulse.animateFloat(
-        initialValue = 0f,
-        targetValue = -3f,
-        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
-        label = "voiceHintBob",
-    )
-    val time = "%d:%02d".format(seconds / 60, seconds % 60)
-    val hint = when {
-        cancelled -> tr("Отпустите, чтобы отменить")
-        locked -> tr("Запись закреплена")
-        tapMode -> tr("Запись идёт · отправьте или отмените")
-        else -> tr("Вверх — закрепить · влево — отмена")
-    }
-
-    Surface(
-        color = container,
-        shape = RoundedCornerShape(26.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-    ) {
-        Column(
-            Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                // Индикатор: мягкое «дыхание» и ореол, в режиме отмены — приглушённый и статичный.
-                Box(
-                    Modifier
-                        .size(18.dp)
-                        .graphicsLayer {
-                            val scale = if (reduceMotion || cancelled) 1f else dotScale
-                            scaleX = scale
-                            scaleY = scale
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        Modifier
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(accent.copy(alpha = if (cancelled) 0.12f else 0.18f)),
-                    )
-                    Box(
-                        Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(accent.copy(alpha = if (cancelled) 0.55f else 1f)),
-                    )
-                }
-                Spacer(Modifier.size(8.dp))
-                AnimatedContent(
-                    targetState = time,
-                    transitionSpec = {
-                        (slideInVertically(tween(160)) { it / 2 } + fadeIn(tween(160)))
-                            .togetherWith(slideOutVertically(tween(90)) { -it / 2 } + fadeOut(tween(90)))
-                    },
-                    label = "voiceTimer",
-                ) { value ->
-                    Text(
-                        value,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = scheme.onSurface,
-                        modifier = Modifier.widthIn(min = 42.dp),
-                    )
-                }
-                Spacer(Modifier.size(8.dp))
-                LiveVoiceWave(
-                    level = level,
-                    cancelled = cancelled,
-                    color = accent,
-                    modifier = Modifier.weight(1f).height(28.dp),
-                )
-                if (showButtons) {
-                    Spacer(Modifier.size(4.dp))
-                    IconButton(onClick = onCancel) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = tr("Отмена"),
-                            tint = scheme.error,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    FilledIconButton(
-                        onClick = onSend,
-                        modifier = Modifier.size(40.dp),
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent),
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = tr("Отправить"), tint = scheme.onPrimary)
-                    }
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(start = 26.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (!showButtons && !cancelled) {
-                    Icon(
-                        Icons.Filled.KeyboardArrowUp,
-                        contentDescription = null,
-                        tint = accent.copy(alpha = 0.9f),
-                        modifier = Modifier
-                            .size(15.dp)
-                            .offset(y = (if (reduceMotion) 0f else bob).dp),
-                    )
-                    Spacer(Modifier.size(4.dp))
-                }
-                AnimatedContent(
-                    targetState = hint,
-                    transitionSpec = { fadeIn(tween(160)).togetherWith(fadeOut(tween(100))) },
-                    label = "voiceHint",
-                ) { text ->
-                    Text(
-                        text,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (cancelled) scheme.error else scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** Живая волна записи: новые сэмплы въезжают справа, старые плавно уходят влево. */
-@Composable
-private fun LiveVoiceWave(
-    level: Float,
-    cancelled: Boolean,
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    val bars = remember { mutableStateListOf<Float>().apply { repeat(30) { add(0.08f) } } }
-    LaunchedEffect(level, cancelled) {
-        val next = if (cancelled) {
-            (bars.last() * 0.72f).coerceAtLeast(0.05f)
-        } else {
-            0.08f + level.coerceIn(0f, 1f) * 0.92f
-        }
-        bars.removeAt(0)
-        bars.add(next)
-    }
-    Canvas(modifier) {
-        val step = size.width / bars.size.coerceAtLeast(1)
-        val barWidth = (step * 0.55f).coerceAtLeast(1.2f)
-        bars.forEachIndexed { index, raw ->
-            val smooth = (bars.getOrNull(index - 1) ?: raw) * 0.2f +
-                raw * 0.6f +
-                (bars.getOrNull(index + 1) ?: raw) * 0.2f
-            val h = (size.height * smooth).coerceAtLeast(barWidth)
-            val alpha = 0.3f + 0.7f * ((index + 1f) / bars.size)
-            drawRoundRect(
-                color = color.copy(alpha = if (cancelled) alpha * 0.55f else alpha),
-                topLeft = androidx.compose.ui.geometry.Offset(index * step, (size.height - h) / 2f),
-                size = androidx.compose.ui.geometry.Size(barWidth, h),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f),
-            )
         }
     }
 }

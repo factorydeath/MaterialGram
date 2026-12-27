@@ -88,7 +88,7 @@
 - [x] T-037 Убрать из git 637 трекнутых файлов `*/build/` и `.kotlin/`; добавить в `.gitignore`, оставить только исходники.
 - [x] T-038 `compileSdk=37` (предпросмотр) при `targetSdk=36`: зафиксировать стабильную версию и проверять CI.
 - [x] T-039 Release signing: сейчас при отсутствии `local.properties` release может собраться неподписанным. Явно требовать конфиг и падать с понятным сообщением.
-- [x] T-040 ABI: только `arm64-v8a`/`armeabi-v7a`; добавить x86_64 для эмулятора/тестов (или явно задокументировать ограничение).
+- [ ] T-040 ABI: сейчас только `arm64-v8a`/`armeabi-v7a`; x86_64 для эмулятора/тестов не добавлен — в `app/src/main/jniLibs` нет `libtgwsproxy.so` под x86_64. Ограничение задокументировано в README.
 - [x] T-041 ProGuard/R8: проверить keep-правила для JNI-плагинов и `PluginApi.call` (вызовы из нативного кода могут быть переименованы).
 - [x] T-042 Плагины: `BLOCKED_SHA256` пуст, сканирование первых 24 МБ, `allowSuspicious=true` при установке — усилить проверки и сделать понятный экран риска.
 - [x] T-043 Плагины: нативный код обходит модель разрешений (`PluginPermission` проверяется только в Kotlin-мосте). Ограничить возможности с помощью отдельного процесса/песочницы или честно документировать модель доверия.
@@ -407,13 +407,13 @@
 - [ ] `setSupergroupMainProfileTab`
 - [ ] `setSupergroupStickerSet`
 - [ ] `setSupergroupUnrestrictBoostCount`
-- [ ] `toggleSupergroupHasAggressiveAntiSpamEnabled`
-- [ ] `toggleSupergroupHasAutomaticTranslation`
-- [ ] `toggleSupergroupHasHiddenMembers`
-- [ ] `toggleSupergroupIsAllHistoryAvailable`
+- [x] `toggleSupergroupHasAggressiveAntiSpamEnabled`
+- [x] `toggleSupergroupHasAutomaticTranslation`
+- [x] `toggleSupergroupHasHiddenMembers`
+- [x] `toggleSupergroupIsAllHistoryAvailable`
 - [ ] `toggleSupergroupIsBroadcastGroup`
-- [ ] `toggleSupergroupIsForum`
-- [ ] `toggleSupergroupJoinByRequest`
+- [x] `toggleSupergroupIsForum`
+- [x] `toggleSupergroupJoinByRequest`
 
 #### Звонки и VoIP (46)
 
@@ -555,7 +555,7 @@
 - [ ] `getRecoveryEmailAddress`
 - [ ] `getStarAdAccountUrl`
 - [ ] `getTemporaryPasswordState`
-- [ ] `getUserLink`
+- [x] `getUserLink`
 - [ ] `getUserSupportInfo`
 - [ ] `hideContactCloseBirthdays`
 - [ ] `isLoginEmailAddressRequired`
@@ -563,7 +563,7 @@
 - [ ] `recoverPassword`
 - [ ] `registerDevice`
 - [ ] `registerUser`
-- [ ] `removeContacts`
+- [x] `removeContacts`
 - [ ] `reorderBotActiveUsernames`
 - [ ] `reorderSupergroupActiveUsernames`
 - [ ] `reportAuthenticationCodeMissing`
@@ -663,7 +663,7 @@
 - [ ] `editInlineMessageMedia`
 - [ ] `editInlineMessageReplyMarkup`
 - [ ] `editInlineMessageText`
-- [ ] `editMessageCaption`
+- [x] `editMessageCaption`
 - [ ] `editMessageChecklist`
 - [ ] `editMessageMedia`
 - [ ] `editMessageReplyMarkup`
@@ -720,9 +720,9 @@
 - [ ] `loadDirectMessagesChatTopics`
 - [ ] `loadQuickReplyShortcutMessages`
 - [ ] `openMessageContent`
-- [ ] `readAllChatMentions`
-- [ ] `readAllChatPollVotes`
-- [ ] `readAllChatReactions`
+- [x] `readAllChatMentions`
+- [x] `readAllChatPollVotes`
+- [x] `readAllChatReactions`
 - [ ] `readAllDirectMessagesChatTopicReactions`
 - [ ] `readAllForumTopicMentions`
 - [ ] `readAllForumTopicPollVotes`
@@ -771,7 +771,7 @@
 - [ ] `sendBotStartMessage`
 - [ ] `sendBusinessMessage`
 - [ ] `sendBusinessMessageAlbum`
-- [ ] `sendChatAction`
+- [x] `sendChatAction`
 - [ ] `sendCustomRequest`
 - [ ] `sendEmailAddressVerificationCode`
 - [ ] `sendGiftPurchaseOffer`
@@ -786,7 +786,7 @@
 - [ ] `setBusinessAwayMessageSettings`
 - [ ] `setBusinessGreetingMessageSettings`
 - [ ] `setBusinessMessageIsPinned`
-- [ ] `setChatAvailableReactions`
+- [x] `setChatAvailableReactions`
 - [ ] `setChatDirectMessagesGroup`
 - [ ] `setChatDraftMessage`
 - [ ] `setChatMessageSender`
@@ -807,8 +807,8 @@
 - [ ] `toggleDirectMessagesChatTopicCanSendUnpaidMessages`
 - [ ] `toggleHasSponsoredMessagesEnabled`
 - [ ] `toggleSupergroupCanHaveSponsoredMessages`
-- [ ] `toggleSupergroupJoinToSendMessages`
-- [ ] `toggleSupergroupSignMessages`
+- [x] `toggleSupergroupJoinToSendMessages`
+- [x] `toggleSupergroupSignMessages`
 - [ ] `translateMessageText`
 - [ ] `unpinAllDirectMessagesChatTopicMessages`
 - [ ] `unpinAllForumTopicMessages`
@@ -913,7 +913,7 @@
 - [ ] `processPushNotification`
 - [ ] `removeLoginPasskey`
 - [ ] `removeNotification`
-- [ ] `resetAllNotificationSettings`
+- [x] `resetAllNotificationSettings`
 - [ ] `saveApplicationLogEvent`
 - [ ] `setLogStream`
 - [ ] `setLogTagVerbosityLevel`

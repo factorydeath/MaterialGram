@@ -33,6 +33,7 @@ class NativePluginManager(private val context: Context) {
         private const val TAG = "MaterialGramPlugins"
         private const val BUNDLED_ID = "com.materialgram.example.hello"
         private const val MAX_UNPACKED_BYTES = 64L * 1024 * 1024
+        private const val MAX_ZIP_ENTRIES = 200
         private const val HOOK_TIMEOUT_MS = 1500L
         private val ENTRY = Regex("[A-Za-z0-9._-]{1,100}\\.so")
         private val PLUGIN_ID = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,119}")
@@ -153,9 +154,12 @@ class NativePluginManager(private val context: Context) {
         val staging = File(context.cacheDir, "plugin-install-${System.nanoTime()}").apply { mkdirs() }
         try {
             var total = 0L
+            var entries = 0
             ZipInputStream(zipFile.inputStream().buffered()).use { input ->
                 while (true) {
                     val entry = input.nextEntry ?: break
+                    entries += 1
+                    require(entries <= MAX_ZIP_ENTRIES) { tr("Слишком много файлов в архиве плагина") }
                     val name = entry.name.replace('\\', '/')
                     require(!name.startsWith("/") && !name.split('/').contains("..")) { tr("Небезопасный архив плагина") }
                     val target = File(staging, name)

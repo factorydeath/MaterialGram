@@ -106,6 +106,8 @@ import app.materialgram.feature.groupadmin.data.ChatBoostItem
 import app.materialgram.feature.groupadmin.data.ChatStatsResult
 import app.materialgram.feature.groupadmin.data.GroupAdminRepository
 import app.materialgram.feature.groupadmin.data.GroupMemberItem
+import app.materialgram.feature.groupadmin.data.GroupSetting
+import app.materialgram.feature.groupadmin.data.GroupSettings
 import app.materialgram.feature.groupadmin.data.InviteLinkItem
 import app.materialgram.feature.groupadmin.data.JoinRequestItem
 import app.materialgram.feature.groupadmin.data.LinkLifetime
@@ -139,6 +141,7 @@ fun GroupAdminScreen(
     var selectedMember by remember { mutableStateOf<GroupMemberItem?>(null) }
     var promoteTarget by remember { mutableStateOf<GroupMemberItem?>(null) }
     var banTarget by remember { mutableStateOf<GroupMemberItem?>(null) }
+    var confirmForumChange by remember { mutableStateOf<Boolean?>(null) }
 
     ReportErrorEffect(
         error = state.error,
@@ -228,17 +231,52 @@ fun GroupAdminScreen(
                     onLoadMoreBoosts = viewModel::loadMoreBoosts,
                     onOpenProfile = onOpenProfile,
                 )
-                AdminTab.SETTINGS -> SlowModeTab(
+                AdminTab.SETTINGS -> ChatSettingsTab(
                     loaded = state.slowModeLoaded,
                     current = state.slowMode,
                     steps = viewModel.slowModeSteps,
                     autoDelete = state.autoDelete,
                     autoDeleteSteps = viewModel.autoDeleteSteps,
+                    settings = state.settings,
+                    settingsLoaded = state.settingsLoaded,
+                    updating = state.settingsUpdating,
                     onSelect = viewModel::setSlowMode,
                     onAutoDelete = viewModel::setAutoDelete,
+                    onSetting = { setting, enabled ->
+                        if (setting == GroupSetting.FORUM) {
+                            confirmForumChange = enabled
+                        } else {
+                            viewModel.setSetting(setting, enabled)
+                        }
+                    },
                 )
             }
         }
+    }
+
+    confirmForumChange?.let { enable ->
+        AlertDialog(
+            onDismissRequest = { confirmForumChange = null },
+            title = { Text(if (enable) "Включить режим форума?" else "Отключить режим форума?") },
+            text = {
+                Text(
+                    if (enable) {
+                        "Чат будет разделён на темы. Существующие сообщения останутся в общей теме."
+                    } else {
+                        "Темы будут отключены, а сообщения останутся в истории чата."
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmForumChange = null
+                    viewModel.setSetting(GroupSetting.FORUM, enable)
+                }) { Text(if (enable) "Включить" else "Отключить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmForumChange = null }) { Text("Отмена") }
+            },
+        )
     }
 
     if (showCreate) {
@@ -1467,22 +1505,144 @@ private fun BoostCard(boost: BoostInfo) {
     }
 }
 
-// ── Режимы чата ─────────────────────────────────────────────────────────────────────────────────
+// ── Режимы и настройки чата ────────────────────────────────────────────────────────────────────
+
+private data class SettingSwitchRow(
+    val setting: GroupSetting,
+    val title: String,
+    val description: String,
+    val checked: Boolean,
+)
+
+private fun settingRows(s: GroupSettings): List<SettingSwitchRow> = buildList {
+    if (s.kind == ManagedChatKind.SUPERGROUP && s.canRestrict && !s.isBroadcastGroup) {
+        add(
+            SettingSwitchRow(
+                GroupSetting.JOIN_BY_REQUEST,
+                "Заявки на вступление",
+                "Новые участники смогут присоединиться только после одобрения администратором.",
+                s.joinByRequest,
+            )
+        )
+        add(
+            SettingSwitchRow(
+                GroupSetting.JOIN_TO_SEND_MESSAGES,
+                "Вступление перед отправкой",
+                "Писать в чат смогут только вступившие в него участники.",
+                s.joinToSendMessages,
+            )
+        )
+    }
+    if (s.kind == ManagedChatKind.SUPERGROUP && s.canChangeInfo) {
+        add(
+            SettingSwitchRow(
+                GroupSetting.ALL_HISTORY_AVAILABLE,
+                "Открытая история",
+                "Новые участники увидят всю предыдущую переписку.",
+                s.isAllHistoryAvailable,
+            )
+        )
+    }
+    if (s.canHideMembers) {
+        add(
+            SettingSwitchRow(
+                GroupSetting.HIDDEN_MEMBERS,
+                "Скрытые участники",
+                "Обычные участники не смогут просматривать список участников.",
+                s.hasHiddenMembers,
+            )
+        )
+    }
+    if (s.kind == ManagedChatKind.SUPERGROUP && s.canToggleAggressiveAntiSpam && !s.isBroadcastGroup) {
+        add(
+            SettingSwitchRow(
+                GroupSetting.AGGRESSIVE_ANTI_SPAM,
+                "Агрессивный антиспам",
+                "Telegram будет автоматически удалять подозрительные сообщения.",
+                s.hasAggressiveAntiSpamEnabled,
+            )
+        )
+    }
+    if (s.kind == ManagedChatKind.CHANNEL && s.canChangeInfo) {
+        add(
+            SettingSwitchRow(
+                GroupSetting.SIGN_MESSAGES,
+                "Подписывать сообщения",
+                "Добавлять подпись канала к публикуемым сообщениям.",
+                s.signMessages,
+            )
+        )
+        add(
+            SettingSwitchRow(
+                GroupSetting.AUTOMATIC_TRANSLATION,
+                "Автоперевод сообщений",
+                "Автоматически переводить сообщения канала.",
+                s.hasAutomaticTranslation,
+            )
+        )
+    }
+    if (s.kind == ManagedChatKind.SUPERGROUP && s.isOwner && !s.isBroadcastGroup) {
+        add(
+            SettingSwitchRow(
+                GroupSetting.FORUM,
+                "Режим форума",
+                "Разделить обсуждения в группе на отдельные темы.",
+                s.isForum,
+            )
+        )
+    }
+}
 
 @Composable
-private fun SlowModeTab(
+private fun SettingSwitchRowView(
+    row: SettingSwitchRow,
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(
+                value = row.checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onChange,
+            )
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(row.title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                row.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = row.checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
+@Composable
+private fun ChatSettingsTab(
     loaded: Boolean,
     current: Int?,
     steps: List<Int>,
     autoDelete: Int,
     autoDeleteSteps: List<Int>,
+    settings: GroupSettings?,
+    settingsLoaded: Boolean,
+    updating: Boolean,
     onSelect: (Int) -> Unit,
     onAutoDelete: (Int) -> Unit,
+    onSetting: (GroupSetting, Boolean) -> Unit,
 ) {
     if (!loaded) {
         Centered { LoadingIndicator(contained = true) }
         return
     }
+    val switches = remember(settings) { settings?.let(::settingRows).orEmpty() }
     Column(
         Modifier
             .fillMaxWidth()
@@ -1521,6 +1681,21 @@ private fun SlowModeTab(
                         label = { GroupAdminRepository.formatAutoDelete(it) },
                         onSelect = onAutoDelete,
                     )
+                }
+            }
+            if (settingsLoaded && switches.isNotEmpty()) add {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        if (settings?.kind == ManagedChatKind.CHANNEL) "Настройки канала" else "Настройки группы",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    switches.forEach { row ->
+                        SettingSwitchRowView(
+                            row = row,
+                            enabled = !updating,
+                            onChange = { onSetting(row.setting, it) },
+                        )
+                    }
                 }
             }
         }

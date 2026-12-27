@@ -31,21 +31,23 @@ import kotlinx.coroutines.flow.flowOf
 
 /** Собирает [AnnotatedString] с inline-метками премиум-эмодзи без запуска полного парсера ссылок. */
 fun annotatedWithCustomEmojis(text: String, emojis: List<CustomEmojiSpan>): AnnotatedString {
-    if (emojis.isEmpty()) return AnnotatedString(text)
+    // Длина сохраняется, поэтому смещения эмодзи остаются корректными.
+    val safe = app.materialgram.core.i18n.safeForDisplay(text)
+    if (emojis.isEmpty()) return AnnotatedString(safe)
     val valid = emojis
-        .filter { it.offset >= 0 && it.length > 0 && it.offset + it.length <= text.length }
+        .filter { it.offset >= 0 && it.length > 0 && it.offset + it.length <= safe.length }
         .sortedBy { it.offset }
-    if (valid.isEmpty()) return AnnotatedString(text)
+    if (valid.isEmpty()) return AnnotatedString(safe)
     return buildAnnotatedString {
         var cursor = 0
         for (e in valid) {
             if (e.offset < cursor) continue
-            append(text.substring(cursor, e.offset))
+            append(safe.substring(cursor, e.offset))
             val end = e.offset + e.length
-            appendInlineContent(customEmojiKey(e.id), text.substring(e.offset, end))
+            appendInlineContent(customEmojiKey(e.id), safe.substring(e.offset, end))
             cursor = end
         }
-        append(text.substring(cursor))
+        append(safe.substring(cursor))
     }
 }
 
@@ -128,10 +130,10 @@ fun CustomEmojiView(
     val showTgs = path != null && sticker.format == StickerFmt.TGS && (animated || still == null)
     val showWebm = path != null && sticker.format == StickerFmt.WEBM && animated && allowVideo
     Box(Modifier.fillMaxSize()) {
-        // Пока превью нет (или оно не загрузилось), показываем обычный эмодзи вместо пустого места.
-        if (still != null && !showTgs && !showWebm) {
+        // Пока превью нет (или TGS/WebM не загрузился), показываем обычный эмодзи/картинку вместо пустого места.
+        if (still != null && !showWebm) {
             Image(still, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        } else if (!showTgs && !showWebm && sticker.emoji.isNotEmpty()) {
+        } else if (!showWebm && sticker.emoji.isNotEmpty()) {
             Text(sticker.emoji, fontSize = fallbackSize)
         }
         if (showTgs) {

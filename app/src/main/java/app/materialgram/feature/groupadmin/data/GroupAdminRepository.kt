@@ -179,6 +179,41 @@ enum class LinkLifetime(val label: String, val seconds: Int) {
 /** Тип чата, от которого зависят доступные действия с участниками. */
 enum class ManagedChatKind { BASIC_GROUP, SUPERGROUP, CHANNEL, OTHER }
 
+/** Переключатель настроек супергруппы или канала. */
+enum class GroupSetting {
+    JOIN_BY_REQUEST,
+    JOIN_TO_SEND_MESSAGES,
+    ALL_HISTORY_AVAILABLE,
+    HIDDEN_MEMBERS,
+    AGGRESSIVE_ANTI_SPAM,
+    SIGN_MESSAGES,
+    AUTOMATIC_TRANSLATION,
+    FORUM,
+}
+
+/** Текущие настройки супергруппы/канала и права на их изменение. */
+data class GroupSettings(
+    val supergroupId: Long,
+    val kind: ManagedChatKind,
+    val isOwner: Boolean,
+    val canChangeInfo: Boolean,
+    val canRestrict: Boolean,
+    val isForum: Boolean,
+    val hasForumTabs: Boolean,
+    val joinByRequest: Boolean,
+    val joinToSendMessages: Boolean,
+    val signMessages: Boolean,
+    val showMessageSender: Boolean,
+    val hasHiddenMembers: Boolean,
+    val canHideMembers: Boolean,
+    val hasAggressiveAntiSpamEnabled: Boolean,
+    val canToggleAggressiveAntiSpam: Boolean,
+    val isAllHistoryAvailable: Boolean,
+    val hasAutomaticTranslation: Boolean,
+    val isBroadcastGroup: Boolean,
+    val guardBotUserId: Long,
+)
+
 /** Фильтр списка участников; набор доступных фильтров зависит от типа чата. */
 enum class MemberFilter(val title: String) {
     RECENT("Все"),
@@ -752,6 +787,109 @@ class GroupAdminRepository(private val telegram: TelegramClient) {
 
     suspend fun setAutoDeleteTime(chatId: Long, seconds: Int) {
         client.setChatMessageAutoDeleteTime(chatId = chatId, messageAutoDeleteTime = seconds).getOrThrow()
+    }
+
+    // ── Настройки супергруппы и канала ───────────────────────────────────────────────────────────
+
+    /** Настройки супергруппы/канала и права текущего пользователя; null — обычная группа. */
+    suspend fun groupSettings(chatId: Long): GroupSettings? = coroutineScope {
+        val chat = client.getChat(chatId = chatId).getOrThrow()
+        val type = chat.type as? ChatTypeSupergroup ?: return@coroutineScope null
+        val supergroupId = type.supergroupId
+        val supergroupDef = async { client.getSupergroup(supergroupId = supergroupId).getOrThrow() }
+        val fullDef = async { client.getSupergroupFullInfo(supergroupId = supergroupId).getOrThrow() }
+        val me = client.getMe().getOrThrow().id
+        val statusDef = async {
+            runCatching {
+                client.getChatMember(chatId = chatId, memberId = MessageSenderUser(me)).getOrThrow().status
+            }.getOrNull()
+        }
+        val supergroup = supergroupDef.await()
+        val full = fullDef.await()
+        val status = statusDef.await()
+        val rights = (status as? ChatMemberStatusAdministrator)?.rights
+        val owner = status is ChatMemberStatusCreator
+        GroupSettings(
+            supergroupId = supergroupId,
+            kind = if (type.isChannel) ManagedChatKind.CHANNEL else ManagedChatKind.SUPERGROUP,
+            isOwner = owner,
+            canChangeInfo = owner || rights?.canChangeInfo == true,
+            canRestrict = owner || rights?.canRestrictMembers == true,
+            isForum = supergroup.isForum,
+            hasForumTabs = supergroup.hasForumTabs,
+            joinByRequest = supergroup.joinByRequest,
+            joinToSendMessages = supergroup.joinToSendMessages,
+            signMessages = supergroup.signMessages,
+            showMessageSender = supergroup.showMessageSender,
+            hasHiddenMembers = full.hasHiddenMembers,
+            canHideMembers = full.canHideMembers,
+            hasAggressiveAntiSpamEnabled = full.hasAggressiveAntiSpamEnabled,
+            canToggleAggressiveAntiSpam = full.canToggleAggressiveAntiSpam,
+            isAllHistoryAvailable = full.isAllHistoryAvailable,
+            hasAutomaticTranslation = supergroup.hasAutomaticTranslation,
+            isBroadcastGroup = supergroup.isBroadcastGroup,
+            guardBotUserId = full.guardBotUserId,
+        )
+    }
+
+    suspend fun setJoinByRequest(supergroupId: Long, enabled: Boolean, guardBotUserId: Long) {
+        client.toggleSupergroupJoinByRequest(
+            supergroupId = supergroupId,
+            joinByRequest = enabled,
+            guardBotUserId = guardBotUserId,
+            applyToInviteLinks = true,
+        ).getOrThrow()
+    }
+
+    suspend fun setJoinToSendMessages(supergroupId: Long, enabled: Boolean) {
+        client.toggleSupergroupJoinToSendMessages(
+            supergroupId = supergroupId,
+            joinToSendMessages = enabled,
+        ).getOrThrow()
+    }
+
+    suspend fun setAllHistoryAvailable(supergroupId: Long, enabled: Boolean) {
+        client.toggleSupergroupIsAllHistoryAvailable(
+            supergroupId = supergroupId,
+            isAllHistoryAvailable = enabled,
+        ).getOrThrow()
+    }
+
+    suspend fun setHiddenMembers(supergroupId: Long, enabled: Boolean) {
+        client.toggleSupergroupHasHiddenMembers(
+            supergroupId = supergroupId,
+            hasHiddenMembers = enabled,
+        ).getOrThrow()
+    }
+
+    suspend fun setAggressiveAntiSpam(supergroupId: Long, enabled: Boolean) {
+        client.toggleSupergroupHasAggressiveAntiSpamEnabled(
+            supergroupId = supergroupId,
+            hasAggressiveAntiSpamEnabled = enabled,
+        ).getOrThrow()
+    }
+
+    suspend fun setSignMessages(supergroupId: Long, signMessages: Boolean, showMessageSender: Boolean) {
+        client.toggleSupergroupSignMessages(
+            supergroupId = supergroupId,
+            signMessages = signMessages,
+            showMessageSender = showMessageSender,
+        ).getOrThrow()
+    }
+
+    suspend fun setAutomaticTranslation(supergroupId: Long, enabled: Boolean) {
+        client.toggleSupergroupHasAutomaticTranslation(
+            supergroupId = supergroupId,
+            hasAutomaticTranslation = enabled,
+        ).getOrThrow()
+    }
+
+    suspend fun setForum(supergroupId: Long, isForum: Boolean, hasForumTabs: Boolean) {
+        client.toggleSupergroupIsForum(
+            supergroupId = supergroupId,
+            isForum = isForum,
+            hasForumTabs = hasForumTabs,
+        ).getOrThrow()
     }
 
     // ── Участники ────────────────────────────────────────────────────────────────────────────────

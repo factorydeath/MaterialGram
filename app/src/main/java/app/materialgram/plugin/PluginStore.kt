@@ -49,6 +49,7 @@ object PluginStore {
     private const val READ_TIMEOUT = 30_000
     private const val MAX_INDEX_BYTES = 2 * 1024 * 1024
     private const val MAX_PLUGIN_BYTES = 64L * 1024 * 1024
+    private val SHA256 = Regex("[0-9a-f]{64}")
 
     private fun readLimited(input: java.io.InputStream, limit: Int): ByteArray {
         val out = java.io.ByteArrayOutputStream()
@@ -84,8 +85,8 @@ object PluginStore {
                 val o = arr.getJSONObject(i)
                 val id = o.optString("id")
                 val url = o.optString("url")
-                val sha = o.optString("sha256")
-                if (id.isEmpty() || url.isEmpty() || sha.isEmpty()) return@mapNotNull null
+                val sha = o.optString("sha256").lowercase()
+                if (id.isEmpty() || url.isEmpty() || !SHA256.matches(sha)) return@mapNotNull null
                 // Каталог пишет "api" из manifest.json; плагины вне 2.1..2.3 не показываем: они всё равно не установятся.
                 val api = o.optString("api")
                 if (api.isNotEmpty() && !PluginApiVersion.isSupported(api)) return@mapNotNull null
@@ -100,7 +101,7 @@ object PluginStore {
                     category = o.optString("category", "Другое"),
                     iconUrl = o.optString("icon").takeIf { it.isNotEmpty() }?.let(::resolve),
                     url = resolve(url),
-                    sha256 = sha.lowercase(),
+                    sha256 = sha,
                     size = o.optLong("size", 0L),
                     changelog = o.optString("changelog"),
                     added = o.optLong("added", 0L),

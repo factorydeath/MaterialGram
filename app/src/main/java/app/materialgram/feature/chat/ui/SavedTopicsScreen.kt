@@ -252,7 +252,7 @@ private fun SavedTopicsScreen(
                                     SavedTopicKind.NOTES -> Icon(Icons.Filled.Bookmark, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                                     SavedTopicKind.HIDDEN -> Icon(Icons.Filled.VisibilityOff, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                                     SavedTopicKind.CHAT -> Text(
-                                        topic.title.firstOrNull()?.uppercase() ?: "#",
+                                        app.materialgram.core.i18n.safeInitial(topic.title).ifEmpty { "#" },
                                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                                         fontWeight = FontWeight.Bold,
                                         style = MaterialTheme.typography.titleMedium,

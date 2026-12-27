@@ -1,7 +1,7 @@
 package app.materialgram.feature.contacts.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,6 +75,7 @@ fun ContactsScreen(
     val motion = MaterialTheme.motionScheme
     val lowTier = rememberDeviceTier() == DeviceTier.Low
     var addOpen by remember { mutableStateOf(false) }
+    var removeTarget by remember { mutableStateOf<ContactItem?>(null) }
     // Если список уже загружен, ошибка действия показывается диалогом с подробностями.
     // Пустой экран оставляет объяснение и повтор прямо в списке.
     if (state.contacts.isNotEmpty()) {
@@ -135,7 +136,12 @@ fun ContactsScreen(
                             shape = segmentShape(index, group.size),
                             color = plateColor(PlateArea.Contacts),
                         ) {
-                            ContactRow(contact, viewModel) { viewModel.openChat(contact.id, onOpenChat) }
+                            ContactRow(
+                                contact = contact,
+                                viewModel = viewModel,
+                                onClick = { viewModel.openChat(contact.id, onOpenChat) },
+                                onLongClick = { removeTarget = contact },
+                            )
                         }
                     }
                 }
@@ -194,14 +200,34 @@ fun ContactsScreen(
             dismissButton = { TextButton(onClick = { addOpen = false }) { Text("Отмена") } },
         )
     }
+    removeTarget?.let { contact ->
+        AlertDialog(
+            onDismissRequest = { removeTarget = null },
+            title = { Text("Удалить контакт?") },
+            text = { Text(tr("Контакт «{0}» будет удалён из списка контактов.", contact.name)) },
+            confirmButton = {
+                Button(onClick = {
+                    removeTarget = null
+                    viewModel.removeContact(contact.id)
+                }) { Text("Удалить") }
+            },
+            dismissButton = { TextButton(onClick = { removeTarget = null }) { Text("Отмена") } },
+        )
+    }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ContactRow(contact: ContactItem, viewModel: ContactsViewModel, onClick: () -> Unit) {
+private fun ContactRow(
+    contact: ContactItem,
+    viewModel: ContactsViewModel,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

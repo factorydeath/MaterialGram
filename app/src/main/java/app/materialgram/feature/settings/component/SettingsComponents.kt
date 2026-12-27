@@ -84,6 +84,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.materialgram.core.settings.PlateArea
 import app.materialgram.core.ui.DeviceTier
+import app.materialgram.core.ui.icon.PremiumStarIcon
+import app.materialgram.core.ui.icon.StarsCoinIcon
+import app.materialgram.core.ui.icon.isMultiColorIcon
 import app.materialgram.core.ui.glass.plateColor
 import app.materialgram.core.ui.rememberDeviceTier
 import kotlin.math.max
@@ -171,12 +174,13 @@ fun SectionLabel(text: String) {
 private fun SettingIconTile(icon: ImageVector) {
     val scheme = MaterialTheme.colorScheme
     val tone = LocalSegmentIndex.current % 3
-    val container = when (tone) {
+    val multiColor = icon.isMultiColorIcon()
+    val container = if (multiColor) scheme.surfaceContainerHighest else when (tone) {
         0 -> scheme.primaryContainer
         1 -> scheme.tertiaryContainer
         else -> scheme.secondaryContainer
     }
-    val content = when (tone) {
+    val content = if (multiColor) Color.Unspecified else when (tone) {
         0 -> scheme.onPrimaryContainer
         1 -> scheme.onTertiaryContainer
         else -> scheme.onSecondaryContainer
@@ -508,7 +512,8 @@ private val AutoIcons: List<Pair<List<String>, ImageVector>> = listOf(
     listOf("устройств", "сеанс") to Icons.Filled.Laptop,
     listOf("помощь", "faq", "вопрос") to Icons.AutoMirrored.Filled.HelpOutline,
     listOf("подарк") to Icons.Filled.CardGiftcard,
-    listOf("звёзд", "premium", "премиум") to Icons.Filled.Star,
+    listOf("premium", "премиум") to PremiumStarIcon,
+    listOf("звёзд", "stars") to StarsCoinIcon,
     listOf("бизнес") to Icons.Filled.Storefront,
     listOf("информац", "приложен") to Icons.Filled.Info,
 )

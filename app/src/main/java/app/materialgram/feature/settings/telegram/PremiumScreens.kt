@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,7 +31,6 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Forum
@@ -40,7 +41,6 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
 import app.materialgram.core.ui.component.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,7 +64,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Surface
 import app.materialgram.core.ui.component.LoadingIndicator
+import app.materialgram.core.ui.component.TextButton
 import app.materialgram.core.ui.format.formatStars
+import app.materialgram.core.ui.icon.PremiumStarIcon
+import app.materialgram.core.ui.icon.StarsCoinIcon
+import app.materialgram.core.ui.icon.isMultiColorIcon
 import app.materialgram.feature.gift.data.GiftRepository
 import app.materialgram.feature.gift.data.StarTransactionUi
 import app.materialgram.feature.gift.ui.GiftMarketplaceSheet
@@ -72,6 +76,7 @@ import java.text.DateFormat
 import java.util.Date
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -86,6 +91,7 @@ import app.materialgram.core.ui.component.LocalOpenLink
 import app.materialgram.feature.chat.data.ChatRepository
 import app.materialgram.feature.chat.data.ContactItem
 import app.materialgram.feature.chat.data.ProfileItem
+import app.materialgram.feature.settings.component.SectionLabel
 import app.materialgram.feature.settings.component.SettingGroup
 import app.materialgram.feature.settings.component.SettingRow
 import app.materialgram.feature.settings.component.SettingsFootnote
@@ -106,15 +112,25 @@ internal fun openUrl(context: android.content.Context, url: String) {
 
 @Composable
 private fun Hero(icon: ImageVector, title: String, subtitle: String) {
+    val scheme = MaterialTheme.colorScheme
+    val multiColor = icon.isMultiColorIcon()
     Column(
         Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(96.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+            Modifier
+                .size(96.dp)
+                .clip(CircleShape)
+                .background(if (multiColor) scheme.surfaceContainerHigh else scheme.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, null, Modifier.size(52.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            Icon(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.size(if (multiColor) 64.dp else 52.dp),
+                tint = if (multiColor) Color.Unspecified else scheme.onPrimaryContainer,
+            )
         }
         Spacer(Modifier.height(16.dp))
         Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -123,7 +139,7 @@ private fun Hero(icon: ImageVector, title: String, subtitle: String) {
             subtitle,
             modifier = Modifier.padding(horizontal = 16.dp),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = scheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
     }
@@ -150,20 +166,20 @@ private fun StarBalanceCard(balance: Long?, loading: Boolean) {
                 .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.Transparent))),
         )
         Icon(
-            Icons.Filled.Star,
+            StarsCoinIcon,
             contentDescription = null,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 2.dp).size(108.dp),
-            tint = Color.White.copy(alpha = 0.18f),
+            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).size(92.dp).alpha(0.32f),
+            tint = Color.Unspecified,
         )
-        Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 20.dp, vertical = 20.dp)) {
+        Column(Modifier.align(Alignment.CenterStart).padding(start = 20.dp, end = 104.dp, top = 20.dp, bottom = 20.dp)) {
             Text(
-                tr("Баланс звёзд"),
+                "Баланс звёзд",
                 style = MaterialTheme.typography.labelLarge,
                 color = ink.copy(alpha = 0.72f),
             )
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(26.dp), tint = ink)
+                Icon(StarsCoinIcon, contentDescription = null, modifier = Modifier.size(28.dp), tint = Color.Unspecified)
                 Spacer(Modifier.width(6.dp))
                 Text(
                     balance?.let { formatStars(it) } ?: "—",
@@ -175,9 +191,9 @@ private fun StarBalanceCard(balance: Long?, loading: Boolean) {
             Spacer(Modifier.height(2.dp))
             Text(
                 when {
-                    balance != null -> tr("Для подарков, подписок и оплаты в ботах")
-                    loading -> tr("Загрузка баланса…")
-                    else -> tr("Баланс недоступен — проверьте соединение")
+                    balance != null -> "Для подарков, подписок и оплаты в ботах"
+                    loading -> "Загрузка баланса…"
+                    else -> "Баланс недоступен — проверьте соединение"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = ink.copy(alpha = 0.68f),
@@ -235,12 +251,152 @@ private fun StarTransactionRow(tx: StarTransactionUi, fmt: DateFormat) {
                 )
                 Spacer(Modifier.width(2.dp))
                 Icon(
-                    Icons.Filled.Star,
+                    StarsCoinIcon,
                     contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                    tint = Color(0xFFFFB300),
+                    modifier = Modifier.size(16.dp),
+                    tint = Color.Unspecified,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun PremiumStatusCard(isPremium: Boolean?) {
+    val scheme = MaterialTheme.colorScheme
+    val active = isPremium == true
+    val shape = RoundedCornerShape(28.dp)
+    val ink = Color(0xFF3A2500)
+    val background = if (active) {
+        Brush.linearGradient(listOf(Color(0xFFFFE99A), Color(0xFFFFC33F), Color(0xFFFF981A)))
+    } else {
+        Brush.linearGradient(listOf(scheme.surfaceContainerHigh, scheme.surfaceContainer))
+    }
+    val contentColor = if (active) ink else scheme.onSurface
+    val subtitle = when (isPremium) {
+        true -> "У вас уже подключён Telegram Premium — спасибо за поддержку!"
+        else -> "Выходите за лимиты и получайте эксклюзивные возможности с подпиской Telegram Premium."
+    }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(background)
+            .border(
+                1.dp,
+                if (active) Color.White.copy(alpha = 0.42f) else scheme.outlineVariant.copy(alpha = 0.55f),
+                shape,
+            ),
+    ) {
+        if (active) {
+            Icon(
+                PremiumStarIcon,
+                contentDescription = null,
+                tint = Color.Unspecified,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 2.dp, bottom = 2.dp)
+                    .size(122.dp)
+                    .alpha(0.24f),
+            )
+        }
+        Column(Modifier.padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(54.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (active) Color.White.copy(alpha = 0.38f) else scheme.surfaceContainerHighest,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        PremiumStarIcon,
+                        contentDescription = null,
+                        modifier = Modifier.size(36.dp),
+                        tint = Color.Unspecified,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Telegram Premium",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = contentColor,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Surface(
+                        shape = CircleShape,
+                        color = if (active) ink else scheme.surfaceContainerHighest,
+                        contentColor = if (active) Color(0xFFFFE08A) else scheme.onSurfaceVariant,
+                    ) {
+                        Text(
+                            when (isPremium) {
+                                true -> "Подписка активна"
+                                false -> "Подписка не активна"
+                                null -> "Проверяем статус…"
+                            },
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (active) ink.copy(alpha = 0.78f) else scheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+private data class PremiumFeature(val icon: ImageVector, val title: String)
+
+private val premiumFeatures = listOf(
+    PremiumFeature(Icons.Filled.AutoStories, "Истории"),
+    PremiumFeature(Icons.Filled.Cloud, "Неограниченное облачное хранилище"),
+    PremiumFeature(Icons.Filled.LooksTwo, "Удвоение лимитов"),
+    PremiumFeature(Icons.Filled.Speed, "Скорость загрузки"),
+    PremiumFeature(Icons.Filled.Mic, "Голос в текст"),
+    PremiumFeature(Icons.Filled.Block, "Без рекламы"),
+    PremiumFeature(Icons.Filled.EmojiEmotions, "Эмодзи и реакции"),
+)
+
+@Composable
+private fun PremiumFeatureTile(feature: PremiumFeature, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.heightIn(min = 112.dp),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    feature.icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                feature.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -249,27 +405,23 @@ private fun StarTransactionRow(tx: StarTransactionUi, fmt: DateFormat) {
 fun PremiumScreen(isPremium: Boolean?, contentPadding: PaddingValues) {
     val openLink = LocalOpenLink.current
     SettingsPageColumn(contentPadding) {
-        Hero(
-            Icons.Filled.Star,
-            "Telegram Premium",
-            "Выходите за лимиты и получайте эксклюзивные возможности с подпиской Telegram Premium.",
-        )
-        if (isPremium == true) {
-            SettingsFootnote("У вас уже подключён Telegram Premium — спасибо за поддержку!")
+        PremiumStatusCard(isPremium)
+        SectionLabel("Возможности Premium")
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            premiumFeatures.chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { feature -> PremiumFeatureTile(feature, Modifier.weight(1f)) }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
         }
-        SettingGroup {
-            item { SettingRow("Истории", subtitle = "Неограниченное число публикаций, приоритетный показ, анонимный режим, сохранение истории просмотров и не только.", icon = Icons.Filled.AutoStories) }
-            item { SettingRow("Неограниченное облачное хранилище", subtitle = "4 ГБ на один файл, неограниченное хранилище для ваших чатов и медиа.", icon = Icons.Filled.Cloud) }
-            item { SettingRow("Удвоение лимитов", subtitle = "1000 каналов, 30 папок, 10 закреплённых чатов, 20 публичных ссылок, 4 аккаунта и многое другое.", icon = Icons.Filled.LooksTwo) }
-            item { SettingRow("Скорость загрузки", subtitle = "Файлы скачиваются с максимальной скоростью.", icon = Icons.Filled.Speed) }
-            item { SettingRow("Голос в текст", subtitle = "Расшифровка голосовых и видеосообщений.", icon = Icons.Filled.Mic) }
-            item { SettingRow("Без рекламы", subtitle = "В публичных каналах не показывается реклама Telegram.", icon = Icons.Filled.Block) }
-            item { SettingRow("Эмодзи и реакции", subtitle = "Тысячи эксклюзивных эмодзи и реакций, уникальные стикеры.", icon = Icons.Filled.EmojiEmotions) }
-        }
-        SettingsFootnote("Стоимость зависит от региона. Подписка оформляется через официальный бот Telegram.")
-        Button(onClick = { openLink(PREMIUM_BOT) }, modifier = Modifier.fillMaxWidth()) {
+        Button(
+            onClick = { openLink(PREMIUM_BOT) },
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        ) {
             Text(if (isPremium == true) "Управление подпиской" else "Подписаться")
         }
+        SettingsFootnote("Стоимость зависит от региона. Подписка оформляется через официальный бот Telegram.")
     }
 }
 
@@ -287,11 +439,19 @@ fun StarsScreen(
     var loadingTx by remember { mutableStateOf(false) }
     var txError by remember { mutableStateOf(false) }
     var balanceSettled by remember { mutableStateOf(false) }
+    var retryToken by remember { mutableStateOf(0) }
     var showMarket by remember { mutableStateOf(false) }
     val fmt = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
 
-    LaunchedEffect(giftRepository, filterIncoming) {
-        val repo = giftRepository ?: return@LaunchedEffect
+    LaunchedEffect(giftRepository, filterIncoming, retryToken) {
+        val repo = giftRepository
+        if (repo == null) {
+            balanceSettled = true
+            transactions = emptyList()
+            loadingTx = false
+            txError = false
+            return@LaunchedEffect
+        }
         loadingTx = true
         txError = false
         runCatching { repo.starTransactions(incomingOnly = filterIncoming) }
@@ -303,22 +463,26 @@ fun StarsScreen(
 
     SettingsPageColumn(contentPadding) {
         Hero(
-            Icons.Filled.Star,
-            tr("Звёзды Telegram"),
+            StarsCoinIcon,
+            "Звёзды Telegram",
             "Покупайте звёзды, отправляйте подарки и покупайте коллекционные NFT на маркете.",
         )
         StarBalanceCard(balanceState, loading = !balanceSettled)
-        Button(onClick = { showMarket = true }, enabled = giftRepository != null && chatRepository != null, modifier = Modifier.fillMaxWidth()) {
+        Button(
+            onClick = { showMarket = true },
+            enabled = giftRepository != null && chatRepository != null,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             Icon(Icons.Filled.Storefront, null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text("Маркет подарков и NFT")
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { openLink(PREMIUM_BOT) }, modifier = Modifier.weight(1f)) {
-                Text("Купить ⭐")
+                Text("Купить звёзды")
             }
             OutlinedButton(onClick = onGift, modifier = Modifier.weight(1f)) {
-                Text("Подарить")
+                Text("Подарить звёзды")
             }
         }
         SettingGroup {
@@ -332,8 +496,17 @@ fun StarsScreen(
                 )
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = filterIncoming == null, onClick = { filterIncoming = null }, label = { Text("Все") })
+        Text(
+            "История операций",
+            modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterChip(selected = filterIncoming == null, onClick = { filterIncoming = null }, label = { Text("Все операции") })
             FilterChip(selected = filterIncoming == true, onClick = { filterIncoming = true }, label = { Text("Пополнения") })
             FilterChip(selected = filterIncoming == false, onClick = { filterIncoming = false }, label = { Text("Списания") })
         }
@@ -341,7 +514,10 @@ fun StarsScreen(
             loadingTx -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                 LoadingIndicator(Modifier.size(28.dp))
             }
-            txError -> SettingsFootnote("Не удалось загрузить историю операций. Проверьте соединение.")
+            txError -> Column(Modifier.fillMaxWidth()) {
+                SettingsFootnote("Не удалось загрузить историю операций. Проверьте соединение.")
+                TextButton(onClick = { retryToken++ }) { Text("Повторить") }
+            }
             transactions.isEmpty() -> SettingsFootnote("История операций в Telegram Stars пока пуста.")
             else -> Column(
                 Modifier.fillMaxWidth(),

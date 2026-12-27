@@ -22,6 +22,12 @@ data class ChatInfo(
     val paidMessageStars: Long = 0L,
     /** Премиум-эмодзи статус собеседника или канала (0 — нет). */
     val emojiStatusId: Long = 0L,
+    /** Непрочитанные упоминания текущего пользователя. */
+    val unreadMentions: Int = 0,
+    /** Непрочитанные реакции на его сообщения. */
+    val unreadReactions: Int = 0,
+    /** Непрочитанные голоса в его опросах. */
+    val unreadPollVotes: Int = 0,
 )
 
 /** Вид чата для уведомлений и их фильтров. */
@@ -57,6 +63,12 @@ data class ChatItem(
     val emojiStatusId: Long = 0L,
     /** Облачный черновик основного чата одной строкой; пусто — черновика нет. */
     val draftText: String = "",
+    /** Непрочитанные упоминания (unreadMentionCount). */
+    val unreadMentionCount: Int = 0,
+    /** Непрочитанные реакции на мои сообщения (unreadReactionCount). */
+    val unreadReactionCount: Int = 0,
+    /** Непрочитанные голоса в моих опросах (unreadPollVoteCount). */
+    val unreadPollVoteCount: Int = 0,
 )
 
 /** Папка с чатами. */
@@ -270,6 +282,29 @@ data class ReactionEvent(
 data class AvailableReactionsInfo(
     val emojis: List<String>,
     val allowCustomEmoji: Boolean,
+)
+
+/** Настройки реакций чата (ChatAvailableReactions). */
+data class ChatReactionsConfig(
+    /** Разрешены все реакции Telegram. */
+    val all: Boolean,
+    /** Эмодзи, доступные при [all] = false; пусто — реакции в чате отключены. */
+    val emojis: List<String>,
+    /** Максимум реакций на сообщение, 1..11. */
+    val maxReactionCount: Int,
+    /** Кастомные эмодзи-реакции, которые сохраняем при редактировании набора. */
+    val customEmojiIds: List<Long> = emptyList(),
+    /** Платная реакция звёздами (для каналов). */
+    val paidReaction: Boolean = false,
+)
+
+/** Базовый набор эмодзи для выбора реакций чата, если TDLib не отдал активные. */
+val DefaultReactionEmojis: List<String> = listOf(
+    "❤️", "👍", "👎", "🔥", "🥰", "👏", "😁", "🤔", "🤯", "😱", "😢", "🎉",
+    "🤩", "😍", "🐳", "🌚", "🌭", "💩", "🤣", "⚡", "🍾", "💯",
+    "🤷‍♂️", "🤷‍♀️", "🤷", "🥴", "🥳", "😭", "😡", "😈", "😇", "🎃",
+    "👻", "👀", "🤝", "🙏", "💅", "🤌", "🎅", "🎄", "☃️", "🥹", "🥲",
+    "😅", "😆", "🤗", "🤭", "🫡", "🫠", "🧐", "🤓", "😎", "🥸", "🤡",
 )
 
 /** Вариант ответа опроса. */

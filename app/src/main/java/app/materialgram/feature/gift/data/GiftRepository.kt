@@ -1,5 +1,6 @@
 package app.materialgram.feature.gift.data
 
+import app.materialgram.core.i18n.safeForDisplay
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.telegram.TelegramClient
 import app.materialgram.core.telegram.getOrThrow
@@ -343,27 +344,30 @@ class GiftRepository(
         client.getAvailableGifts().getOrThrow()
             .gifts.orEmpty()
             .filterNotNull()
-            .map { item ->
-                val g = item.gift
-                val limits = g.overallLimits
-                GiftCatalogEntry(
-                    id = g.id,
-                    title = item.title,
-                    sticker = chatRepository.mapTdSticker(g.sticker),
-                    starCount = g.starCount,
-                    defaultSellStarCount = g.defaultSellStarCount,
-                    upgradeStarCount = g.upgradeStarCount,
-                    upgradeVariantCount = g.upgradeVariantCount,
-                    isLimited = limits != null,
-                    remainingCount = limits?.remainingCount,
-                    totalCount = limits?.totalCount,
-                    isPremium = g.isPremium,
-                    resaleCount = item.resaleCount,
-                    minResaleStarCount = item.minResaleStarCount,
-                    auctionId = g.auctionInfo?.id?.takeIf { it.isNotBlank() },
-                    bgCenterColor = g.background.centerColor,
-                    bgEdgeColor = g.background.edgeColor,
-                )
+            .mapNotNull { item ->
+                // Один битый элемент каталога не должен ронять весь экран подарков.
+                runCatching {
+                    val g = item.gift
+                    val limits = g.overallLimits
+                    GiftCatalogEntry(
+                        id = g.id,
+                        title = safeForDisplay(item.title),
+                        sticker = chatRepository.mapTdSticker(g.sticker),
+                        starCount = g.starCount,
+                        defaultSellStarCount = g.defaultSellStarCount,
+                        upgradeStarCount = g.upgradeStarCount,
+                        upgradeVariantCount = g.upgradeVariantCount,
+                        isLimited = limits != null,
+                        remainingCount = limits?.remainingCount,
+                        totalCount = limits?.totalCount,
+                        isPremium = g.isPremium,
+                        resaleCount = item.resaleCount,
+                        minResaleStarCount = item.minResaleStarCount,
+                        auctionId = g.auctionInfo?.id?.takeIf { it.isNotBlank() },
+                        bgCenterColor = g.background.centerColor,
+                        bgEdgeColor = g.background.edgeColor,
+                    )
+                }.getOrNull()
             }
     }
 
@@ -422,7 +426,16 @@ class GiftRepository(
             }
             for (entry in response.gifts.orEmpty().filterNotNull()) {
                 if (!seen.add(entry.receivedGiftId)) continue
-                mapReceivedGift(entry)?.let { result += it }
+                // Битый или неполный подарок пропускаем, а не роняем весь список/экран профиля.
+                val mapped = try {
+                    mapReceivedGift(entry)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    android.util.Log.w("MaterialGramGifts", "skip malformed gift ${entry.receivedGiftId}", e)
+                    null
+                }
+                mapped?.let { result += it }
             }
             emit(result.toList())
             offset = response.nextOffset
@@ -446,14 +459,14 @@ class GiftRepository(
     }
 
     private suspend fun mapReceivedGift(entry: ReceivedGift): ProfileGiftUi? {
-        val senderLabel = if (entry.isPrivate) null else senderLabel(entry.senderId)
+        val senderLabel = if (entry.isPrivate) null else senderLabel(entry.senderId)?.let(::safeForDisplay)
         return when (val g = entry.gift) {
             is SentGiftRegular -> ProfileGiftUi(
                 receivedGiftId = entry.receivedGiftId,
                 regularGiftId = g.gift.id,
                 title = tr("Подарок"),
                 senderName = senderLabel,
-                text = entry.text.text,
+                text = safeForDisplay(entry.text.text),
                 sticker = chatRepository.mapTdSticker(g.gift.sticker),
                 starCount = g.gift.starCount,
                 sellStarCount = entry.sellStarCount,
@@ -482,9 +495,9 @@ class GiftRepository(
                 ProfileGiftUi(
                     receivedGiftId = entry.receivedGiftId,
                     regularGiftId = g.gift.regularGiftId,
-                    title = g.gift.title,
-                    senderName = senderLabel ?: details.originalSender,
-                    text = entry.text.text.ifBlank { details.originalText.orEmpty() },
+                    title = safeForDisplay(g.gift.title),
+                    senderName = (senderLabel ?: details.originalSender)?.let(::safeForDisplay),
+                    text = safeForDisplay(entry.text.text.ifBlank { details.originalText.orEmpty() }),
                     sticker = details.model.sticker ?: chatRepository.mapTdSticker(g.gift.model.sticker),
                     starCount = details.resaleStars ?: 0L,
                     sellStarCount = entry.sellStarCount,
@@ -518,13 +531,15 @@ class GiftRepository(
         client.getGiftCollections(ownerId = owner).getOrThrow()
             .collections.orEmpty()
             .filterNotNull()
-            .map { c ->
-                GiftCollectionUi(
-                    id = c.id,
-                    name = c.name,
-                    icon = c.icon?.let(chatRepository::mapTdSticker),
-                    giftCount = c.giftCount,
-                )
+            .mapNotNull { c ->
+                runCatching {
+                    GiftCollectionUi(
+                        id = c.id,
+                        name = safeForDisplay(c.name),
+                        icon = c.icon?.let { runCatching { chatRepository.mapTdSticker(it) }.getOrNull() },
+                        giftCount = c.giftCount,
+                    )
+                }.getOrNull()
             }
     }
 
@@ -585,18 +600,26 @@ class GiftRepository(
 
         ResalePage(
             totalCount = res.totalCount,
-            items = res.gifts.orEmpty().filterNotNull().map {
-                ResaleGiftItem(receivedGiftId = it.receivedGiftId, gift = mapUpgraded(it.gift))
+            items = res.gifts.orEmpty().filterNotNull().mapNotNull {
+                runCatching {
+                    ResaleGiftItem(receivedGiftId = it.receivedGiftId, gift = mapUpgraded(it.gift))
+                }.getOrNull()
             },
             nextOffset = res.nextOffset,
-            models = res.models.orEmpty().filterNotNull().map {
-                ResaleFilterOption(idLong = it.model.sticker.id, name = it.model.name, totalCount = it.totalCount)
+            models = res.models.orEmpty().filterNotNull().mapNotNull {
+                runCatching {
+                    ResaleFilterOption(idLong = it.model.sticker.id, name = safeForDisplay(it.model.name), totalCount = it.totalCount)
+                }.getOrNull()
             },
-            symbols = res.symbols.orEmpty().filterNotNull().map {
-                ResaleFilterOption(idLong = it.symbol.sticker.id, name = it.symbol.name, totalCount = it.totalCount)
+            symbols = res.symbols.orEmpty().filterNotNull().mapNotNull {
+                runCatching {
+                    ResaleFilterOption(idLong = it.symbol.sticker.id, name = safeForDisplay(it.symbol.name), totalCount = it.totalCount)
+                }.getOrNull()
             },
-            backdrops = res.backdrops.orEmpty().filterNotNull().map {
-                ResaleFilterOption(idInt = it.backdrop.id, name = it.backdrop.name, totalCount = it.totalCount)
+            backdrops = res.backdrops.orEmpty().filterNotNull().mapNotNull {
+                runCatching {
+                    ResaleFilterOption(idInt = it.backdrop.id, name = safeForDisplay(it.backdrop.name), totalCount = it.totalCount)
+                }.getOrNull()
             },
         )
     }
@@ -834,8 +857,9 @@ class GiftRepository(
     }
 
     private suspend fun mapUpgraded(g: UpgradedGift): UpgradedGiftDetails {
-        val ownerLabel = g.ownerName.ifBlank { senderLabel(g.ownerId) ?: "" }.ifBlank { null }
-        val origSender = g.originalDetails?.senderId?.let { senderLabel(it) }
+        val ownerLabel = safeForDisplay(g.ownerName.ifBlank { senderLabel(g.ownerId) ?: "" }.ifBlank { null } ?: "")
+            .ifBlank { null }
+        val origSender = g.originalDetails?.senderId?.let { senderLabel(it) }?.let(::safeForDisplay)
         // Лоты маркета могут содержать неполные данные (например, удалённый стикер).
         // Не даём одному битому атрибуту уронить экран деталей NFT.
         val modelSticker = runCatching { chatRepository.mapTdSticker(g.model.sticker) }.getOrNull()
@@ -844,7 +868,7 @@ class GiftRepository(
             upgradedId = g.id,
             regularGiftId = g.regularGiftId,
             slug = g.name,
-            title = g.title,
+            title = safeForDisplay(g.title),
             number = g.number,
             totalUpgraded = g.totalUpgradedCount,
             maxUpgraded = g.maxUpgradedCount,
@@ -852,17 +876,17 @@ class GiftRepository(
             ownerAddress = g.ownerAddress.ifBlank { null },
             giftAddress = g.giftAddress.ifBlank { null },
             model = UpgradedAttributeUi(
-                name = g.model.name,
+                name = safeForDisplay(g.model.name),
                 rarityLabel = formatRarity(g.model.rarity),
                 sticker = modelSticker,
             ),
             symbol = UpgradedAttributeUi(
-                name = g.symbol.name,
+                name = safeForDisplay(g.symbol.name),
                 rarityLabel = formatRarity(g.symbol.rarity),
                 sticker = symbolSticker,
             ),
             backdrop = UpgradedAttributeUi(
-                name = g.backdrop.name,
+                name = safeForDisplay(g.backdrop.name),
                 rarityLabel = formatRarity(g.backdrop.rarity),
                 centerColor = g.backdrop.colors.centerColor,
                 edgeColor = g.backdrop.colors.edgeColor,
@@ -880,7 +904,7 @@ class GiftRepository(
             valueAmount = g.valueAmount,
             valueUsdAmount = g.valueUsdAmount,
             originalSender = origSender,
-            originalText = g.originalDetails?.text?.text?.ifBlank { null },
+            originalText = g.originalDetails?.text?.text?.ifBlank { null }?.let(::safeForDisplay),
             originalDate = g.originalDetails?.date ?: 0,
         )
     }

@@ -16,7 +16,8 @@ class RestartActivity : Activity() {
         val next = IntentCompat.getParcelableExtra(intent, EXTRA_INTENT, Intent::class.java)
         if (next != null) startActivity(next)
         finish()
-        Runtime.getRuntime().exit(0)
+        // Не завершаем процесс через Runtime.exit(): startActivity асинхронен для целевого процесса,
+        // а этот процесс всё равно пуст (MaterialGramApp не поднимает TDLib в :restart).
     }
 
     companion object {

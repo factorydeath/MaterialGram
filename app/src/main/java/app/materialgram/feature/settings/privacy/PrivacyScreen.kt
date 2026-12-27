@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Laptop
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Icon
@@ -46,6 +45,7 @@ import app.materialgram.feature.security.data.AppLock
 import app.materialgram.feature.security.data.LockType
 import app.materialgram.feature.settings.SettingsDetailsViewModel
 import app.materialgram.feature.settings.SettingsPage
+import app.materialgram.core.ui.icon.PremiumStarIcon
 import app.materialgram.feature.settings.component.ChoiceDialog
 import app.materialgram.feature.settings.component.ConfirmDialog
 import app.materialgram.feature.settings.component.EditDialog
@@ -340,7 +340,7 @@ private fun PrivacyRow(key: PrivacyKey, detail: PrivacyDetail?, failed: Boolean 
         )
         if (key.premium) {
             Spacer(Modifier.width(8.dp))
-            Icon(Icons.Filled.Star, contentDescription = "Premium", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
+            Icon(PremiumStarIcon, contentDescription = tr("Telegram Premium"), tint = Color.Unspecified, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.width(12.dp))
         Text(

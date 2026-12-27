@@ -108,6 +108,7 @@ MaterialGram
 - JDK 25 для Gradle (Gradle wrapper умеет скачать его автоматически).
 - Android SDK Platform 37 и Build-Tools 37.0.0.
 - Android NDK и CMake 3.22.1 для модулей `:voip` и `:plugin-host`.
+- Поддерживаемые ABI: `arm64-v8a` и `armeabi-v7a`; `x86_64` для эмулятора не поддерживается (нет `libtgwsproxy.so` под x86_64).
 
 Исходный код компилируется в Java/Kotlin 17, но сам Gradle 9.3.1 запускается на JDK 25.
 

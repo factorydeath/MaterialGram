@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import app.materialgram.core.i18n.safeForDisplay
 
 /**
  * Текст сообщения с форматированием Telegram.
@@ -47,12 +48,14 @@ fun FormattedTextContent(
     textColor: Color = Color.Unspecified,
 ) {
     if (text.isEmpty()) return
-    val blocks = remember(text, styles) { splitQuoteBlocks(text, styles) }
+    // Чиним битые суррогаты и чрезмерный «zalgo» без изменения длины: смещения сущностей остаются валидными.
+    val safeText = remember(text) { safeForDisplay(text) }
+    val blocks = remember(safeText, styles) { splitQuoteBlocks(safeText, styles) }
     val quoteColor = if (textColor != Color.Unspecified) textColor else linkColor
     Column(modifier) {
         blocks.forEach { block ->
             key(block.start, block.end, block.quoted) {
-                val slice = remember(block.start, block.end, text) { text.substring(block.start, block.end) }
+                val slice = remember(block.start, block.end, safeText) { safeText.substring(block.start, block.end) }
                 val blockStyles = remember(block.start, block.end, styles) {
                     styles.sliceStyles(block.start, block.end).filter { it.kind != StyleKind.QUOTE }
                 }

@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -60,6 +59,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.materialgram.core.ui.icon.PremiumStarIcon
+import app.materialgram.core.ui.icon.StarsCoinIcon
+import app.materialgram.core.ui.icon.TelegramPlaneIcon
 import app.materialgram.feature.settings.component.SectionLabel
 import app.materialgram.feature.settings.component.SettingGroup
 import app.materialgram.feature.settings.component.SettingRow
@@ -111,10 +113,10 @@ private val searchEntries = listOf(
     SearchEntry("Данные и память", "Кэш, автозагрузка медиа", Icons.Filled.PieChart, SettingsPage.DataStorage, "кэш память автозагрузка медиа трафик"),
     SearchEntry(SettingsPage.NetworkUsage.title, "Статистика трафика", Icons.Filled.PieChart, SettingsPage.NetworkUsage, "трафик сеть байты"),
     SearchEntry("Язык", null, Icons.Filled.Language, SettingsPage.Language, "язык локализация"),
-    SearchEntry(SettingsPage.Premium.title, null, Icons.Filled.Star, SettingsPage.Premium, "премиум premium"),
-    SearchEntry(SettingsPage.Stars.title, null, Icons.Filled.Star, SettingsPage.Stars, "звёзды stars"),
+    SearchEntry(SettingsPage.Premium.title, null, PremiumStarIcon, SettingsPage.Premium, "премиум premium"),
+    SearchEntry(SettingsPage.Stars.title, null, StarsCoinIcon, SettingsPage.Stars, "звёзды stars"),
     SearchEntry(SettingsPage.Business.title, null, Icons.Filled.Storefront, SettingsPage.Business, "бизнес"),
-    SearchEntry("Telegram", "Premium, Звёзды, Бизнес, подарки, помощь", Icons.Filled.Star, SettingsPage.TelegramHub, "помощь поддержка подарок"),
+    SearchEntry("Telegram", "Premium, Звёзды, Бизнес, подарки, помощь", TelegramPlaneIcon, SettingsPage.TelegramHub, "помощь поддержка подарок"),
     SearchEntry("О приложении", "Версия, баннер, информация", Icons.Filled.Info, SettingsPage.About, "версия обновление update ота github"),
 )
 

@@ -14,6 +14,8 @@ import app.materialgram.feature.groupadmin.data.ChatBoostItem
 import app.materialgram.feature.groupadmin.data.ChatStatsResult
 import app.materialgram.feature.groupadmin.data.GroupAdminRepository
 import app.materialgram.feature.groupadmin.data.GroupMemberItem
+import app.materialgram.feature.groupadmin.data.GroupSetting
+import app.materialgram.feature.groupadmin.data.GroupSettings
 import app.materialgram.feature.groupadmin.data.InviteLinkItem
 import app.materialgram.feature.groupadmin.data.InviteLinkMemberItem
 import app.materialgram.feature.groupadmin.data.JoinRequestItem
@@ -36,7 +38,7 @@ enum class AdminTab(val title: String) {
     REQUESTS("Заявки"),
     LINKS("Ссылки"),
     STATS("Данные"),
-    SETTINGS("Режим"),
+    SETTINGS("Настройки"),
 }
 
 /** Шторка «Кто вступил по ссылке»: своя пагинация и ошибки, не задевающие вкладку. */
@@ -67,6 +69,9 @@ data class GroupAdminState(
     val slowMode: Int? = null,
     val slowModeLoaded: Boolean = false,
     val autoDelete: Int = 0,
+    val settings: GroupSettings? = null,
+    val settingsLoaded: Boolean = false,
+    val settingsUpdating: Boolean = false,
     val stats: ChatStatsResult? = null,
     val statsLoaded: Boolean = false,
     val statsError: String? = null,
@@ -140,7 +145,10 @@ class GroupAdminViewModel(
             AdminTab.REQUESTS -> loadRequests()
             AdminTab.LINKS -> loadLinks()
             AdminTab.STATS -> if (!_state.value.statsLoaded) loadStats()
-            AdminTab.SETTINGS -> if (!_state.value.slowModeLoaded) loadSlowMode()
+            AdminTab.SETTINGS -> {
+                if (!_state.value.slowModeLoaded) loadSlowMode()
+                if (!_state.value.settingsLoaded) loadSettings()
+            }
         }
     }
 
@@ -333,6 +341,55 @@ class GroupAdminViewModel(
         _state.update { it.copy(slowMode = seconds) }
         safeCall { repository.setSlowModeDelay(chatId, seconds) }
             .onFailure { e -> _state.update { it.copy(slowMode = before, error = e.message) } }
+    }
+
+    private fun loadSettings() = viewModelScope.launch {
+        safeCall { repository.groupSettings(chatId) }
+            .onSuccess { settings -> _state.update { it.copy(settings = settings, settingsLoaded = true) } }
+            .onFailure { e -> _state.update { it.copy(settingsLoaded = true, error = e.message) } }
+    }
+
+    /** Меняет настройку супергруппы/канала с оптимистичным обновлением и откатом при ошибке. */
+    fun setSetting(setting: GroupSetting, enabled: Boolean) {
+        val current = _state.value.settings ?: return
+        if (_state.value.settingsUpdating) return
+        val updated = when (setting) {
+            GroupSetting.JOIN_BY_REQUEST -> current.copy(joinByRequest = enabled)
+            GroupSetting.JOIN_TO_SEND_MESSAGES -> current.copy(joinToSendMessages = enabled)
+            GroupSetting.ALL_HISTORY_AVAILABLE -> current.copy(isAllHistoryAvailable = enabled)
+            GroupSetting.HIDDEN_MEMBERS -> current.copy(hasHiddenMembers = enabled)
+            GroupSetting.AGGRESSIVE_ANTI_SPAM -> current.copy(hasAggressiveAntiSpamEnabled = enabled)
+            GroupSetting.SIGN_MESSAGES -> current.copy(signMessages = enabled)
+            GroupSetting.AUTOMATIC_TRANSLATION -> current.copy(hasAutomaticTranslation = enabled)
+            GroupSetting.FORUM -> current.copy(isForum = enabled)
+        }
+        _state.update { it.copy(settings = updated, settingsUpdating = true) }
+        viewModelScope.launch {
+            safeCall {
+                when (setting) {
+                    GroupSetting.JOIN_BY_REQUEST ->
+                        repository.setJoinByRequest(current.supergroupId, enabled, current.guardBotUserId)
+                    GroupSetting.JOIN_TO_SEND_MESSAGES ->
+                        repository.setJoinToSendMessages(current.supergroupId, enabled)
+                    GroupSetting.ALL_HISTORY_AVAILABLE ->
+                        repository.setAllHistoryAvailable(current.supergroupId, enabled)
+                    GroupSetting.HIDDEN_MEMBERS ->
+                        repository.setHiddenMembers(current.supergroupId, enabled)
+                    GroupSetting.AGGRESSIVE_ANTI_SPAM ->
+                        repository.setAggressiveAntiSpam(current.supergroupId, enabled)
+                    GroupSetting.SIGN_MESSAGES ->
+                        repository.setSignMessages(current.supergroupId, enabled, current.showMessageSender)
+                    GroupSetting.AUTOMATIC_TRANSLATION ->
+                        repository.setAutomaticTranslation(current.supergroupId, enabled)
+                    GroupSetting.FORUM ->
+                        repository.setForum(current.supergroupId, enabled, current.hasForumTabs)
+                }
+            }.onSuccess {
+                _state.update { it.copy(settingsUpdating = false) }
+            }.onFailure { e ->
+                _state.update { it.copy(settings = current, settingsUpdating = false, error = e.message) }
+            }
+        }
     }
 
     // ── Участники ──

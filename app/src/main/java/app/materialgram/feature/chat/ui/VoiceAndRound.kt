@@ -20,6 +20,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -39,8 +40,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import app.materialgram.core.ui.component.LoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -229,9 +232,19 @@ fun VoiceNoteRow(media: MediaItem, viewModel: ChatViewModel, full: FileState) {
     }
 }
 
-/** Видеосообщение-кружок: превью, по нажатию играет прямо в круге. */
+/** Видеосообщение-кружок: превью, по нажатию играет прямо в круге; при отправке показывает прогресс/ошибку. */
 @Composable
-fun VideoNoteView(media: MediaItem, viewModel: ChatViewModel, full: FileState, timeLabel: String? = null) {
+fun VideoNoteView(
+    media: MediaItem,
+    viewModel: ChatViewModel,
+    full: FileState,
+    timeLabel: String? = null,
+    sending: Boolean = false,
+    failed: Boolean = false,
+    canRetry: Boolean = false,
+    sendError: String? = null,
+    onRetry: (() -> Unit)? = null,
+) {
     val preview by remember(media.previewFileId) {
         media.previewFileId?.let(viewModel::fileState) ?: flowOf(FileState())
     }.collectAsState(FileState())
@@ -259,23 +272,50 @@ fun VideoNoteView(media: MediaItem, viewModel: ChatViewModel, full: FileState, t
     val expanded = (screenWidth * 0.75f).coerceIn(RoundSize, 320.dp)
     val sizeSpec: FiniteAnimationSpec<Dp> = if (lowTier) tween(160) else motion.defaultSpatialSpec()
     val roundSize by animateDpAsState(if (playing) expanded else RoundSize, sizeSpec, label = "roundSize")
+    val uploading = sending || full.uploading
+    val uploadProgress = if (full.total > 0) (full.uploaded.toFloat() / full.total).coerceIn(0f, 1f) else null
 
     // Время отправки — ВНЕ круга (под ним), чтобы не перекрывать видео и не обрезаться обводкой.
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
     Box(contentAlignment = Alignment.Center) {
-        if (playing || full.active) {
-            // Кольцо = прогресс: при воспроизведении — сколько проиграно, при загрузке — сколько скачано.
-            // Пройденная часть волнистая, оставшаяся — ровная дорожка.
-            app.materialgram.core.ui.component.CircularWavyProgressIndicator(
-                progress = {
-                    if (playing) shownPlayProgress
-                    else if (full.total > 0) full.downloaded.toFloat() / full.total else 0f
-                },
-                modifier = Modifier.size(roundSize + 14.dp),
-                color = MaterialTheme.colorScheme.primary,
-                strokeWidth = 4.dp,
-                wavelength = 40.dp,
+        when {
+            failed -> Box(
+                Modifier
+                    .size(roundSize + 12.dp)
+                    .clip(CircleShape)
+                    .border(3.dp, MaterialTheme.colorScheme.error, CircleShape),
             )
+            uploading -> if (uploadProgress != null) {
+                // Пока кружок уходит в Telegram, кольцо показывает прогресс отправки.
+                app.materialgram.core.ui.component.CircularWavyProgressIndicator(
+                    progress = { uploadProgress },
+                    modifier = Modifier.size(roundSize + 14.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    strokeWidth = 4.dp,
+                    wavelength = 40.dp,
+                )
+            } else {
+                app.materialgram.core.ui.component.CircularWavyProgressIndicator(
+                    modifier = Modifier.size(roundSize + 14.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    strokeWidth = 4.dp,
+                    wavelength = 40.dp,
+                )
+            }
+            playing || full.active -> {
+                // Кольцо = прогресс: при воспроизведении — сколько проиграно, при загрузке — сколько скачано.
+                // Пройденная часть волнистая, оставшаяся — ровная дорожка.
+                app.materialgram.core.ui.component.CircularWavyProgressIndicator(
+                    progress = {
+                        if (playing) shownPlayProgress
+                        else if (full.total > 0) full.downloaded.toFloat() / full.total else 0f
+                    },
+                    modifier = Modifier.size(roundSize + 14.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    strokeWidth = 4.dp,
+                    wavelength = 40.dp,
+                )
+            }
         }
         Box(
             Modifier
@@ -285,6 +325,10 @@ fun VideoNoteView(media: MediaItem, viewModel: ChatViewModel, full: FileState, t
                 // чтобы до загрузки превью не просвечивал чат.
                 .background(Color.Black)
                 .clickable(role = Role.Button, onClickLabel = tr("Смотреть кружок")) {
+                    if (failed) {
+                        if (canRetry) onRetry?.invoke()
+                        return@clickable
+                    }
                     val path = full.path
                     when {
                         playing -> playing = false
@@ -308,9 +352,24 @@ fun VideoNoteView(media: MediaItem, viewModel: ChatViewModel, full: FileState, t
             if (playing && path != null) {
                 RoundVideoPlayer(path = path, onProgress = { playProgress = it }, onEnded = { playing = false })
             }
-            // Поверх видео ничего не рисуем: только значок загрузки, пока файла ещё нет
-            // (прогресс скачивания показывает кольцо вокруг).
-            if (path == null && !full.active) {
+            // Поверх видео — только статус отправки/загрузки.
+            if (failed) {
+                Box(
+                    Modifier
+                        .size(52.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (canRetry) Icons.Filled.Refresh else Icons.Filled.ErrorOutline,
+                        contentDescription = sendError?.takeIf { it.isNotBlank() }?.let { tr("Ошибка отправки: {0}", it) }
+                            ?: tr("Не удалось отправить"),
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+            } else if (path == null && !full.active && !uploading) {
                 Box(
                     Modifier
                         .size(52.dp)
@@ -330,7 +389,7 @@ fun VideoNoteView(media: MediaItem, viewModel: ChatViewModel, full: FileState, t
             timeLabel,
             modifier = Modifier.padding(top = 4.dp),
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
     }

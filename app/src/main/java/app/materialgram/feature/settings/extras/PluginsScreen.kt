@@ -321,7 +321,7 @@ private fun PluginCardIcon(name: String, icon: PluginIcon?, modifier: Modifier =
             PluginIconImage(icon, Modifier.fillMaxSize())
         } else {
             Text(
-                name.take(1).uppercase(),
+                app.materialgram.core.i18n.safeInitial(name),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )

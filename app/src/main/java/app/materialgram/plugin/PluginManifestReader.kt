@@ -9,6 +9,7 @@ import org.json.JSONObject
 object PluginManifestReader {
     private val SETTING_KEY = Regex("[a-z0-9_]{1,40}")
     private const val MAX_SETTINGS = 50
+    private const val MAX_MANIFEST_BYTES = 1024 * 1024L
 
     /** Манифест каталога или null, если файла нет/он повреждён. */
     fun read(dir: File): PluginManifest? = runCatching { readOrThrow(dir) }.getOrNull()
@@ -17,6 +18,7 @@ object PluginManifestReader {
     fun readOrThrow(dir: File): PluginManifest {
         val file = File(dir, "manifest.json")
         require(file.isFile) { tr("manifest.json отсутствует") }
+        require(file.length() <= MAX_MANIFEST_BYTES) { tr("manifest.json слишком большой") }
         return try {
             parse(JSONObject(file.readText()))
         } catch (e: IllegalArgumentException) {

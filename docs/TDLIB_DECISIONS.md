@@ -41,10 +41,20 @@
 1. Inline-боты: `getInlineQueryResults`, `sendInlineQueryResultMessage`, `sendBotStartMessage` — реализовано.
 2. Действия с сообщениями: `resendMessages`, `getPollVoters`, `getMessagePublicForwards` — реализовано.
 3. Ссылки и профили: `getChatInviteLinkCounts` и `getChatInviteLinkMembers` — реализовано; рейтинг берётся из
-   `UserFullInfo.rating`, похожие чаты — из `getChatSimilarChats`. `getUserLink` пока не
-   добавлен, `getUserRating` в текущей версии TDLib отсутствует, `getUserSupportInfo`
-   предназначен только для официального клиента поддержки, `getProxyLink` в
-   tdl-coroutines 13.0.0 отсутствует.
+   `UserFullInfo.rating`, похожие чаты — из `getChatSimilarChats`, ссылка на свой профиль — из
+   `getUserLink` (кнопка «Ссылка» в собственном профиле). `getUserRating` в текущей версии
+   TDLib отсутствует, `getUserSupportInfo` предназначен только для официального клиента
+   поддержки, `getProxyLink` в tdl-coroutines 13.0.0 отсутствует.
+
+4. Сообщения: правка подписей медиа через `editMessageCaption` и исходящий статус «печатает…»
+   через `sendChatAction` (debounce 3 секунды, отмена при очистке/отправке) — реализовано.
+5. Администрирование: переключатели супергруппы/канала в `GroupAdminScreen` — `toggleSupergroupJoinByRequest`,
+   `toggleSupergroupJoinToSendMessages`, `toggleSupergroupIsAllHistoryAvailable`,
+   `toggleSupergroupHasHiddenMembers`, `toggleSupergroupHasAggressiveAntiSpamEnabled`,
+   `toggleSupergroupSignMessages`, `toggleSupergroupHasAutomaticTranslation`,
+   `toggleSupergroupIsForum` — реализовано с правами, оптимистичным обновлением и откатом при ошибке.
+   Набор реакций чата — `setChatAvailableReactions`; контакты — `removeContacts`;
+   сброс уведомлений — `resetAllNotificationSettings`.
 
 ### P2 — крупные блоки
 
@@ -130,6 +140,48 @@ MaterialGram — клиент, а не бот-платформа.
 - **Похожие чаты.** `getChatSimilarChats` возвращает `Chats` (`totalCount`, `chatIds`);
   для каждого id — `getChat` и `getSupergroup` для username. Карусель показывается в
   профиле, только если список непустой.
+
+### Редактирование подписей и набор текста
+
+- **Подписи к медиа.** Пункт «Изменить» для исходящих фото, видео, GIF, файлов, аудио и голосовых
+  отправляет `editMessageCaption` с премиум-эмодзи и форматированием; стикеры и кружки исключены,
+  потому что у них нет редактируемой подписи. Повтор при временном `message_not_found` общий с
+  `editMessageText`.
+- **«Печатает…».** При вводе в композер уходит `sendChatAction(ChatActionTyping)` не чаще раза в
+  3 секунды; при очистке поля или успешной отправке отправляется `ChatActionCancel`. Ошибки
+  индикатора не показываются пользователю.
+
+### Настройки супергрупп и каналов
+
+- Вкладка «Настройки» в `GroupAdminScreen` показывает переключатели, доступные по типу чата и правам:
+  заявки на вступление, вступление перед отправкой, открытая история, скрытые участники,
+  агрессивный антиспам, подписи сообщений и автоперевод для каналов, режим форума (только владелец,
+  с подтверждением). Состояние меняется оптимистично, при ошибке откатывается и показывается причина.
+
+### Реакции чата, контакты и уведомления
+
+- **Реакции чата.** В редактировании группы/канала доступен выбор режима реакций
+  (`setChatAvailableReactions`): все, выбранные эмодзи или отключены. Список эмодзи берётся из
+  `getMessageAvailableReactions` с базовым резервным набором; кастомные и платные реакции
+  сохраняются при редактировании выбранного набора.
+- **Удаление контактов.** Долгое нажатие на контакт открывает подтверждение и вызывает
+  `removeContacts`; список обновляется из TDLib, ошибка показывается общим диалогом.
+- **Сброс уведомлений.** Кнопка сброса в настройках уведомлений вызывает
+  `resetAllNotificationSettings` (сбрасываются особые настройки чатов и области на сервере),
+  затем обновляет локальные настройки и повторно читает `getScopeNotificationSettings`. При ошибке
+  локальные значения не меняются.
+
+### Непрочитанные упоминания, реакции и опросы
+
+- `ChatItem`/`ChatItem`-счётчики `unreadMentionCount`, `unreadReactionCount`, `unreadPollVoteCount`
+  синхронизируются из `getChat` и обновлений `chatUnreadMentionCountUpdates`,
+  `chatUnreadReactionCountUpdates`, `chatUnreadPollVoteCountUpdates` (включая буферизацию до
+  прихода `updateNewChat`).
+- В списке чатов рядом с бейджем непрочитанных показываются компактные бейджи упоминаний,
+  реакций и голосов в опросах.
+- В меню чата при наличии соответствующих счётчиков доступны действия
+  `readAllChatMentions`, `readAllChatReactions`, `readAllChatPollVotes`; локальный счётчик
+  сбрасывается сразу после успешного ответа TDLib.
 
 ### Статистика и бусты
 

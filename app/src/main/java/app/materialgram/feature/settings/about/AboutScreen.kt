@@ -418,12 +418,9 @@ fun AboutScreen(
                             accounts.restartApp()
                         }
                         DebugConfirm.ClearDatabase -> {
-                            val id = accounts.activeAccountId.value
-                            runCatching { File(context.filesDir, id).deleteRecursively() }
-                            runCatching {
-                                File(context.getExternalFilesDir(null) ?: context.filesDir, "${id}_files").deleteRecursively()
-                            }
-                            accounts.restartApp()
+                            // Удаляем только после остановки TDLib и на IO-потоке (см. AccountManager):
+                            // рекурсивное удаление живой базы на главном потоке даёт ANR и гонку с TDLib.
+                            accounts.wipeActiveAccountDataAndReload()
                         }
                     }
                 }) { Text("Подтвердить") }

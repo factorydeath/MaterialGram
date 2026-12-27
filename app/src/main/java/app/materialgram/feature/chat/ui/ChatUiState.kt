@@ -36,6 +36,12 @@ data class ChatUiState(
     val canDeleteForAll: Boolean = false,
     /** Цена одного вашего сообщения в звёздах; 0 — бесплатно. */
     val paidMessageStars: Long = 0L,
+    /** Непрочитанные упоминания в этом чате. */
+    val unreadMentions: Int = 0,
+    /** Непрочитанные реакции на сообщения пользователя. */
+    val unreadReactions: Int = 0,
+    /** Непрочитанные голоса в опросах пользователя. */
+    val unreadPollVotes: Int = 0,
     val joining: Boolean = false,
     /** Сообщения, удалённые в Telegram, но сохранённые режимом шпиона. */
     val deletedIds: Set<Long> = emptySet(),

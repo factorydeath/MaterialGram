@@ -682,7 +682,7 @@ private fun StoreIcon(plugin: StorePlugin, size: androidx.compose.ui.unit.Dp) {
             PluginIconImage(i, Modifier.fillMaxSize())
         } else {
             Text(
-                plugin.name.take(1).uppercase(),
+                app.materialgram.core.i18n.safeInitial(plugin.name),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )

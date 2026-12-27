@@ -41,13 +41,16 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Poll
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -630,7 +633,7 @@ private fun ChatRow(
                 val singleDraftClean = if (lines < 3) draft.replace('\n', ' ') else draft
                 val previewText = if (draft.isNotEmpty()) buildAnnotatedString {
                     withStyle(SpanStyle(color = MaterialTheme.colorScheme.error)) { append(tr("Черновик: ")) }
-                    append(singleDraftClean)
+                    append(app.materialgram.core.i18n.safeForDisplay(singleDraftClean))
                 } else remember(singleLineClean, chat.lastMessageEmojis) {
                     annotatedWithCustomEmojis(singleLineClean, chat.lastMessageEmojis)
                 }
@@ -661,30 +664,91 @@ private fun ChatRow(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                if (chat.unreadCount > 0) {
-                    // Бейдж непрочитанного: pill-контейнер минимум 22 dp (одна цифра — круг), у заглушенных нейтральный.
-                    Surface(
-                        shape = CircleShape,
-                        color = if (chat.muted) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.primary,
-                        contentColor = if (chat.muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(start = 8.dp).defaultMinSize(minWidth = 22.dp, minHeight = 22.dp),
+                if (chat.unreadMentionCount > 0 || chat.unreadReactionCount > 0 ||
+                    chat.unreadPollVoteCount > 0 || chat.unreadCount > 0 || pinned
+                ) {
+                    Row(
+                        Modifier.padding(start = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Box(Modifier.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-                            Text(
-                                if (chat.unreadCount > 999) "999+" else chat.unreadCount.toString(),
-                                style = MaterialTheme.typography.labelMediumEmphasized,
+                        if (chat.unreadMentionCount > 0) {
+                            UnreadCounterBadge(
+                                icon = Icons.Filled.AlternateEmail,
+                                count = chat.unreadMentionCount,
+                                container = MaterialTheme.colorScheme.primary,
+                                content = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
+                        if (chat.unreadReactionCount > 0) {
+                            UnreadCounterBadge(
+                                icon = Icons.Filled.Favorite,
+                                count = chat.unreadReactionCount,
+                                container = MaterialTheme.colorScheme.tertiaryContainer,
+                                content = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                        }
+                        if (chat.unreadPollVoteCount > 0) {
+                            UnreadCounterBadge(
+                                icon = Icons.Filled.Poll,
+                                count = chat.unreadPollVoteCount,
+                                container = MaterialTheme.colorScheme.secondaryContainer,
+                                content = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                        if (chat.unreadCount > 0) {
+                            // Бейдж непрочитанного: pill-контейнер минимум 22 dp (одна цифра — круг), у заглушенных нейтральный.
+                            Surface(
+                                shape = CircleShape,
+                                color = if (chat.muted) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.primary,
+                                contentColor = if (chat.muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.defaultMinSize(minWidth = 22.dp, minHeight = 22.dp),
+                            ) {
+                                Box(Modifier.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        if (chat.unreadCount > 999) "999+" else chat.unreadCount.toString(),
+                                        style = MaterialTheme.typography.labelMediumEmphasized,
+                                    )
+                                }
+                            }
+                        } else if (pinned) {
+                            Icon(
+                                Icons.Filled.PushPin,
+                                contentDescription = tr("Закреплён"),
+                                tint = secondary,
+                                modifier = Modifier.size(16.dp),
                             )
                         }
                     }
-                } else if (pinned) {
-                    Icon(
-                        Icons.Filled.PushPin,
-                        contentDescription = tr("Закреплён"),
-                        tint = secondary,
-                        modifier = Modifier.padding(start = 8.dp).size(16.dp),
-                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun UnreadCounterBadge(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    count: Int,
+    container: Color,
+    content: Color,
+) {
+    Surface(
+        shape = CircleShape,
+        color = container,
+        contentColor = content,
+        modifier = Modifier.defaultMinSize(minWidth = 22.dp, minHeight = 22.dp),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(12.dp))
+            Text(
+                if (count > 99) "99+" else count.toString(),
+                style = MaterialTheme.typography.labelSmall,
+            )
         }
     }
 }

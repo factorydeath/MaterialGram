@@ -71,6 +71,6 @@ internal object AiToggles {
         t("Курсив в шрифте", "курсив") { s, v -> s.setFontItalic(v) },
         t("Значок MaterialGram", "значок+materialgram", "бейдж", "badge") { s, v -> s.setBadge(v) },
         t("Stream ALL Videos", "stream+all", "стрим+все", "все видео") { s, v -> s.updateDataPrefs { it.copy(streamAll = v) } },
-        t("Локальный Premium", "premium", "премиум", "звезд") { s, v -> s.setLocalPremium(v) },
+        t("Демо-значок Premium", "premium", "премиум", "демо", "значок+premium") { s, v -> s.setLocalPremium(v) },
     )
 }

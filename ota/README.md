@@ -1,7 +1,7 @@
 # :ota — клиент OTA-обновлений MaterialGram
 
 Gradle-модуль (`app.materialgram.ota`) без UI и без зависимостей от остального приложения: сеть, проверка APK, установка и состояние обновления.
-Источник обновлений — GitHub Releases (`julfy-0/MaterialGram`, теги `v1.4.4-r` / `v1.4.4-b1`), публикация — `tools/ota-publish.mjs`.
+Источник обновлений — GitHub Releases (`factorydeath/MaterialGram`, теги `vX.Y.Z-r` / `vX.Y.Z-bN`), публикация — `tools/ota-publish.mjs`.
 
 | Файл | Роль |
 |---|---|
@@ -27,7 +27,7 @@ val updater = AppUpdater(
     context = applicationContext,
     scope = processScope,
     config = OtaConfig(
-        githubRepo = "julfy-0/MaterialGram",
+        githubRepo = "factorydeath/MaterialGram",
         versionCode = BuildConfig.VERSION_CODE,
         versionName = BuildConfig.VERSION_NAME,
         isReleaseBuild = BuildConfig.RELEASE_TYPE == "release",
@@ -47,6 +47,6 @@ val updater = AppUpdater(
 
 1. В `app/build.gradle.kts` поднять `appVersion` (`1.4.5-r` / бета `1.4.5-b1`) и `versionCode`, собрать release тем же ключом.
 2. GitHub → Releases → *Draft a new release*: тег `v1.4.5-r` (бета — `v1.4.5-b1` и галка pre-release), приложить APK, в описание — список изменений → *Publish*.
-3. Клиенты увидят релиз при входе в приложение, а пока жив процесс — в течение ~минуты (`UpdatePoller`, условные запросы по ETag); без процесса — через `UpdateCheckWorker` (раз в 15 минут). В обоих случаях приходит уведомление «Доступно обновление».
+3. Клиенты увидят релиз при входе в приложение, а пока жив процесс — в течение ~10 минут (`UpdatePoller`, условные запросы по ETag); без процесса — через `UpdateCheckWorker` (раз в 15 минут). В обоих случаях приходит уведомление «Доступно обновление».
 
 `Update-<тег>.json` и `tools/ota-publish.mjs` теперь необязательны: нужны только для rollout, баннера, ZIP-упаковки и точного `versionCode` до скачивания.

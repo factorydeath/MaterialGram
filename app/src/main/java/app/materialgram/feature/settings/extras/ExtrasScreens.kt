@@ -7,13 +7,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import app.materialgram.core.settings.SettingsRepository
 import app.materialgram.core.settings.SpyPrefs
+import app.materialgram.core.ui.icon.PremiumStarIcon
 import app.materialgram.feature.chat.data.MessageFilters
 import app.materialgram.feature.chat.data.SpyStore
 import app.materialgram.feature.settings.SettingsPage
@@ -92,7 +93,7 @@ fun ExtrasScreen(settings: SettingsRepository, contentPadding: PaddingValues, on
                 SettingRow(
                     "Автоответчик",
                     subtitle = "Автоматический ответ в личных чатах",
-                    icon = Icons.Filled.Star,
+                    icon = Icons.AutoMirrored.Filled.Reply,
                     onClick = { onNavigate(SettingsPage.AutoReply) },
                 )
             }
@@ -106,11 +107,11 @@ fun ExtrasScreen(settings: SettingsRepository, contentPadding: PaddingValues, on
             }
             item {
                 SwitchRow(
-                    "Локальный Premium",
+                    "Демо-значок Premium",
                     localPremium,
                     { v -> settings.setLocalPremium(v) },
-                    subtitle = "Premium-статус и звезда в интерфейсе только на этом устройстве",
-                    icon = Icons.Filled.Star,
+                    subtitle = "Показывать золотой значок Premium в шапке настроек для проверки оформления. Подписка не активируется.",
+                    icon = PremiumStarIcon,
                 )
             }
             item {

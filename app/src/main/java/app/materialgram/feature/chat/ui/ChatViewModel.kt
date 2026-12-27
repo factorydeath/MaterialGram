@@ -894,6 +894,9 @@ class ChatViewModel(
                             canDeleteForAll = chatInfo.canDeleteForAll,
                             paidMessageStars = chatInfo.paidMessageStars,
                             emojiStatusId = chatInfo.emojiStatusId,
+                            unreadMentions = chatInfo.unreadMentions,
+                            unreadReactions = chatInfo.unreadReactions,
+                            unreadPollVotes = chatInfo.unreadPollVotes,
                             quickReaction = quick,
                             deletedIds = s.deletedIds + deletedFrom(low).map { it.id },
                             edits = snapshot.edits + s.edits,
@@ -919,6 +922,9 @@ class ChatViewModel(
                             canDeleteForAll = chatInfo.canDeleteForAll,
                             paidMessageStars = chatInfo.paidMessageStars,
                             emojiStatusId = chatInfo.emojiStatusId,
+                            unreadMentions = chatInfo.unreadMentions,
+                            unreadReactions = chatInfo.unreadReactions,
+                            unreadPollVotes = chatInfo.unreadPollVotes,
                             quickReaction = quick,
                         )
                     }
@@ -1021,12 +1027,17 @@ class ChatViewModel(
         messageId: Long,
         text: String,
         customEmojis: List<app.materialgram.core.ui.component.CustomEmojiSpan> = emptyList(),
+        isCaption: Boolean = false,
     ): Boolean {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return false
         val shiftedEmojis = shiftCustomEmojis(text, trimmed, customEmojis)
         return try {
-            repository.editText(chatId, messageId, trimmed, customEmojis = shiftedEmojis)
+            if (isCaption) {
+                repository.editCaption(chatId, messageId, trimmed, customEmojis = shiftedEmojis)
+            } else {
+                repository.editText(chatId, messageId, trimmed, customEmojis = shiftedEmojis)
+            }
             true
         } catch (e: CancellationException) {
             throw e
@@ -1040,8 +1051,26 @@ class ChatViewModel(
         messageId: Long,
         text: String,
         customEmojis: List<app.materialgram.core.ui.component.CustomEmojiSpan> = emptyList(),
+        isCaption: Boolean = false,
     ) {
-        viewModelScope.launch { editAwait(messageId, text, customEmojis) }
+        viewModelScope.launch { editAwait(messageId, text, customEmojis, isCaption) }
+    }
+
+    private var lastTypingAt = 0L
+
+    /** Сообщает собеседнику, что пользователь печатает; частые вызовы объединяются. */
+    fun notifyTyping() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastTypingAt < TYPING_ACTION_INTERVAL_MS) return
+        lastTypingAt = now
+        viewModelScope.launch { runCatching { repository.sendTyping(chatId) } }
+    }
+
+    /** Сбрасывает статус «печатает…», когда поле ввода очищено или сообщение отправлено. */
+    fun cancelTyping() {
+        if (lastTypingAt == 0L) return
+        lastTypingAt = 0L
+        viewModelScope.launch { runCatching { repository.sendTyping(chatId, cancel = true) } }
     }
 
     /** Удаление с анимацией: сперва пузырь плавно растворяется, затем сообщение уходит и список сдвигается. */
@@ -1311,6 +1340,21 @@ class ChatViewModel(
         }
     }
 
+    fun readAllMentions() = action(tr("Упоминания отмечены прочитанными")) {
+        repository.readAllChatMentions(chatId)
+        _state.update { it.copy(unreadMentions = 0) }
+    }
+
+    fun readAllReactions() = action(tr("Реакции отмечены прочитанными")) {
+        repository.readAllChatReactions(chatId)
+        _state.update { it.copy(unreadReactions = 0) }
+    }
+
+    fun readAllPollVotes() = action(tr("Голоса в опросах отмечены прочитанными")) {
+        repository.readAllChatPollVotes(chatId)
+        _state.update { it.copy(unreadPollVotes = 0) }
+    }
+
     /** Повторная отправка сообщения, которое не ушло (TDLib: resendMessages). */
     fun resend(messageId: Long) {
         viewModelScope.launch {
@@ -1556,6 +1600,7 @@ class ChatViewModel(
 
     companion object {
         private const val HISTORY_TIMEOUT_MS = 12_000L
+        private const val TYPING_ACTION_INTERVAL_MS = 3_000L
 
         /** Длительность растворения пузыря перед удалением, мс. */
         const val VANISH_MS = 220

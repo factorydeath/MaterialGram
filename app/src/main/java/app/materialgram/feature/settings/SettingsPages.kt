@@ -10,11 +10,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Extension
 import app.materialgram.core.ui.component.Button
 import app.materialgram.core.ui.component.ReportErrorEffect
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import app.materialgram.core.i18n.Text
 import app.materialgram.core.i18n.tr
@@ -23,7 +20,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -161,9 +157,9 @@ fun SettingsPageContent(
         SettingsPage.SharedFilters -> SharedFiltersScreen(container.settings, contentPadding)
         SettingsPage.ShadowBan -> ShadowBanScreen(container.settings, contentPadding)
         SettingsPage.Premium -> {
-            val real by produceState<Boolean?>(null) { value = container.chatRepository.isPremium() }
-            val local by container.settings.localPremium.collectAsState()
-            PremiumScreen(if (local) true else real, contentPadding)
+            val premium by container.chatRepository.ownPremium.collectAsState()
+            LaunchedEffect(Unit) { container.chatRepository.refreshOwnPremium() }
+            PremiumScreen(premium, contentPadding)
         }
         SettingsPage.Stars -> StarsScreen(
             contentPadding = contentPadding,

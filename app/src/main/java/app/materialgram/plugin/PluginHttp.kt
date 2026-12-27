@@ -72,7 +72,7 @@ object PluginHttp {
 
     private fun open(a: JSONObject, maxTimeoutMs: Int): HttpURLConnection {
         val url = URL(a.getString("url"))
-        require(url.protocol == "https" || url.protocol == "http") { tr("Только http/https") }
+        require(url.protocol == "https") { tr("Только https") }
         val body: ByteArray? = when {
             a.has("body_base64") -> Base64.decode(a.getString("body_base64"), Base64.DEFAULT)
             a.has("body") -> a.getString("body").toByteArray(Charsets.UTF_8)
