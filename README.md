@@ -12,7 +12,9 @@
 
 [Скачать APK](https://github.com/factorydeath/MaterialGram/releases/latest) •
 [Возможности](#возможности) •
+[Установка](#установка) •
 [Сборка](#сборка) •
+[Документация](#документация) •
 [Лицензия](#лицензия)
 
 </div>
@@ -21,12 +23,20 @@
 
 ## О проекте
 
-MaterialGram — самостоятельный клиент Telegram для Android. Интерфейс построен на Jetpack Compose и Material 3 Expressive, работа с Telegram — через официальную библиотеку TDLib. Приложение не является официальным клиентом Telegram и не связано с Telegram Messenger LLP.
+MaterialGram — независимый клиент Telegram для Android, развитие открытого клиента [Yougram](https://github.com/julfy-0/Yougram). Интерфейс построен на Jetpack Compose и Material 3 Expressive, работа с Telegram — через официальную библиотеку TDLib. Приложение не является официальным клиентом Telegram и не связано с Telegram Messenger LLP.
 
 - Идентификатор приложения: `app.materialgram`
 - Минимальная версия: Android 10 (API 29)
 - Целевая версия: Android 16 (API 36), compileSdk 37
 - Исходный код и релизы: [factorydeath/MaterialGram](https://github.com/factorydeath/MaterialGram)
+
+### Что нового по сравнению с Yougram
+
+- Полноценные подарочные экраны: каталог коллекционных подарков, маркет перепродаж, покупка себе и в подарок, баланс и транзакции Telegram Stars.
+- Управление NFT: улучшение, обмен на звёзды, выставление и снятие с продажи, передача, закрепление в профиле.
+- Коллекционные `@username` и анонимные номера `+888` из Fragment.
+- Переработанная запись голосовых и видеокружков в стиле Telegram, анимации записи, экран «Мой профиль» и переключатель аккаунтов.
+- Убран лишний декор интерфейса при сохранении Material You, стабилизированы экраны подарков и обработка ошибок.
 
 ## Возможности
 
@@ -61,6 +71,14 @@ MaterialGram — самостоятельный клиент Telegram для And
 
 - Аудио- и видеозвонки через нативный VoIP-движок на C++/JNI (`:voip`).
 - Встроенный браузер, Instant View и обновления через GitHub Releases (`:ota`).
+
+## Установка
+
+1. Откройте [последний релиз](https://github.com/factorydeath/MaterialGram/releases/latest) и скачайте `MaterialGram-<версия>.apk` (стабильные теги `vX.Y.Z-r`, беты `vX.Y.Z-bN`).
+2. Разрешите установку из неизвестных источников для браузера или проводника.
+3. Запустите APK и войдите в аккаунт Telegram. Нужен Android 10 (API 29) или новее.
+
+APK подписан релизным ключом. Если ранее была установлена сборка с другим ключом подписи, её нужно удалить перед установкой — иначе система откажет в обновлении. Сборки из `assembleDebug` подписаны отладочным ключом и не обновляют релизную версию.
 
 ## Технологии
 
@@ -159,6 +177,19 @@ bash scripts/check-repo-hygiene.sh
 
 Те же проверки выполняет CI (`.github/workflows/ci.yml`) на каждый push в `master` и pull request: гигиена репозитория (нет build-артефактов, keystore и секретов в git), компиляция, JVM-тесты и линтер. Инструментальные Compose-тесты лежат в `app/src/androidTest` и запускаются на устройстве или эмуляторе командой `./gradlew :app:connectedDebugAndroidTest`.
 
+## Документация
+
+| Документ | О чём |
+|---|---|
+| [`docs/SIGNING.md`](docs/SIGNING.md) | подпись релизов, `keystore.properties` и переменные окружения, ротация ключа |
+| [`docs/TDLIB_COVERAGE.md`](docs/TDLIB_COVERAGE.md) | 277 используемых методов TDLib из 1001 |
+| [`docs/TDLIB_DECISIONS.md`](docs/TDLIB_DECISIONS.md) | решения по областям TDLib |
+| [`docs/TDLIB_METHOD_DECISIONS.md`](docs/TDLIB_METHOD_DECISIONS.md) | решение по каждому неиспользуемому методу |
+| [`docs/CALLS_FALLBACK.md`](docs/CALLS_FALLBACK.md) | запасной сценарий для звонков |
+| [`docs/PORT_PROGRESS.md`](docs/PORT_PROGRESS.md) | статус портирования функций |
+| [`docs/AUDIT_FIXES.md`](docs/AUDIT_FIXES.md) | журнал исправлений по аудиту |
+| [`ota/README.md`](ota/README.md) | модуль обновлений `:ota` |
+
 ## Релизы и OTA
 
 Релизы публикуются в [GitHub Releases](https://github.com/factorydeath/MaterialGram/releases). Стабильные теги имеют вид `vX.Y.Z-r`, бета-версии — `vX.Y.Z-bN`. В ассеты релиза загружается APK; рекомендуется имя `MaterialGram-<tag>.apk`.
@@ -192,6 +223,10 @@ bash scripts/check-repo-hygiene.sh
 | Боты и inline | inline-запросы, mini apps, клавиатуры, команды | поддержано |
 | OTA | обновления через GitHub Releases и Cloudflare R2 | поддержано |
 
+## Участие
+
+Баги и предложения — в [Issues](https://github.com/factorydeath/MaterialGram/issues), изменения — через pull request в `master`. Перед отправкой прогоните проверки из раздела [Проверки](#проверки): их же выполняет CI.
+
 ## Лицензия
 
-Проект распространяется под лицензией **MIT**. Подробности — в файле [LICENSE](LICENSE).
+Проект распространяется под лицензией **MIT**. Подробности — в файле [LICENSE](LICENSE). Исходный проект [Yougram](https://github.com/julfy-0/Yougram).
