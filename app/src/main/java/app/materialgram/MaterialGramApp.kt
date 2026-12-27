@@ -1,16 +1,16 @@
 package app.materialgram
 
 import android.app.Application
-import android.util.Log
+import android.os.Build
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import app.materialgram.core.di.AppContainer
+import app.materialgram.core.logging.AppLog
+import app.materialgram.core.logging.CrashCenter
+import app.materialgram.core.logging.DiagnosticsInfo
 import app.materialgram.core.ui.component.trimBitmapCache
-import java.io.File
-import java.io.PrintWriter
-import java.io.StringWriter
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,18 +34,25 @@ class MaterialGramApp : Application() {
 
     private val reloadScope = CoroutineScope(
         SupervisorJob() + Dispatchers.IO +
-            CoroutineExceptionHandler { _, e -> Log.e("MaterialGramApp", "reload error", e) },
+            CoroutineExceptionHandler { _, e -> AppLog.e("MaterialGramApp", "reload container failed", e) },
     )
     private val reloadMutex = Mutex()
 
     override fun onCreate() {
         super.onCreate()
-        installCrashHandler()
+        // Логи и перехват падений ставим первыми: ошибки на любом следующем шаге уже попадут в отчёт.
+        AppLog.init(this)
+        CrashCenter.init(this)
+        CrashCenter.installUncaughtHandler()
+        AppLog.i("MaterialGramApp", "Application.onCreate")
         // Нативный tgcalls читает контекст из этого поля.
         org.telegram.messenger.ApplicationLoader.applicationContext = applicationContext
         app.materialgram.core.i18n.Localization.init(this)
         // Служебный процесс перезапуска не должен поднимать TDLib: база аккаунта занята основным процессом.
-        if (getProcessName().endsWith(":restart")) return
+        if (DiagnosticsInfo.processName().endsWith(":restart")) {
+            AppLog.i("MaterialGramApp", "service restart process: skip container init")
+            return
+        }
         app.materialgram.feature.splash.ui.HalloweenEvent.init(this)
         val first = AppContainer(this)
         mutableContainer = MutableStateFlow(first)
@@ -55,10 +62,12 @@ class MaterialGramApp : Application() {
         installProcessLifecycle()
         app.materialgram.feature.update.UpdateCheckWorker.schedule(this)
         app.materialgram.feature.update.UpdatePoller.start(this)
+        AppLog.i("MaterialGramApp", "startup complete, generation=${first.generation}")
     }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        AppLog.d("MaterialGramApp", "onTrimMemory level=$level")
         // Общий кэш картинок не должен переживать давление памяти: освобождаем его раньше системного убийства.
         trimBitmapCache(level)
     }
@@ -73,10 +82,12 @@ class MaterialGramApp : Application() {
             override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
                 when (event) {
                     Lifecycle.Event.ON_START -> {
+                        AppLog.i("Lifecycle", "app foreground")
                         container.notificationCenter.appVisible = true
                         container.appLock.onForeground()
                     }
                     Lifecycle.Event.ON_STOP -> {
+                        AppLog.i("Lifecycle", "app background")
                         container.notificationCenter.appVisible = false
                         container.appLock.onBackground()
                     }
@@ -93,6 +104,7 @@ class MaterialGramApp : Application() {
     fun reloadContainer() {
         reloadScope.launch {
             reloadMutex.withLock {
+                AppLog.i("MaterialGramApp", "reload container requested")
                 val old = mutableContainer.value
                 // Сначала останавливаем старый контейнер и его TDLib, чтобы новый не перетирал его состояние.
                 old.shutdown()
@@ -100,21 +112,8 @@ class MaterialGramApp : Application() {
                 val fresh = AppContainer(this@MaterialGramApp, old)
                 mutableContainer.value = fresh
                 fresh.start()
+                AppLog.i("MaterialGramApp", "container reloaded, generation=${fresh.generation}")
             }
-        }
-    }
-
-    private fun installCrashHandler() {
-        val prev = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            runCatching {
-                val sw = StringWriter()
-                throwable.printStackTrace(PrintWriter(sw))
-                val msg = "thread=${thread.name}\n$sw"
-                Log.e("MaterialGramCrash", msg)
-                File(filesDir, "crash_last.log").writeText(msg)
-            }
-            prev?.uncaughtException(thread, throwable)
         }
     }
 }

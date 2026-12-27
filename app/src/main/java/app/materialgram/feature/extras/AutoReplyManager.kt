@@ -1,7 +1,7 @@
 package app.materialgram.feature.extras
 
 import android.content.Context
-import android.util.Log
+import app.materialgram.core.logging.AppLog
 import app.materialgram.feature.chat.data.ChatKind
 import app.materialgram.feature.chat.data.ChatRepository
 import kotlinx.coroutines.CoroutineScope
@@ -23,7 +23,7 @@ class AutoReplyManager(
     fun start() {
         scope.launch {
             chats.newMessages.collect { m ->
-                runCatching { handle(m) }.onFailure { Log.w("MaterialGramAutoReply", "failed: ${it.message}") }
+                runCatching { handle(m) }.onFailure { AppLog.w("MaterialGramAutoReply", "failed: ${it.message}") }
             }
         }
     }

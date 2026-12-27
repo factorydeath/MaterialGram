@@ -10,12 +10,13 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
-import android.util.Log
+import app.materialgram.core.logging.AppLog
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import app.materialgram.MainActivity
 import app.materialgram.MaterialGramApp
 import app.materialgram.core.i18n.tr
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,7 +33,10 @@ import kotlinx.coroutines.launch
  * и показывает постоянное уведомление со статусом, трафиком и кнопкой выключения.
  */
 class BypassService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate +
+            CoroutineExceptionHandler { _, e -> AppLog.e(TAG, "bypass service coroutine failed", e) },
+    )
     private var job: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var lastText: String? = null
@@ -46,6 +50,7 @@ class BypassService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        AppLog.section("BypassService", "onCreate")
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, tr("Обход блокировок"), NotificationManager.IMPORTANCE_LOW),
         )
@@ -53,13 +58,17 @@ class BypassService : Service() {
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val action = intent?.action ?: "start"
+        AppLog.section("BypassService", "onStartCommand action=$action startId=$startId")
         if (intent?.action == ACTION_DISABLE) {
+            AppLog.i(TAG, "bypass disabled from notification")
             container.settings.updateBypass { it.copy(enabled = false) }
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
         if (!promote(statusText(container.bypass.state.value))) {
+            AppLog.w(TAG, "foreground promotion failed, stopping service")
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -77,10 +86,12 @@ class BypassService : Service() {
                     }
                 }.collect { state ->
                     if (state == null) {
+                        AppLog.section("BypassService", "bypass disabled, stopping service")
                         releaseWakeLock()
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
                     } else {
+                        AppLog.i(TAG, "state=${state::class.simpleName}")
                         syncWakeLock(state is BypassState.Running)
                         update(statusText(state))
                     }
@@ -136,12 +147,12 @@ class BypassService : Service() {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } catch (e: Exception) {
             // Некоторые оболочки отклоняют явный тип: повторяем без него, тип берётся из манифеста.
-            Log.w(TAG, "startForeground(specialUse) failed, retry without type", e)
+            AppLog.w(TAG, "startForeground(specialUse) failed, retry without type", e)
             startForeground(NOTIFICATION_ID, notification)
         }
         true
     } catch (e: Exception) {
-        Log.w(TAG, "startForeground failed", e)
+        AppLog.w(TAG, "startForeground failed", e)
         false
     }
 
@@ -189,7 +200,7 @@ class BypassService : Service() {
             // Повторный acquire с таймаутом продлевает срок жизни уже взятой блокировки.
             lock.acquire(WAKELOCK_MS)
         } catch (e: Exception) {
-            Log.w(TAG, "cannot acquire wake lock", e)
+            AppLog.w(TAG, "cannot acquire wake lock", e)
         }
     }
 
@@ -197,12 +208,13 @@ class BypassService : Service() {
         try {
             wakeLock?.takeIf { it.isHeld }?.release()
         } catch (e: Exception) {
-            Log.w(TAG, "cannot release wake lock", e)
+            AppLog.w(TAG, "cannot release wake lock", e)
         }
         wakeLock = null
     }
 
     override fun onDestroy() {
+        AppLog.section("BypassService", "onDestroy")
         job = null
         scope.cancel()
         releaseWakeLock()
@@ -223,7 +235,7 @@ class BypassService : Service() {
                 ContextCompat.startForegroundService(context, Intent(context, BypassService::class.java))
             } catch (e: Exception) {
                 // Из фона запуск может быть запрещён системой: служба поднимется при следующем открытии приложения.
-                Log.w(TAG, "cannot start bypass service", e)
+                AppLog.w(TAG, "cannot start bypass service", e)
             }
         }
     }

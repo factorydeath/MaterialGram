@@ -10,7 +10,7 @@ import android.provider.Settings
 import android.telephony.SubscriptionInfo
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
-import android.util.Log
+import app.materialgram.core.logging.AppLog
 import app.materialgram.core.util.PhoneNumbers
 import dev.g000sha256.tdl.dto.PhoneNumberAuthenticationSettings
 
@@ -65,7 +65,7 @@ class PhoneAuthSettingsFactory(
                 }
             } catch (e: Exception) {
                 hasUnknownNumber = true
-                Log.w(TAG, "can't read device phone numbers: ${e.message}")
+                AppLog.w(TAG, "can't read device phone numbers: ${e.message}")
             }
         }
 
@@ -94,7 +94,7 @@ class PhoneAuthSettingsFactory(
             val line1 = context.getSystemService(TelephonyManager::class.java)?.line1Number
             if (!line1.isNullOrEmpty()) numbers.add(line1)
         } catch (e: Exception) {
-            Log.w(TAG, "line1Number: ${e.message}")
+            AppLog.w(TAG, "line1Number: ${e.message}")
         }
         try {
             val manager = context.getSystemService(SubscriptionManager::class.java)
@@ -109,7 +109,7 @@ class PhoneAuthSettingsFactory(
                 }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "subscriptions: ${e.message}")
+            AppLog.w(TAG, "subscriptions: ${e.message}")
         }
         return numbers
     }

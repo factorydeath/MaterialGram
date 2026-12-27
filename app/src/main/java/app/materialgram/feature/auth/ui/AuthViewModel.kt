@@ -1,5 +1,6 @@
 package app.materialgram.feature.auth.ui
 
+import app.materialgram.core.logging.AppLog
 import app.materialgram.core.i18n.tr
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -131,6 +132,7 @@ class AuthViewModel(
             } catch (e: CancellationException) {
                 if (activeJob !== kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]) return@launch
                 if (e is kotlinx.coroutines.TimeoutCancellationException) {
+                    AppLog.w("MaterialGramAuth", "auth request timed out")
                     _ui.update {
                         Ui(error = tr("Сервер Telegram не отвечает. Проверьте интернет или включите прокси"))
                     }
@@ -138,7 +140,7 @@ class AuthViewModel(
                     _ui.update { Ui() }
                 }
             } catch (e: Exception) {
-                android.util.Log.w("MaterialGramAuth", "auth request failed: ${e.message}")
+                AppLog.w("MaterialGramAuth", "auth request failed: ${e.message}", e)
                 if (activeJob !== kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]) return@launch
                 _ui.update { Ui(error = humanize(e.message)) }
             }

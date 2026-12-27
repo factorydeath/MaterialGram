@@ -1,6 +1,6 @@
 package app.materialgram.feature.auth.data
 
-import android.util.Log
+import app.materialgram.core.logging.AppLog
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.telegram.TelegramClient
 import app.materialgram.core.telegram.getOrThrow
@@ -88,6 +88,7 @@ class AuthRepository(
 
     /** Работает и из шага «код» (смена номера), и из шага QR (переход на вход по номеру). */
     suspend fun sendPhone(phone: String) {
+        AppLog.section("Auth", "send phone requested")
         val raw = phone.trim()
         val digits = raw.filter { it.isDigit() }
         val normalized = if (raw.startsWith("+")) "+$digits" else digits
@@ -109,11 +110,13 @@ class AuthRepository(
 
     /** Запрос QR-входа: дальше TDLib сам присылает AuthorizationStateWaitOtherDeviceConfirmation со ссылкой. */
     suspend fun requestQr() {
+        AppLog.section("Auth", "QR login requested")
         telegram.client.requestQrCodeAuthentication(otherUserIds = longArrayOf()).getOrThrow()
     }
 
     /** Повторный запрос кода следующим способом (SMS / звонок), когда в Telegram код не пришёл. */
     suspend fun resendCode() {
+        AppLog.section("Auth", "code resend requested")
         telegram.client.resendAuthenticationCode().getOrThrow()
     }
 
@@ -129,16 +132,19 @@ class AuthRepository(
         firebaseFallbackUsed = true
         try {
             telegram.client.resendAuthenticationCode().getOrThrow()
+            AppLog.i("MaterialGramAuth", "firebase fallback requested SMS/call")
         } catch (e: Exception) {
-            Log.w("MaterialGramAuth", "firebase fallback failed: ${e.message}")
+            AppLog.w("MaterialGramAuth", "firebase fallback failed: ${e.message}")
         }
     }
 
     suspend fun sendCode(code: String) {
+        AppLog.section("Auth", "code check requested")
         telegram.client.checkAuthenticationCode(code = code.trim()).getOrThrow()
     }
 
     suspend fun sendPassword(password: String) {
+        AppLog.section("Auth", "password check requested")
         telegram.client.checkAuthenticationPassword(password = password).getOrThrow()
     }
 
@@ -172,7 +178,7 @@ class AuthRepository(
         is AuthorizationStateWaitOtherDeviceConfirmation -> AuthStep.QrLogin(link)
         is AuthorizationStateWaitCode -> {
             // Диагностика «код не приходит»: каким способом Telegram решил его доставить.
-            android.util.Log.i(
+            AppLog.i(
                 "MaterialGramAuth",
                 "WaitCode: type=${codeInfo.type::class.simpleName} next=${codeInfo.nextType?.let { it::class.simpleName }} timeout=${codeInfo.timeout}",
             )

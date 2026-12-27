@@ -1,5 +1,6 @@
 package app.materialgram.feature.gift.data
 
+import app.materialgram.core.logging.AppLog
 import app.materialgram.core.i18n.safeForDisplay
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.telegram.TelegramClient
@@ -421,7 +422,7 @@ class GiftRepository(
                 throw e
             } catch (e: Exception) {
                 if (page == 0) throw e
-                android.util.Log.w("MaterialGramGifts", "getReceivedGifts stopped at page $page", e)
+                AppLog.w("MaterialGramGifts", "getReceivedGifts stopped at page $page", e)
                 break
             }
             for (entry in response.gifts.orEmpty().filterNotNull()) {
@@ -432,7 +433,7 @@ class GiftRepository(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
-                    android.util.Log.w("MaterialGramGifts", "skip malformed gift ${entry.receivedGiftId}", e)
+                    AppLog.w("MaterialGramGifts", "skip malformed gift ${entry.receivedGiftId}", e)
                     null
                 }
                 mapped?.let { result += it }

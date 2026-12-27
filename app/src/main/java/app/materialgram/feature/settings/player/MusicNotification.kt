@@ -21,6 +21,8 @@ import android.os.SystemClock
 import app.materialgram.MainActivity
 import app.materialgram.R
 import app.materialgram.core.i18n.tr
+import app.materialgram.core.logging.AppLog
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -100,7 +102,11 @@ object MusicNotification {
         session = s
 
         jobScope?.cancel()
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        AppLog.section("MusicNotification", "init")
+        val sc = CoroutineScope(
+            SupervisorJob() + Dispatchers.Main.immediate +
+                CoroutineExceptionHandler { _, e -> AppLog.e("MusicNotification", "notification coroutine failed", e) },
+        )
         jobScope = sc
 
         // Обложка трека Telegram: путь к файлу появляется, когда он скачан.
@@ -131,6 +137,7 @@ object MusicNotification {
     }
 
     internal fun release() {
+        AppLog.section("MusicNotification", "release")
         jobScope?.cancel()
         jobScope = null
         runCatching {
@@ -302,7 +309,7 @@ object MusicNotification {
                     }
                 }
             }
-        }.getOrNull()
+        }.onFailure { AppLog.w("MusicNotification", "cannot load cover: ${t.source}", it) }.getOrNull()
     }
 
     private fun sampleFor(w: Int): Int {

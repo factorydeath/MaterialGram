@@ -24,10 +24,11 @@ import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.util.Log
+import app.materialgram.core.logging.AppLog
 import androidx.core.content.ContextCompat
 import app.materialgram.MainActivity
 import app.materialgram.MaterialGramApp
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -41,7 +42,10 @@ import kotlinx.coroutines.launch
  * (с кнопками «Принять/Отклонить/Завершить»), играет рингтон входящего и гасит экран у уха.
  */
 class CallService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate +
+            CoroutineExceptionHandler { _, e -> AppLog.e(TAG, "call service coroutine failed", e) },
+    )
     private var job: Job? = null
     private var ringtone: Ringtone? = null
     private var ringing = false
@@ -53,6 +57,7 @@ class CallService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        AppLog.section("CallService", "onCreate")
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_INCOMING, tr("Входящие звонки"), NotificationManager.IMPORTANCE_HIGH).apply {
@@ -66,12 +71,16 @@ class CallService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val action = intent?.action ?: "start"
+        AppLog.section("CallService", "onStartCommand action=$action startId=$startId")
         when (intent?.action) {
-            ACTION_ACCEPT -> manager.accept()
-            ACTION_DECLINE, ACTION_HANGUP -> manager.hangUp()
+            ACTION_ACCEPT -> { AppLog.i(TAG, "action: accept"); manager.accept() }
+            ACTION_DECLINE -> { AppLog.i(TAG, "action: decline"); manager.hangUp() }
+            ACTION_HANGUP -> { AppLog.i(TAG, "action: hangup"); manager.hangUp() }
         }
         // startForeground нужно вызвать сразу, иначе система убьёт процесс.
         if (!promote(manager.call.value)) {
+            AppLog.w(TAG, "foreground promotion failed, stopping call service")
             stopSelf()
             return START_NOT_STICKY
         }
@@ -86,12 +95,14 @@ class CallService : Service() {
 
     private fun render(call: ActiveCall?, route: AudioRoute) {
         if (call == null) {
+            AppLog.section("CallService", "call ended, stopping service")
             stopRinger()
             setProximity(false)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return
         }
+        AppLog.d(TAG, "render id=${call.id} phase=${call.phase} video=${call.isVideo} route=$route")
         promote(call)
         val incoming = !call.isOutgoing && call.phase == CallPhase.RINGING
         if (incoming) startRinger() else stopRinger()
@@ -114,7 +125,7 @@ class CallService : Service() {
                 startForeground(NOTIFICATION_ID, notification, type)
                 return true
             } catch (e: Exception) {
-                Log.w(TAG, "startForeground($type) failed", e)
+                AppLog.w(TAG, "startForeground($type) failed", e)
             }
         }
         return false
@@ -196,30 +207,34 @@ class CallService : Service() {
     private fun startRinger() {
         if (ringing) return
         ringing = true
-        val audio = getSystemService(AudioManager::class.java)
-        if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
-            val uri = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_RINGTONE)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-            ringtone = RingtoneManager.getRingtone(this, uri)?.apply {
-                audioAttributes = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-                isLooping = true
-                play()
+        try {
+            val audio = getSystemService(AudioManager::class.java)
+            if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
+                val uri = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_RINGTONE)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                ringtone = RingtoneManager.getRingtone(this, uri)?.apply {
+                    audioAttributes = AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                    isLooping = true
+                    play()
+                }
             }
-        }
-        if (audio.ringerMode != AudioManager.RINGER_MODE_SILENT) {
-            vibrator()?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 800, 1000), 0))
+            if (audio.ringerMode != AudioManager.RINGER_MODE_SILENT) {
+                vibrator()?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 800, 1000), 0))
+            }
+        } catch (e: Exception) {
+            AppLog.w(TAG, "cannot start incoming call ringer", e)
         }
     }
 
     private fun stopRinger() {
         if (!ringing) return
         ringing = false
-        ringtone?.stop()
+        runCatching { ringtone?.stop() }.onFailure { AppLog.w(TAG, "cannot stop ringtone", it) }
         ringtone = null
-        vibrator()?.cancel()
+        runCatching { vibrator()?.cancel() }.onFailure { AppLog.w(TAG, "cannot cancel vibration", it) }
     }
 
     @Suppress("DEPRECATION")
@@ -236,20 +251,25 @@ class CallService : Service() {
      */
     @SuppressLint("Wakelock", "WakelockTimeout")
     private fun setProximity(enabled: Boolean) {
-        val pm = getSystemService(PowerManager::class.java)
-        if (enabled) {
-            if (proximity == null && pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) {
-                proximity = pm.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "materialgram:call").apply {
-                    setReferenceCounted(false)
+        try {
+            val pm = getSystemService(PowerManager::class.java)
+            if (enabled) {
+                if (proximity == null && pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) {
+                    proximity = pm.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "materialgram:call").apply {
+                        setReferenceCounted(false)
+                    }
                 }
+                proximity?.takeIf { !it.isHeld }?.acquire()
+            } else {
+                proximity?.takeIf { it.isHeld }?.release()
             }
-            proximity?.takeIf { !it.isHeld }?.acquire()
-        } else {
-            proximity?.takeIf { it.isHeld }?.release()
+        } catch (e: Exception) {
+            AppLog.w(TAG, "cannot change proximity wake lock", e)
         }
     }
 
     override fun onDestroy() {
+        AppLog.section("CallService", "onDestroy")
         stopRinger()
         setProximity(false)
         scope.cancel()
@@ -270,7 +290,7 @@ class CallService : Service() {
                 ContextCompat.startForegroundService(context, Intent(context, CallService::class.java))
             } catch (e: Exception) {
                 // Из фона запуск службы может быть запрещён системой: звонок тогда работает без неё.
-                Log.w(TAG, "cannot start call service", e)
+                AppLog.w(TAG, "cannot start call service", e)
             }
         }
     }

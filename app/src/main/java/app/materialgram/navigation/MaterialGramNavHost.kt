@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import app.materialgram.core.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -43,6 +44,7 @@ import app.materialgram.core.ui.DeviceTier
 import app.materialgram.core.ui.rememberDeviceTier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -50,6 +52,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.materialgram.core.di.AppContainer
+import app.materialgram.core.logging.AppLog
 import app.materialgram.core.telegram.TgLinkHandler
 import app.materialgram.core.telegram.TgLinkResult
 import app.materialgram.core.telegram.joinByInvite
@@ -117,6 +120,15 @@ private const val FadeMillis = 220
 fun MaterialGramNavHost(container: AppContainer) {
     val navController = rememberNavController()
     val step by container.authRepository.step.collectAsState(initial = AuthStep.Loading)
+
+    // Пишем в фон каждый переход между разделами: по логу видно, где пользователь был перед сбоем.
+    DisposableEffect(navController) {
+        val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
+            AppLog.section("Navigation", "route=${destination.route.orEmpty()}")
+        }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose { navController.removeOnDestinationChangedListener(listener) }
+    }
 
     // Планшет / разложенный фолд: список слева, чат или профиль справа (стек хранится строкой).
     val twoPane = rememberIsTwoPane()
@@ -248,14 +260,16 @@ fun MaterialGramNavHost(container: AppContainer) {
                     scope.launch {
                         val iv = runCatching {
                             container.chatRepository.loadInstantView(url, onlyLocal = !isInstantViewHost(url))
-                        }.getOrNull()
+                        }.onFailure { AppLog.w("Navigation", "instant view load failed", it) }.getOrNull()
                         if (iv != null) navController.navigate("iv/${Uri.encode(url)}") else openWeb()
                     }
                 }
             }
             if (isTelegramUrl(url)) {
                 scope.launch {
-                    when (val r = runCatching { linkHandler.resolve(url) }.getOrDefault(TgLinkResult.Failed)) {
+                    when (val r = runCatching { linkHandler.resolve(url) }
+                        .onFailure { AppLog.w("Navigation", "telegram link resolve failed", it) }
+                        .getOrDefault(TgLinkResult.Failed)) {
                         is TgLinkResult.OpenChat -> openChat(r.chatId, r.messageId, r.topicId)
                         is TgLinkResult.OpenProfile -> if (twoPaneNow.value) {
                             if (navController.currentDestination?.route != ROUTE_CHATS) {
@@ -270,7 +284,10 @@ fun MaterialGramNavHost(container: AppContainer) {
                         is TgLinkResult.OpenUpgradedGift -> {
                             runCatching { container.giftRepository.upgradedGift(r.slug) }
                                 .onSuccess { openedNftGift = it }
-                                .onFailure { Toast.makeText(context, tr("Не удалось загрузить NFT-подарок"), Toast.LENGTH_SHORT).show() }
+                                .onFailure { e ->
+                                    AppLog.w("Navigation", "upgraded gift load failed", e)
+                                    Toast.makeText(context, tr("Не удалось загрузить NFT-подарок"), Toast.LENGTH_SHORT).show()
+                                }
                         }
                         is TgLinkResult.JoinInvite -> joinPrompt = r
                         is TgLinkResult.MiniApp -> miniApp = MiniAppRequest(
@@ -312,7 +329,9 @@ fun MaterialGramNavHost(container: AppContainer) {
                 DialogActionButton(text = "Вступить", onClick = {
                     joinPrompt = null
                     scope.launch {
-                        val id = runCatching { container.telegram.client.joinByInvite(invite.url) }.getOrNull()
+                        val id = runCatching { container.telegram.client.joinByInvite(invite.url) }
+                            .onFailure { AppLog.w("Navigation", "join by invite failed", it) }
+                            .getOrNull()
                         if (id != null) openChat(id, 0L, 0)
                         else Toast.makeText(context, tr("Не удалось вступить"), Toast.LENGTH_SHORT).show()
                     }
@@ -327,7 +346,9 @@ fun MaterialGramNavHost(container: AppContainer) {
     val openUsername: (String) -> Unit = remember(navController, context) {
         { username: String ->
             scope.launch {
-                val id = runCatching { container.chatRepository.resolveUsername(username) }.getOrNull()
+                val id = runCatching { container.chatRepository.resolveUsername(username) }
+                    .onFailure { AppLog.w("Navigation", "username resolve failed", it) }
+                    .getOrNull()
                 if (id == null) {
                     Toast.makeText(context, tr("@{0} не найден", username), Toast.LENGTH_SHORT).show()
                 } else if (id < 0) {

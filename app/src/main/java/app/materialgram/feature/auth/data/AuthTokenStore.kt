@@ -1,5 +1,6 @@
 package app.materialgram.feature.auth.data
 
+import app.materialgram.core.logging.AppLog
 import androidx.core.content.edit
 
 import android.content.Context
@@ -55,7 +56,7 @@ class AuthTokenStore(context: Context) {
         // Токены дают вход без кода из SMS — на диск только в зашифрованном виде.
         val encoded = SecureValue.encode(json)
         if (encoded == null) {
-            android.util.Log.w("MaterialGramAuth", "AuthTokenStore: Keystore unavailable, skipping plaintext write")
+            AppLog.w("MaterialGramAuth", "AuthTokenStore: Keystore unavailable, skipping plaintext write")
             return
         }
         prefs.edit { putString(KEY_TOKENS, encoded) }

@@ -10,7 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import android.util.Log
+import app.materialgram.core.logging.AppLog
 import androidx.core.content.ContextCompat
 import app.materialgram.BuildConfig
 import java.text.SimpleDateFormat
@@ -54,13 +54,13 @@ object CallLog {
     }
 
     fun d(tag: String, msg: String) {
-        Log.d(tag, msg)
+        AppLog.d(tag, msg)
         enqueue("D", tag, msg)
     }
 
     fun e(tag: String, msg: String, t: Throwable? = null) {
-        Log.e(tag, msg, t)
-        enqueue("E", tag, if (t == null) msg else msg + "\n" + Log.getStackTraceString(t))
+        AppLog.e(tag, msg, t)
+        enqueue("E", tag, if (t == null) msg else msg + "\n" + t.stackTraceToString().trimEnd())
     }
 
     private fun enqueue(level: String, tag: String, msg: String) {
@@ -82,7 +82,7 @@ object CallLog {
             c.contentResolver.openOutputStream(target, "wa")?.use { it.write(sb.toString().toByteArray()) }
         } catch (t: Throwable) {
             uri = null
-            Log.e("CallLog", "write failed", t)
+            AppLog.e("CallLog", "write failed", t)
         }
     }
 

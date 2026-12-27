@@ -9,12 +9,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
-import android.util.Log
+import app.materialgram.core.logging.AppLog
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import app.materialgram.MainActivity
 import app.materialgram.MaterialGramApp
 import app.materialgram.feature.auth.data.AuthStep
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -30,7 +31,10 @@ import kotlinx.coroutines.launch
  * чтобы TDLib оставался на связи и присылал уведомления о сообщениях.
  */
 class ConnectionService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate +
+            CoroutineExceptionHandler { _, e -> AppLog.e(TAG, "connection service coroutine failed", e) },
+    )
     private var job: Job? = null
     private var lastStartId: Int = 0
 
@@ -40,6 +44,7 @@ class ConnectionService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        AppLog.section("ConnectionService", "onCreate")
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, tr("Фоновое соединение"), NotificationManager.IMPORTANCE_LOW),
         )
@@ -48,8 +53,10 @@ class ConnectionService : Service() {
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
+        AppLog.section("ConnectionService", "onStartCommand startId=$startId flags=$flags")
         // startForeground нужно вызвать сразу, иначе система убьёт процесс.
         if (!promote()) {
+            AppLog.w(TAG, "foreground promotion failed, stopping service")
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -63,6 +70,7 @@ class ConnectionService : Service() {
                     }
                 }.distinctUntilChanged().collect { keep ->
                     if (!keep) {
+                        AppLog.section("ConnectionService", "background connection no longer needed, stopping")
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf(lastStartId)
                     }
@@ -92,16 +100,17 @@ class ConnectionService : Service() {
         } catch (e: Exception) {
             // Некоторые оболочки (HyperOS, ColorOS, Realme UI, OxygenOS) отклоняют явный тип.
             // Повторяем без типа: берётся тип из манифеста. Если и так не вышло, остаётся только выйти.
-            Log.w(TAG, "startForeground(specialUse) failed, retry without type", e)
+            AppLog.w(TAG, "startForeground(specialUse) failed, retry without type", e)
             startForeground(NOTIFICATION_ID, notification)
         }
         true
     } catch (e: Exception) {
-        Log.w(TAG, "startForeground failed", e)
+        AppLog.w(TAG, "startForeground failed", e)
         false
     }
 
     override fun onDestroy() {
+        AppLog.section("ConnectionService", "onDestroy")
         job = null
         scope.cancel()
         super.onDestroy()
@@ -117,7 +126,7 @@ class ConnectionService : Service() {
                 ContextCompat.startForegroundService(context, Intent(context, ConnectionService::class.java))
             } catch (e: Exception) {
                 // Из фона запуск может быть запрещён системой — тогда служба стартует при следующем открытии приложения.
-                Log.w(TAG, "cannot start connection service", e)
+                AppLog.w(TAG, "cannot start connection service", e)
             }
         }
     }

@@ -1,5 +1,6 @@
 package app.materialgram.feature.chat.data
 
+import app.materialgram.core.logging.AppLog
 import app.materialgram.core.i18n.tr
 import android.content.Context
 import app.materialgram.core.di.AppContainer
@@ -543,14 +544,20 @@ class ChatRepository(
 
     private inline fun <T> Flow<T>.collectSafe(tag: String, crossinline block: suspend (T) -> Unit) {
         scope.launch(updateDispatcher) {
-            collect { item ->
-                try {
-                    block(item)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    noteCollectorError(tag, e)
+            try {
+                collect { item ->
+                    try {
+                        block(item)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        noteCollectorError(tag, e)
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                AppLog.e("ChatRepository", "collector[$tag] stream failed", e)
             }
         }
     }
@@ -606,7 +613,7 @@ class ChatRepository(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                android.util.Log.e("ChatRepository", "pending chat update failed for $chatId", e)
+                AppLog.e("ChatRepository", "pending chat update failed for $chatId", e)
             }
         }
     }
@@ -765,7 +772,7 @@ class ChatRepository(
     private val lastResyncAt = AtomicLong(0L)
 
     private fun noteCollectorError(tag: String, error: Throwable) {
-        android.util.Log.e("ChatRepository", "collector[$tag] error", error)
+        AppLog.e("ChatRepository", "collector[$tag] error", error)
         if (collectorErrors.incrementAndGet() < COLLECTOR_ERRORS_BEFORE_RESYNC) return
         collectorErrors.set(0)
         val now = System.currentTimeMillis()
@@ -793,6 +800,7 @@ class ChatRepository(
             resyncAgain.set(true)
             return
         }
+        AppLog.w("ChatRepository", "full resync started after collector errors")
         try {
             do {
                 resyncAgain.set(false)
@@ -818,11 +826,12 @@ class ChatRepository(
                 }
                 publish()
                 chatStates.value.values.filter { it.lastMessage == null }.forEach { backfillLastMessage(it.id) }
+                AppLog.i("ChatRepository", "full resync finished chats=${ids.size}")
             } while (resyncAgain.get())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            android.util.Log.e("ChatRepository", "full resync failed", e)
+            AppLog.e("ChatRepository", "full resync failed", e)
         } finally {
             resyncRunning.set(false)
         }
@@ -878,6 +887,7 @@ class ChatRepository(
     }
 
     fun start() {
+        AppLog.section("Chat", "repository started")
         client.userUpdates.collectSafe("userUpdates") { update ->
             val user = update.user
             if (_ownUserId.value == 0L) refreshOwnPremium()
@@ -2058,7 +2068,11 @@ class ChatRepository(
     fun openChat(chatId: Long) {
         val count = openChatCounts.computeIfAbsent(chatId) { AtomicInteger(0) }.incrementAndGet()
         if (count == 1) {
-            scope.launch { runCatching { client.openChat(chatId = chatId) } }
+            AppLog.d("ChatRepository", "openChat id=$chatId")
+            scope.launch {
+                runCatching { client.openChat(chatId = chatId) }
+                    .onFailure { AppLog.w("ChatRepository", "openChat($chatId) failed", it) }
+            }
         }
     }
 
@@ -2068,7 +2082,10 @@ class ChatRepository(
         val count = counter.decrementAndGet()
         if (count <= 0) {
             openChatCounts.remove(chatId, counter)
-            scope.launch { runCatching { client.closeChat(chatId = chatId) } }
+            scope.launch {
+                runCatching { client.closeChat(chatId = chatId) }
+                    .onFailure { AppLog.w("ChatRepository", "closeChat($chatId) failed", it) }
+            }
         }
     }
 
@@ -2405,7 +2422,7 @@ class ChatRepository(
                 businessConnectionId = "",
                 action = if (cancel) ChatActionCancel() else ChatActionTyping(),
             ).getOrThrow()
-        }
+        }.onFailure { AppLog.w("ChatRepository", "sendTyping failed chat=$chatId cancel=$cancel", it) }
     }
 
     suspend fun sendText(
@@ -3294,7 +3311,7 @@ class ChatRepository(
                 return
             } catch (e: Throwable) {
                 last = e
-                android.util.Log.w(
+                AppLog.w(
                     "MaterialGramEdit",
                     "$operation failed chat=$chatId id=$messageId realId=$targetId mapped=${sentIdMap.containsKey(messageId)} attempt=$attempt: ${e.message}",
                 )
@@ -4614,7 +4631,7 @@ class ChatRepository(
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: Throwable) {
-        android.util.Log.w("ChatRepository", "toItem failed for message $id in chat $chatId", e)
+        AppLog.w("ChatRepository", "toItem failed for message $id in chat $chatId", e)
         MessageItem(
             id = id,
             chatId = chatId,

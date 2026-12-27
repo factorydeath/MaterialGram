@@ -5,7 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
-import android.util.Log
+import app.materialgram.core.logging.AppLog
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.settings.BypassPrefs
 import app.materialgram.core.settings.DataPrefs
@@ -76,6 +76,7 @@ class BypassManager(
     fun start() {
         if (started) return
         started = true
+        AppLog.section("Bypass", "manager started")
         scope.launch(Dispatchers.Default) {
             combine(settings.bypass, vpnActive(), manualProxy(), restartTick) { prefs, vpn, manual, tick ->
                 Desired.of(prefs, vpn, manual, tick)
@@ -87,6 +88,7 @@ class BypassManager(
 
     /** Перезапускает движок (кнопка «Повторить» после ошибки). */
     fun restart() {
+        AppLog.i(TAG, "restart requested")
         restartTick.update { it + 1 }
     }
 
@@ -109,11 +111,13 @@ class BypassManager(
 
     private suspend fun applyDesired(desired: Desired) {
         if (desired.off != null) {
+            AppLog.i(TAG, "bypass off: ${desired.off}")
             // Сначала сообщаем, что прокси больше нет: TDLib переключится на прямое соединение до остановки движка.
             _state.value = BypassState.Off(desired.off)
             engineMutex.withLock { withContext(NonCancellable) { stopEngine() } }
             return
         }
+        AppLog.i(TAG, "bypass starting cloudflare=${desired.cloudflare}")
         // Смена настройки Cloudflare требует перезапуска движка, поэтому сначала останавливаем.
         _state.value = BypassState.Starting
         engineMutex.withLock {
@@ -121,6 +125,7 @@ class BypassManager(
             val result = startEngine(desired.cloudflare)
             _state.value = result
         }
+        if (_state.value is BypassState.Running) AppLog.i(TAG, "bypass running")
         val running = _state.value as? BypassState.Running ?: return
         pollStats(running)
     }
@@ -152,13 +157,13 @@ class BypassManager(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            Log.e(TAG, "native proxy failed to start", e)
+            AppLog.e(TAG, "native proxy failed to start", e)
             fail(e.message ?: e::class.simpleName.orEmpty())
         }
     }
 
     private fun fail(reason: String): BypassState.Failed {
-        Log.w(TAG, "bypass start failed: $reason")
+        AppLog.w(TAG, "bypass start failed: $reason")
         return BypassState.Failed(tr("Не удалось запустить обход: {0}", reason))
     }
 
@@ -167,16 +172,18 @@ class BypassManager(
         engineUp = false
         try {
             val code = BypassNative.stop()
-            if (code != BypassNative.OK) Log.w(TAG, "StopProxy returned $code")
+            if (code != BypassNative.OK) AppLog.w(TAG, "StopProxy returned $code")
         } catch (e: Throwable) {
-            Log.e(TAG, "native proxy failed to stop", e)
+            AppLog.e(TAG, "native proxy failed to stop", e)
         }
     }
 
     private suspend fun pollStats(running: BypassState.Running) {
         while (scope.isActive) {
             delay(STATS_PERIOD_MS)
-            val raw = withContext(Dispatchers.IO) { runCatching { BypassNative.stats() }.getOrNull() } ?: continue
+            val raw = withContext(Dispatchers.IO) {
+                runCatching { BypassNative.stats() }.onFailure { AppLog.w(TAG, "stats read failed", it) }.getOrNull()
+            } ?: continue
             val stats = parseStats(raw)
             if (_state.value !is BypassState.Running) return
             _state.value = running.copy(stats = stats)
@@ -211,7 +218,7 @@ class BypassManager(
         try {
             cm.registerNetworkCallback(request, callback)
         } catch (e: Exception) {
-            Log.w(TAG, "cannot watch VPN state", e)
+            AppLog.w(TAG, "cannot watch VPN state", e)
         }
         awaitClose { runCatching { cm.unregisterNetworkCallback(callback) } }
     }.conflate().distinctUntilChanged()

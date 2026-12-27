@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import androidx.core.content.ContextCompat
+import app.materialgram.core.logging.AppLog
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.collect
  */
 class MusicPlaybackService : Service() {
     companion object {
+        private const val TAG = "MusicPlaybackService"
         const val ACTION_START = "app.materialgram.music.START"
         const val ACTION_PREV = "app.materialgram.music.PREV"
         const val ACTION_TOGGLE = "app.materialgram.music.TOGGLE"
@@ -34,19 +37,28 @@ class MusicPlaybackService : Service() {
 
         /** Поднимает сервис и сразу переводит его в foreground с текущим (или временным) уведомлением. */
         fun start(context: Context) {
-            ContextCompat.startForegroundService(
-                context,
-                Intent(context, MusicPlaybackService::class.java).setAction(ACTION_START),
-            )
+            try {
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, MusicPlaybackService::class.java).setAction(ACTION_START),
+                )
+            } catch (e: Exception) {
+                // Из фона запуск может быть запрещён; музыка продолжит играть, пока процесс жив.
+                AppLog.w("MusicPlaybackService", "cannot start music service", e)
+            }
         }
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate +
+            CoroutineExceptionHandler { _, e -> AppLog.e(TAG, "music service coroutine failed", e) },
+    )
     private var foreground = false
     private var started = false
 
     override fun onCreate() {
         super.onCreate()
+        AppLog.section("MusicPlaybackService", "onCreate")
         MusicNotification.init(this)
         // Уведомление обновляется на каждый трек/паузу/обложку; сервис держит его как foreground.
         scope.launch {
@@ -59,8 +71,8 @@ class MusicPlaybackService : Service() {
                         stopForegroundNow()
                         stopSelf()
                     }
-                } else {
-                    promote(n)
+                } else if (!promote(n)) {
+                    stopSelf()
                 }
             }
         }
@@ -68,8 +80,13 @@ class MusicPlaybackService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         started = true
+        AppLog.section("MusicPlaybackService", "onStartCommand action=${intent?.action ?: "start"}")
         // startForeground обязателен сразу после startForegroundService, даже если трек ещё грузится.
-        promote(MusicNotification.notification.value ?: MusicNotification.placeholder())
+        val promoted = promote(MusicNotification.notification.value ?: MusicNotification.placeholder())
+        if (!promoted) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         when (intent?.action) {
             ACTION_PREV -> MusicPlayer.prev()
@@ -90,6 +107,7 @@ class MusicPlaybackService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        AppLog.section("MusicPlaybackService", "onDestroy")
         scope.cancel()
         stopForegroundNow()
         // Если трек остался, состояние уведомления сохраняем: сервис может быть поднят заново.
@@ -100,14 +118,22 @@ class MusicPlaybackService : Service() {
         super.onDestroy()
     }
 
-    private fun promote(n: Notification) {
+    private fun promote(n: Notification): Boolean = try {
         startForeground(MusicNotification.NOTIFY_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         foreground = true
+        true
+    } catch (e: Exception) {
+        AppLog.w(TAG, "startForeground(mediaPlayback) failed", e)
+        false
     }
 
     private fun stopForegroundNow() {
         if (!foreground) return
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        try {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } catch (e: Exception) {
+            AppLog.w(TAG, "stopForeground failed", e)
+        }
         foreground = false
     }
 }

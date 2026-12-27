@@ -1,5 +1,6 @@
 package app.materialgram.core.settings
 
+import app.materialgram.core.logging.AppLog
 import androidx.core.content.edit
 
 import android.content.Context
@@ -641,7 +642,7 @@ class SettingsRepository(private val context: Context) {
             prefs.edit { putString("bypass_secret", encoded) }
         } else {
             // Никогда не пишем секрет открытым текстом: без Keystore он останется только в памяти процесса.
-            android.util.Log.w("MaterialGramSettings", "bypassSecret: Keystore unavailable, secret is not persisted")
+            AppLog.w("MaterialGramSettings", "bypassSecret: Keystore unavailable, secret is not persisted")
         }
         return fresh
     }

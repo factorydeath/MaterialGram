@@ -20,9 +20,12 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import app.materialgram.core.i18n.tr
+import app.materialgram.core.logging.AppLog
 import app.materialgram.feature.chat.data.ChatRepository
 import app.materialgram.feature.chat.data.FileState
 import app.materialgram.feature.chat.ui.AudioPlayback
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -143,7 +146,10 @@ object MusicPlayer {
     private lateinit var ctx: Context
     private var repo: ChatRepository? = null
     private var exo: ExoPlayer? = null
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate +
+            CoroutineExceptionHandler { _, e -> AppLog.e("MusicPlayer", "player coroutine failed", e) },
+    )
     private var playJob: Job? = null
     private var tickJob: Job? = null
     private var curId: String? = null
@@ -374,6 +380,7 @@ object MusicPlayer {
             try {
                 val items = r.telegramMusic()
                 if (items == null) {
+                    AppLog.w("MusicPlayer", "telegram music list is unavailable")
                     Toast.makeText(ctx, tr("Не удалось обновить музыку из Telegram"), Toast.LENGTH_SHORT).show()
                     return@launch
                 }
@@ -386,7 +393,12 @@ object MusicPlayer {
                     )
                 }
                 tgTracks.value = list
+                AppLog.i("MusicPlayer", "telegram music loaded tracks=${list.size}")
                 publishQueue()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                AppLog.e("MusicPlayer", "telegram music reload failed", e)
             } finally {
                 _listLoading.value = false
             }
@@ -590,6 +602,7 @@ object MusicPlayer {
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                AppLog.e("MusicPlayer", "playback error code=${error.errorCodeName}", error)
                 _loading.value = false
                 _playing.value = false
                 p.stop()
@@ -637,38 +650,48 @@ object MusicPlayer {
         _duration.value = t.durationMs
         t.coverFileId?.let { download(it, 8) }
         playJob = scope.launch {
-            val uri: String? = when (t.source) {
-                MusicSource.DEVICE -> t.uri
-                MusicSource.TELEGRAM -> {
-                    val r = repo
-                    if (r == null) null else {
-                        var path = r.fileState(t.fileId).first().path
-                        if (path == null) {
-                            r.download(t.fileId, 16)
-                            val initial = withTimeoutOrNull(4_000L) {
-                                r.fileState(t.fileId).first { it.path != null || it.active }
+            try {
+                val uri: String? = when (t.source) {
+                    MusicSource.DEVICE -> t.uri
+                    MusicSource.TELEGRAM -> {
+                        val r = repo
+                        if (r == null) null else {
+                            var path = r.fileState(t.fileId).first().path
+                            if (path == null) {
+                                r.download(t.fileId, 16)
+                                val initial = withTimeoutOrNull(4_000L) {
+                                    r.fileState(t.fileId).first { it.path != null || it.active }
+                                }
+                                path = when {
+                                    initial?.path != null -> initial.path
+                                    initial?.active == true -> withTimeoutOrNull(180_000L) {
+                                        r.fileState(t.fileId).first { it.path != null || !it.active }
+                                    }?.path
+                                    else -> null
+                                }
                             }
-                            path = when {
-                                initial?.path != null -> initial.path
-                                initial?.active == true -> withTimeoutOrNull(180_000L) {
-                                    r.fileState(t.fileId).first { it.path != null || !it.active }
-                                }?.path
-                                else -> null
-                            }
+                            path?.let { Uri.fromFile(File(it)).toString() }
                         }
-                        path?.let { Uri.fromFile(File(it)).toString() }
                     }
                 }
-            }
-            if (uri == null) {
+                if (uri == null) {
+                    AppLog.w("MusicPlayer", "cannot resolve track source: ${t.source}")
+                    _loading.value = false
+                    _error.value = tr("Не удалось загрузить трек")
+                    return@launch
+                }
+                p.setMediaItem(MediaItem.fromUri(uri))
+                p.setPlaybackSpeed(_speed.value)
+                p.prepare()
+                p.play()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                AppLog.e("MusicPlayer", "cannot start playback: ${t.source}", e)
                 _loading.value = false
+                _playing.value = false
                 _error.value = tr("Не удалось загрузить трек")
-                return@launch
             }
-            p.setMediaItem(MediaItem.fromUri(uri))
-            p.setPlaybackSpeed(_speed.value)
-            p.prepare()
-            p.play()
         }
     }
 

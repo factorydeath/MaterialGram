@@ -69,8 +69,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Суффикс версии: -b — бета, -r — релиз.
-        val appVersion = "1.5.16-r"
-        versionCode = 61
+        val appVersion = "1.5.17-r"
+        versionCode = 62
         versionName = appVersion
         buildConfigField("String", "RELEASE_TYPE", "\"${if (appVersion.endsWith("-r")) "release" else "beta"}\"")
 

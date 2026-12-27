@@ -5,6 +5,7 @@ import app.materialgram.core.bypass.BypassEndpoint
 import app.materialgram.core.bypass.BypassManager
 import app.materialgram.core.bypass.BypassService
 import app.materialgram.core.bypass.BypassState
+import app.materialgram.core.logging.AppLog
 import app.materialgram.core.settings.PlateRepository
 import app.materialgram.core.settings.SettingsRepository
 import app.materialgram.core.telegram.TelegramClient
@@ -58,7 +59,7 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
     // Без обработчика любое необработанное исключение в корутинах приложения (в т.ч. при разборе потока
     // обновлений TDLib сразу после входа) роняет весь процесс. Логируем и продолжаем работу.
     private val errorHandler = kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
-        android.util.Log.e("MaterialGramApp", "uncaught coroutine error", e)
+        AppLog.e("AppContainer", "uncaught coroutine error", e)
     }
 
     /** Живёт весь процесс: для общих объектов, переживающих смену аккаунта. */
@@ -129,6 +130,7 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
     private var accountLoadPending = false
 
     fun retryStartup() {
+        AppLog.i("Startup", "retry requested (accountLoadPending=$accountLoadPending)")
         _startupError.value = null
         appScope.launch { applyProxySafely() }
         if (accountLoadPending) appScope.launch { loadAccountSafely() }
@@ -142,6 +144,7 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
+            AppLog.e("Startup", "apply proxy failed", e)
             _startupError.value = tr(
                 "Не удалось применить прокси: {0}",
                 e.message ?: e::class.simpleName.orEmpty(),
@@ -153,10 +156,12 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
         try {
             accountRepository.loadAccount()
             accountLoadPending = false
+            AppLog.i("Startup", "account data loaded")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
             accountLoadPending = true
+            AppLog.e("Startup", "load account failed", e)
             _startupError.value = tr(
                 "Не удалось загрузить данные аккаунта: {0}",
                 e.message ?: e::class.simpleName.orEmpty(),
@@ -165,11 +170,13 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
     }
 
     fun start() {
+        AppLog.section("Startup", "container start generation=$generation account=${accountManager.activeAccountId.value}")
         CallLog.init(context.applicationContext)
         bypass.start()
         // Служба с уведомлением нужна, пока обход включён: она же держит процесс живым в фоне.
         appScope.launch {
             settings.bypass.map { it.enabled }.distinctUntilChanged().collect { enabled ->
+                AppLog.i("Startup", "bypass enabled=$enabled")
                 if (enabled) BypassService.start(context.applicationContext)
             }
         }
@@ -180,6 +187,7 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
             telegram.authState.first { it is AuthorizationStateClosed }
             if (telegram.closeExpected) return@launch
             val reason = telegram.lastServiceNotificationType
+            AppLog.w("Startup", "session closed by server, reason=$reason")
             withContext(Dispatchers.Main.immediate) {
                 Toast.makeText(
                     context.applicationContext,
@@ -212,26 +220,32 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
         // После входа записываем имя, телефон и аватарку в список аккаунтов, чтобы переключатель их показывал.
         appScope.launch {
             authRepository.step.first { it == AuthStep.Ready }
+            AppLog.i("Startup", "auth ready, loading account data")
             loadAccountSafely()
             withContext(Dispatchers.Main.immediate) {
                 app.materialgram.feature.settings.player.MusicPlayer.attach(context.applicationContext, chatRepository)
             }
             // Соединение поднимаем здесь, а не только из Activity: так оно работает и после перезапуска процесса системой.
-            if (settings.notifications.value.backgroundConnection) ConnectionService.start(context.applicationContext)
+            if (settings.notifications.value.backgroundConnection) {
+                AppLog.i("Startup", "starting background connection service")
+                ConnectionService.start(context.applicationContext)
+            }
         }
+        AppLog.section("Startup", "container started generation=$generation")
     }
 
     /** Останавливает всё, что связано с аккаунтом контейнера: звонок, TDLib-клиент и корутины. Общие объекты не трогает. */
     suspend fun shutdown() {
+        AppLog.section("Startup", "container shutdown generation=$generation")
         runCatching {
             withContext(Dispatchers.Main.immediate) {
                 app.materialgram.feature.settings.player.MusicPlayer.detach(chatRepository)
             }
-        }
-        runCatching { callManager.hangUp() }
-        runCatching { callAudio.stop() }
+        }.onFailure { AppLog.w("AppContainer", "music detach failed", it) }
+        runCatching { callManager.hangUp() }.onFailure { AppLog.w("AppContainer", "call hangup failed", it) }
+        runCatching { callAudio.stop() }.onFailure { AppLog.w("AppContainer", "call audio stop failed", it) }
         notificationCenter.appVisible = false
-        runCatching { telegram.close() }
+        runCatching { telegram.close() }.onFailure { AppLog.w("AppContainer", "telegram close failed", it) }
         appScope.cancel()
     }
 }

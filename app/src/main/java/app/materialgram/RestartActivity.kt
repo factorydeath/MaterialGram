@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import androidx.core.content.IntentCompat
+import app.materialgram.core.logging.AppLog
 
 /**
  * Перезапуск приложения без вылета. Живёт в отдельном процессе ":restart", поэтому основной процесс
@@ -14,7 +15,11 @@ class RestartActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val next = IntentCompat.getParcelableExtra(intent, EXTRA_INTENT, Intent::class.java)
-        if (next != null) startActivity(next)
+        AppLog.section("RestartActivity", "restart requested hasNext=${next != null}")
+        if (next != null) {
+            runCatching { startActivity(next) }
+                .onFailure { AppLog.e("RestartActivity", "cannot launch restarted activity", it) }
+        }
         finish()
         // Не завершаем процесс через Runtime.exit(): startActivity асинхронен для целевого процесса,
         // а этот процесс всё равно пуст (MaterialGramApp не поднимает TDLib в :restart).

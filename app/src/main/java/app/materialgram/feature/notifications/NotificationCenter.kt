@@ -13,7 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
 import app.materialgram.MainActivity
-import app.materialgram.core.di.AppContainer
+import app.materialgram.core.logging.AppLog
 import app.materialgram.core.settings.NotificationPrefs
 import app.materialgram.core.settings.SettingsRepository
 import app.materialgram.core.telegram.TelegramClient
@@ -70,27 +70,48 @@ class NotificationCenter(
 
     /** Подписки нужно оформить до первого запроса к TDLib, поэтому вызывается из AppContainer.start(). */
     fun start() {
+        AppLog.section("Notifications", "center started")
         createChannels()
         scope.launch {
-            client.activeNotificationsUpdates.collect { update ->
-                val list = update.groups.orEmpty().filterNotNull().map {
-                    Snapshot(
-                        id = it.id,
-                        chatId = it.chatId,
-                        skip = it.type is NotificationGroupTypeCalls || it.type is NotificationGroupTypeSecretChat,
-                        added = it.notifications.orEmpty().filterNotNull(),
-                    )
+            try {
+                client.activeNotificationsUpdates.collect { update ->
+                    try {
+                        val list = update.groups.orEmpty().filterNotNull().map {
+                            Snapshot(
+                                id = it.id,
+                                chatId = it.chatId,
+                                skip = it.type is NotificationGroupTypeCalls || it.type is NotificationGroupTypeSecretChat,
+                                added = it.notifications.orEmpty().filterNotNull(),
+                            )
+                        }
+                        mutex.withLock { onActive(list) }
+                    } catch (e: Throwable) {
+                        AppLog.e(TAG, "active notifications handling failed", e)
+                    }
                 }
-                mutex.withLock { onActive(list) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                AppLog.e(TAG, "active notifications collector failed", e)
             }
         }
         scope.launch {
-            client.notificationGroupUpdates.collect { update ->
-                val type = update.type
-                if (type is NotificationGroupTypeCalls || type is NotificationGroupTypeSecretChat) return@collect
-                val added = update.addedNotifications.orEmpty().filterNotNull()
-                val removed = update.removedNotificationIds.toSet()
-                mutex.withLock { apply(update.notificationGroupId, update.chatId, added, removed, alert = true) }
+            try {
+                client.notificationGroupUpdates.collect { update ->
+                    val type = update.type
+                    if (type is NotificationGroupTypeCalls || type is NotificationGroupTypeSecretChat) return@collect
+                    try {
+                        val added = update.addedNotifications.orEmpty().filterNotNull()
+                        val removed = update.removedNotificationIds.toSet()
+                        mutex.withLock { apply(update.notificationGroupId, update.chatId, added, removed, alert = true) }
+                    } catch (e: Throwable) {
+                        AppLog.e(TAG, "notification group handling failed group=${update.notificationGroupId}", e)
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                AppLog.e(TAG, "notification group collector failed", e)
             }
         }
     }
@@ -294,32 +315,43 @@ class NotificationCenter(
     suspend fun reply(chatId: Long, groupId: Int, replyToId: Long, text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
+        AppLog.section("Notifications", "reply requested group=$groupId len=${clean.length}")
         try {
             chats.sendText(chatId, clean, replyToId.takeIf { it != 0L })
-        } catch (e: Exception) {
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            AppLog.e(TAG, "reply failed group=$groupId", e)
             toast(tr("Не удалось отправить: {0}", e.message.orEmpty()))
             return
         }
         // Как и в чате: в режиме призрака читаем только если включено «читать при действии».
         val ghost = settings.ghost.value
-        if (replyToId != 0L) chats.markRead(chatId, listOf(replyToId), force = ghost.enabled && ghost.readOnAction)
+        if (replyToId != 0L) {
+            runCatching { chats.markRead(chatId, listOf(replyToId), force = ghost.enabled && ghost.readOnAction) }
+                .onFailure { AppLog.w(TAG, "mark read after reply failed group=$groupId", it) }
+        }
         mutex.withLock {
             val g = groups[groupId] ?: return@withLock
             g.entries += Entry(--ownSeq, 0L, "", clean, System.currentTimeMillis(), mine = true)
             render(g, alertNow = false) // обновляем уведомление, чтобы не висел индикатор отправки
         }
+        AppLog.i(TAG, "reply sent group=$groupId")
     }
 
     /** Кнопка «Прочитано»: явное действие пользователя, поэтому читаем даже в режиме призрака. */
     suspend fun markRead(chatId: Long, groupId: Int, messageId: Long) {
+        AppLog.section("Notifications", "mark read requested group=$groupId")
         if (messageId != 0L) chats.markRead(chatId, listOf(messageId), force = true)
         mutex.withLock { dropGroup(groupId) }
     }
 
     /** Уведомление смахнули: просим TDLib больше его не показывать. */
     suspend fun dismissed(groupId: Int, maxNotificationId: Int) {
+        AppLog.section("Notifications", "dismissed group=$groupId")
         mutex.withLock { groups.remove(groupId); updateSummary() }
-        client.removeNotificationGroup(notificationGroupId = groupId, maxNotificationId = maxNotificationId)
+        runCatching { client.removeNotificationGroup(notificationGroupId = groupId, maxNotificationId = maxNotificationId) }
+            .onFailure { AppLog.w(TAG, "removeNotificationGroup failed group=$groupId", it) }
     }
 
     private fun toast(text: String) {
@@ -327,6 +359,7 @@ class NotificationCenter(
     }
 
     companion object {
+        private const val TAG = "NotificationCenter"
         const val EXTRA_CHAT_ID = "app.materialgram.extra.CHAT_ID"
         const val EXTRA_GROUP_ID = "app.materialgram.extra.GROUP_ID"
         const val EXTRA_MESSAGE_ID = "app.materialgram.extra.MESSAGE_ID"

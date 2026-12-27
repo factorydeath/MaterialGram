@@ -6,7 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
 import app.materialgram.BuildConfig
-import android.util.Log
+import app.materialgram.core.logging.AppLog
 import app.materialgram.core.i18n.tr
 import app.materialgram.core.security.DatabaseKeyStore
 import app.materialgram.core.settings.DataPrefs
@@ -119,7 +119,10 @@ class TelegramClient(
     private fun registerNetworkMonitor() {
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
         fun push(type: NetworkType) {
-            scope.launch { runCatching { client.setNetworkType(type = type) } }
+            scope.launch {
+                runCatching { client.setNetworkType(type = type) }
+                    .onFailure { AppLog.w("Telegram", "setNetworkType(${type::class.simpleName}) failed", it) }
+            }
         }
         runCatching {
             val callback = object : ConnectivityManager.NetworkCallback() {
@@ -142,33 +145,39 @@ class TelegramClient(
             }
             networkCallback = callback
             cm.registerDefaultNetworkCallback(callback)
-        }
+        }.onFailure { AppLog.w("Telegram", "cannot register network monitor", it) }
     }
 
     private fun unregisterNetworkMonitor() {
         val callback = networkCallback ?: return
         networkCallback = null
         runCatching { context.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback) }
+            .onFailure { AppLog.w("Telegram", "cannot unregister network monitor", it) }
     }
 
     /** Закрывает TDLib-клиент (при смене аккаунта) и ждёт, пока он освободит базу. */
     suspend fun close() {
+        AppLog.section("Telegram", "closing client")
         closeExpected = true
         unregisterNetworkMonitor()
         // После logOut TDLib уже в состоянии Closed, но нативный клиент при этом ещё жив:
         // без client.close() он держит базу и ~10 потоков, а следующая сессия открывает ту же папку.
         if (_authState.value is AuthorizationStateClosed) {
-            runCatching { client.close() }
+            runCatching { client.close() }.onFailure { AppLog.w("Telegram", "client.close failed", it) }
+            AppLog.section("Telegram", "client closed")
             return
         }
         coroutineScope {
             val closed = async(start = CoroutineStart.UNDISPATCHED) {
                 client.authorizationStateUpdates.first { it.authorizationState is AuthorizationStateClosed }
             }
-            runCatching { client.close() }
-            withTimeoutOrNull(5_000) { closed.await() }
+            runCatching { client.close() }.onFailure { AppLog.w("Telegram", "client.close failed", it) }
+            if (withTimeoutOrNull(5_000) { closed.await() } == null) {
+                AppLog.w("Telegram", "timed out waiting for TDLib Closed state")
+            }
             closed.cancel()
         }
+        AppLog.section("Telegram", "client closed")
     }
 
     /**
@@ -190,44 +199,80 @@ class TelegramClient(
     var onAuthenticationToken: ((String) -> Unit)? = null
 
     fun start() {
+        AppLog.section("Telegram", "start")
         registerNetworkMonitor()
         scope.launch {
-            client.connectionStateUpdates.collect { update ->
-                _connectionStatus.value = when (update.state) {
-                    is ConnectionStateConnecting -> ConnectionStatus.Connecting
-                    is ConnectionStateConnectingToProxy -> ConnectionStatus.ConnectingToProxy
-                    is ConnectionStateWaitingForNetwork -> ConnectionStatus.WaitingForNetwork
-                    is ConnectionStateUpdating -> ConnectionStatus.Updating
-                    is ConnectionStateReady -> ConnectionStatus.Ready
+            try {
+                client.connectionStateUpdates.collect { update ->
+                    val next = when (update.state) {
+                        is ConnectionStateConnecting -> ConnectionStatus.Connecting
+                        is ConnectionStateConnectingToProxy -> ConnectionStatus.ConnectingToProxy
+                        is ConnectionStateWaitingForNetwork -> ConnectionStatus.WaitingForNetwork
+                        is ConnectionStateUpdating -> ConnectionStatus.Updating
+                        is ConnectionStateReady -> ConnectionStatus.Ready
+                    }
+                    if (_connectionStatus.value != next) {
+                        _connectionStatus.value = next
+                        AppLog.i("Telegram", "connection=$next")
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                AppLog.e("Telegram", "connection state collector failed", e)
             }
         }
         scope.launch {
-            client.optionUpdates.collect { update ->
-                if (update.name == AUTHENTICATION_TOKEN_OPTION) {
-                    (update.value as? OptionValueString)?.value?.let { onAuthenticationToken?.invoke(it) }
+            try {
+                client.optionUpdates.collect { update ->
+                    if (update.name == AUTHENTICATION_TOKEN_OPTION) {
+                        (update.value as? OptionValueString)?.value?.let { onAuthenticationToken?.invoke(it) }
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                AppLog.e("Telegram", "option updates collector failed", e)
             }
         }
         scope.launch {
-            client.serviceNotificationUpdates.collect { update ->
-                // Текст уведомления не логируем: он может содержать личные данные.
-                lastServiceNotificationType = update.type
-                Log.w("TelegramClient", "service notification: ${update.type}")
+            try {
+                client.serviceNotificationUpdates.collect { update ->
+                    // Текст уведомления не логируем: он может содержать личные данные.
+                    lastServiceNotificationType = update.type
+                    AppLog.w("TelegramClient", "service notification: ${update.type}")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                AppLog.e("Telegram", "service notifications collector failed", e)
             }
         }
         // ВАЖНО: подписка на обновления должна начаться до первого запроса.
         scope.launch {
-            client.authorizationStateUpdates.collect { update ->
-                _authState.value = update.authorizationState
-                if (update.authorizationState is AuthorizationStateWaitTdlibParameters) {
-                    sendTdlibParameters()
+            try {
+                client.authorizationStateUpdates.collect { update ->
+                    _authState.value = update.authorizationState
+                    AppLog.i("Telegram", "auth state=${update.authorizationState::class.simpleName}")
+                    if (update.authorizationState is AuthorizationStateWaitTdlibParameters) {
+                        sendTdlibParameters()
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                AppLog.e("Telegram", "authorization state collector failed", e)
             }
         }
         scope.launch {
             // Запрашиваем текущее состояние, чтобы запустить цепочку авторизации.
-            refreshAuthorizationState()
+            try {
+                refreshAuthorizationState()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                AppLog.e("Telegram", "initial authorization state request failed", e)
+            }
         }
     }
 
@@ -242,6 +287,7 @@ class TelegramClient(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
+            AppLog.e("Telegram", "getAuthorizationState threw", e)
             _startupError.value = e.message ?: e::class.simpleName.orEmpty()
             return
         }
@@ -250,7 +296,10 @@ class TelegramClient(
                 _authState.value = result.result
                 if (result.result is AuthorizationStateWaitTdlibParameters) sendTdlibParameters()
             }
-            is TdlResult.Failure -> _startupError.value = result.message
+            is TdlResult.Failure -> {
+                AppLog.w("Telegram", "getAuthorizationState failed: code=${result.code} message=${result.message}")
+                _startupError.value = result.message
+            }
         }
     }
 
@@ -279,6 +328,7 @@ class TelegramClient(
                         is TdlResult.Success -> {
                             removeProxies(known)
                             _proxyError.value = null
+                            AppLog.i("Telegram", "proxy disabled")
                         }
                         is TdlResult.Failure ->
                             failProxy(tr("Не удалось выключить прокси: {0}", result.message))
@@ -310,9 +360,11 @@ class TelegramClient(
                 // Новый прокси уже активен: старые записи больше не нужны.
                 removeProxies(known.filter { it.id != added.id })
                 _proxyError.value = null
+                AppLog.i("Telegram", "proxy enabled id=${added.id}")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                AppLog.e("Telegram", "applyProxy failed", e)
                 failProxy(tr("Не удалось применить прокси: {0}", e.message ?: e::class.simpleName.orEmpty()))
             }
         }
@@ -325,7 +377,7 @@ class TelegramClient(
 
     private fun failProxy(message: String) {
         _proxyError.value = message
-        android.util.Log.w("MaterialGramTdlib", "proxy: $message")
+        AppLog.w("MaterialGramTdlib", "proxy: $message")
     }
 
     /** Удаляет старые записи; ошибка удаления не влияет на только что включённый прокси. */
@@ -333,7 +385,7 @@ class TelegramClient(
         proxies.forEach { proxy ->
             val result = client.removeProxy(proxyId = proxy.id)
             if (result is TdlResult.Failure) {
-                android.util.Log.w("MaterialGramTdlib", "removeProxy(${proxy.id}) failed: ${result.message}")
+                AppLog.w("MaterialGramTdlib", "removeProxy(${proxy.id}) failed: ${result.message}")
             }
         }
     }
@@ -361,6 +413,7 @@ class TelegramClient(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
+            AppLog.e("Telegram", "setTdlibParameters failed", e)
             _startupError.value = e.message ?: e::class.simpleName.orEmpty()
         }
     }
@@ -374,6 +427,7 @@ class TelegramClient(
             val apiHash = BuildConfig.TG_API_HASH.ifBlank { customHash.trim() }
             if (apiId == 0 || apiHash.isEmpty()) {
                 // Не роняем приложение: экран входа даст ввести ключи прямо в приложении.
+                AppLog.i("Telegram", "API credentials are missing")
                 _credentialsMissing.value = true
                 return
             }
@@ -435,11 +489,14 @@ class TelegramClient(
                 if (result is TdlResult.Failure) failure = result
             }
             if (selected == null) {
-                _startupError.value = failure?.message ?: "TDLib не принял параметры базы"
+                val message = failure?.message ?: "TDLib не принял параметры базы"
+                AppLog.w("Telegram", "setTdlibParameters rejected: code=${failure?.code} message=$message candidates=${candidates.size}")
+                _startupError.value = message
                 // parametersRequested остаётся true: повтор — только по явной кнопке,
                 // иначе два стартовых триггера удвоят запрос.
                 return
             }
+            AppLog.i("Telegram", "tdlib parameters accepted (dbExists=$dbExists migrated=${migrationKey != null})")
             _startupError.value = null
 
             when {
@@ -463,7 +520,7 @@ class TelegramClient(
             ).forEach { (name, value) ->
                 val option = client.setOption(name = name, value = value)
                 if (option is TdlResult.Failure) {
-                    android.util.Log.w("MaterialGramTdlib", "setOption($name) failed: ${option.message}")
+                    AppLog.w("MaterialGramTdlib", "setOption($name) failed: ${option.message}")
                 }
             }
         }
@@ -480,24 +537,28 @@ class TelegramClient(
         scope.launch {
             try {
                 // Ждём, пока TDLib откроет базу (любое состояние кроме WaitTdlibParameters).
+                AppLog.i("Telegram", "database key migration started")
                 val opened = withTimeoutOrNull(120_000) {
                     authState.first { it != null && it !is AuthorizationStateWaitTdlibParameters }
                 }
-                if (opened == null) return@launch
+                if (opened == null) {
+                    AppLog.w("Telegram", "database key migration timed out waiting for TDLib open")
+                    return@launch
+                }
                 when (val result = client.setDatabaseEncryptionKey(key)) {
                     is TdlResult.Success -> {
                         databaseKeys.markActive(accountDirName, key)
-                        android.util.Log.i("MaterialGramTdlib", "database encryption enabled")
+                        AppLog.i("MaterialGramTdlib", "database encryption enabled")
                     }
                     is TdlResult.Failure -> {
                         // Оставляем pending: следующая попытка будет при следующем запуске.
-                        android.util.Log.w("MaterialGramTdlib", "setDatabaseEncryptionKey failed: ${result.message}")
+                        AppLog.w("MaterialGramTdlib", "setDatabaseEncryptionKey failed: ${result.message}")
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                android.util.Log.w("MaterialGramTdlib", "database encryption failed", e)
+                AppLog.w("MaterialGramTdlib", "database encryption failed", e)
             } finally {
                 keyMigrationStarted.set(false)
             }

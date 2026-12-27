@@ -10,7 +10,9 @@ import android.location.LocationManager
 import android.os.Bundle
 import android.os.Looper
 import androidx.core.content.ContextCompat
+import app.materialgram.core.logging.AppLog
 import app.materialgram.feature.chat.data.ChatRepository
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -64,7 +66,10 @@ internal fun startLocationUpdates(
 object LiveLocationSharer {
     private class Tracked(val livePeriod: Int, val liveUntil: Long)
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO +
+            CoroutineExceptionHandler { _, e -> AppLog.e("LiveLocation", "location update coroutine failed", e) },
+    )
     private val tracked = ConcurrentHashMap<Pair<Long, Long>, Tracked>()
     private var stopUpdates: (() -> Unit)? = null
     // Всегда applicationContext: объект живёт весь процесс, утечки Activity здесь нет.
@@ -89,6 +94,7 @@ object LiveLocationSharer {
         appContext = context.applicationContext
         repo = repository
         if (stopUpdates != null || tracked.isEmpty() || !hasLocationPermission(context)) return
+        AppLog.section("LiveLocation", "starting location updates count=${tracked.size}")
         stopUpdates = startLocationUpdates(context.applicationContext, 10_000L, 10f) { loc ->
             scope.launch {
                 val now = System.currentTimeMillis() / 1000
@@ -102,6 +108,8 @@ object LiveLocationSharer {
                         repository.updateLiveLocation(
                             key.first, key.second, loc.latitude, loc.longitude, loc.accuracy.toDouble(), t.livePeriod,
                         )
+                    }.onFailure {
+                        AppLog.w("LiveLocation", "update failed chat=${key.first} message=${key.second}", it)
                     }
                 }
             }
@@ -110,6 +118,7 @@ object LiveLocationSharer {
 
     @Synchronized
     fun stop() {
+        if (stopUpdates != null) AppLog.section("LiveLocation", "stopping location updates")
         stopUpdates?.invoke()
         stopUpdates = null
     }

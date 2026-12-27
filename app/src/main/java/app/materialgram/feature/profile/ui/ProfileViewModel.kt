@@ -1,5 +1,6 @@
 package app.materialgram.feature.profile.ui
 
+import app.materialgram.core.logging.AppLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -197,7 +198,7 @@ class ProfileViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                android.util.Log.w("ProfileViewModel", "gift collections failed", e)
+                AppLog.w("ProfileViewModel", "gift collections failed", e)
             }
         }
     }
@@ -288,7 +289,7 @@ class ProfileViewModel(
                 }
             }
         } catch (e: Exception) {
-            android.util.Log.w("ProfileVM", "reload failed", e)
+            AppLog.w("ProfileVM", "reload failed", e)
             _state.update { it.copy(loading = false, error = e.toUserError(tr("Не удалось выполнить действие")).message) }
         }
     }

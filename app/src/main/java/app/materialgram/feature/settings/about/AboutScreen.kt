@@ -8,7 +8,6 @@ import app.materialgram.core.i18n.tr
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build as AndroidBuild
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -61,9 +60,10 @@ import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import app.materialgram.BuildConfig
 import app.materialgram.R
+import app.materialgram.core.logging.AppLog
+import app.materialgram.core.logging.LogExporter
 import app.materialgram.core.telegram.getOrThrow
 import app.materialgram.core.ui.component.LocalOpenLink
 import app.materialgram.feature.account.data.AccountManager
@@ -76,10 +76,7 @@ import app.materialgram.feature.settings.extras.PrimeEasterEgg
 import app.materialgram.ota.AppUpdater
 import dev.g000sha256.tdl.TdlClient
 import dev.g000sha256.tdl.dto.OptionValueString
-import java.io.File
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private const val SOURCE_URL = "https://github.com/factorydeath/MaterialGram"
 private const val CHANNEL_URL = "https://t.me/materialgramclient"
@@ -358,9 +355,10 @@ fun AboutScreen(
         val (title, text) = when (action) {
             DebugConfirm.ExportLogs ->
                 "Экспортировать логи?" to
-                    "Будут собраны только записи MaterialGram за последнее время. В них всё равно могут " +
-                    "попасть номера телефонов, имена чатов и тексты сообщений — проверьте файл перед отправкой. " +
-                    "Номера, e-mail и токены маскируются автоматически."
+                    "Будут собраны подробные фоновые логи всех разделов, отчёты о падениях (включая ANR " +
+                    "и нативные сбои), текущий logcat, сведения об устройстве и версиях. В файл всё равно " +
+                    "могут попасть имена чатов и тексты сообщений — проверьте его перед отправкой. " +
+                    "Номера, e-mail, длинные hex-значения и строки с токенами/паролями маскируются автоматически."
             DebugConfirm.ResetSettings ->
                 "Сбросить настройки?" to
                     "Сбросятся тема, оформление, плашки, уведомления, прокси и другие настройки интерфейса. " +
@@ -377,18 +375,16 @@ fun AboutScreen(
                     confirm = null
                     when (action) {
                         DebugConfirm.ExportLogs -> scope.launch {
-                            val uri = exportLogs(context, tdlibVersion)
+                            AppLog.i("About", "manual diagnostics export requested")
+                            val uri = LogExporter.export(context, tdlibVersion)
                             if (uri == null) {
                                 Toast.makeText(context, tr("Не удалось собрать логи"), Toast.LENGTH_SHORT).show()
                             } else {
-                                val send = Intent(Intent.ACTION_SEND)
-                                    .setType("text/plain")
-                                    .putExtra(Intent.EXTRA_STREAM, uri)
-                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                context.startActivity(
-                                    Intent.createChooser(send, "Экспорт логов")
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                )
+                                runCatching { context.startActivity(LogExporter.chooser(context, uri)) }
+                                    .onFailure {
+                                        AppLog.w("About", "cannot open share sheet", it)
+                                        Toast.makeText(context, tr("Не удалось открыть меню «Поделиться»"), Toast.LENGTH_SHORT).show()
+                                    }
                             }
                         }
                         DebugConfirm.ResetSettings -> {
@@ -411,53 +407,3 @@ fun AboutScreen(
         )
     }
 }
-
-private val LOG_PHONE = Regex("(?<!\\d)\\+?\\d[\\d\\s()\\-]{8,}\\d(?!\\d)")
-private val LOG_EMAIL = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
-private val LOG_HEX = Regex("\\b[0-9a-fA-F]{40,}\\b")
-private val LOG_SECRET_MARKERS = listOf(
-    "authentication_token", "authorization:", "bearer ", "nvapi-",
-    "api_hash", "tg_api_hash", "password=", "proxy_pass", "secret=",
-)
-
-/** Убирает из строки лога то, что не должно уйти разработчику даже по ошибке. */
-private fun sanitizeLogLine(line: String): String? {
-    val lower = line.lowercase()
-    if (LOG_SECRET_MARKERS.any { lower.contains(it) }) return null
-    return line
-        .replace(LOG_PHONE, "[номер скрыт]")
-        .replace(LOG_EMAIL, "[e-mail скрыт]")
-        .replace(LOG_HEX, "[hex скрыт]")
-}
-
-/**
- * Собирает только записи процесса MaterialGram (logcat --pid) в cache/logs и отдаёт content:// Uri.
- * Чужие приложения в файл не попадают; телефоны, e-mail и токены маскируются.
- */
-private suspend fun exportLogs(context: Context, tdlibVersion: String): android.net.Uri? =
-    withContext(Dispatchers.IO) {
-        runCatching {
-            val dir = File(context.cacheDir, "logs").apply { mkdirs() }
-            dir.listFiles()?.forEach { it.delete() }
-            val file = File(dir, "materialgram_log_${System.currentTimeMillis()}.txt")
-            val pid = android.os.Process.myPid()
-            file.bufferedWriter().use { w ->
-                w.appendLine("MaterialGram ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), TDLib $tdlibVersion")
-                w.appendLine("Android ${AndroidBuild.VERSION.RELEASE} (API ${AndroidBuild.VERSION.SDK_INT}), ${AndroidBuild.MANUFACTURER} ${AndroidBuild.MODEL}")
-                w.appendLine("---- logcat (pid=$pid) ----")
-                val proc = ProcessBuilder("logcat", "-d", "--pid=$pid", "-v", "threadtime")
-                    .redirectErrorStream(true)
-                    .start()
-                proc.inputStream.bufferedReader().forEachLine { line ->
-                    sanitizeLogLine(line)?.let(w::appendLine)
-                }
-                proc.waitFor()
-                val crash = File(context.filesDir, "crash_last.log")
-                if (crash.isFile) {
-                    w.appendLine("---- crash_last.log ----")
-                    crash.useLines { lines -> lines.forEach { sanitizeLogLine(it)?.let(w::appendLine) } }
-                }
-            }
-            FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-        }.getOrNull()
-    }

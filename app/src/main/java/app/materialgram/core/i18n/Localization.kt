@@ -7,10 +7,12 @@ import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.materialgram.core.logging.AppLog
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,7 +46,10 @@ object Localization {
     private lateinit var appContext: Context
 
     /** Фоновая загрузка таблицы перевода: чтение JSON на главном потоке задерживает первый кадр. */
-    private val loader = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val loader = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO +
+            CoroutineExceptionHandler { _, e -> AppLog.e("Localization", "translation loader failed", e) },
+    )
 
     private var currentCode by mutableStateOf(SOURCE)
     private var table by mutableStateOf<Map<String, String>>(emptyMap())
@@ -140,7 +145,7 @@ object Localization {
         val text = if (f.exists()) f.readText()
         else appContext.assets.open("i18n/$code.json").bufferedReader().use { it.readText() }
         JSONObject(text)
-    }.getOrNull()
+    }.onFailure { AppLog.w("Localization", "cannot read language file: $code", it) }.getOrNull()
 
     private fun write(code: String, name: String, base: String?, strings: Map<String, String>) {
         val o = JSONObject()

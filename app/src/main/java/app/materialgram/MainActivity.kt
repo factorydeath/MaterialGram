@@ -40,6 +40,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.materialgram.core.logging.AppLog
+import app.materialgram.core.logging.CrashNoticeHost
 import app.materialgram.feature.settings.appearance.HalloweenPromo
 import app.materialgram.feature.settings.appearance.markHalloweenPromoSeen
 import app.materialgram.feature.settings.appearance.shouldShowHalloweenPromo
@@ -84,11 +86,13 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         // Ссылки t.me / tg:// из других приложений.
         if (intent?.action == Intent.ACTION_VIEW) {
+            AppLog.i("MainActivity", "intent: open telegram/external link")
             intent.dataString?.let { container.pendingOpenUrl.value = it }
             intent.setData(null)
             return
         }
         if (intent != null && intent.getBooleanExtra(MusicPlaybackService.EXTRA_OPEN_MUSIC, false)) {
+            AppLog.i("MainActivity", "intent: open music player")
             intent.removeExtra(MusicPlaybackService.EXTRA_OPEN_MUSIC)
             container.pendingOpenMusic.value = true
             return
@@ -97,6 +101,7 @@ class MainActivity : ComponentActivity() {
         val chatId = intent.getLongExtra(NotificationCenter.EXTRA_CHAT_ID, 0L)
         intent.removeExtra(NotificationCenter.EXTRA_CHAT_ID)
         if (chatId == 0L) return
+        AppLog.i("MainActivity", "intent: open chat from notification")
         container.notificationCenter.forgetChat(chatId)
         container.pendingOpenChat.value = chatId
     }
@@ -109,7 +114,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+        AppLog.section("Activity", "MainActivity.onCreate savedState=${savedInstanceState != null}")
+        notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            AppLog.i("Activity", "notification permission granted=$it")
+        }
 
         // Флаг защиты ставим до первого кадра, чтобы превью в «Недавних» не успело показать содержимое.
         applySecureFlag(
@@ -236,6 +244,8 @@ class MainActivity : ComponentActivity() {
                         if (showSplash) LaunchSplash(onFinished = { showSplash = false })
                         // Ошибки действий из любого экрана: объяснение, подробности и повтор.
                         GlobalErrorHost()
+                        // Прошлый запуск упал: предлагаем сразу отправить диагностику (после заставки).
+                        if (!showSplash) CrashNoticeHost()
                         // Рассказ про ивент: после заставки и входа в аккаунт, один раз.
                         if (promoPending && !showSplash && authStep == AuthStep.Ready) {
                             HalloweenPromo(
@@ -271,13 +281,14 @@ class MainActivity : ComponentActivity() {
         if (pm.isIgnoringBatteryOptimizations(packageName) || misc.getBoolean("battery_prompted", false)) return
         misc.edit { putBoolean("battery_prompted", true) }
         runCatching {
+            AppLog.i("Activity", "request battery optimization exemption")
             startActivity(
                 Intent(
                     android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
                     "package:$packageName".toUri(),
                 ),
             )
-        }
+        }.onFailure { AppLog.w("Activity", "cannot request battery optimization exemption", it) }
     }
 
     override fun onUserLeaveHint() {
@@ -295,12 +306,13 @@ class MainActivity : ComponentActivity() {
                     .setAspectRatio(android.util.Rational(9, 16))
                     .build()
                 enterPictureInPictureMode(params)
-            }
+            }.onFailure { AppLog.w("Activity", "enter Picture-in-Picture failed", it) }
         }
     }
 
     override fun onStart() {
         super.onStart()
+        AppLog.section("Activity", "MainActivity.onStart")
         // appVisible и блокировка живут на ProcessLifecycleOwner (см. MaterialGramApp): здесь только
         // то, что привязано к конкретной Activity.
         app.materialgram.core.ui.OwnContactMask.startWatching(this)
@@ -308,7 +320,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        AppLog.section("Activity", "MainActivity.onStop")
         app.materialgram.core.ui.OwnContactMask.stopWatching(this)
+    }
+
+    override fun onDestroy() {
+        AppLog.section("Activity", "MainActivity.onDestroy finishing=$isFinishing")
+        super.onDestroy()
     }
 
     private fun applySecureFlag(secure: Boolean) {

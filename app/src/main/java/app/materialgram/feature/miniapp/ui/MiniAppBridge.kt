@@ -7,7 +7,7 @@ import android.annotation.SuppressLint
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
+import app.materialgram.core.logging.AppLog
 import android.webkit.WebView
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -25,7 +25,7 @@ internal class MiniAppBridge(private val onEvent: (String, JSONObject) -> Unit) 
     @SuppressLint("RequiresFeature")
     fun attach(web: WebView, allowedOrigin: String): Boolean {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            Log.w(TAG, "WEB_MESSAGE_LISTENER is not supported by this WebView")
+            AppLog.w(TAG, "WEB_MESSAGE_LISTENER is not supported by this WebView")
             return false
         }
         WebViewCompat.addWebMessageListener(

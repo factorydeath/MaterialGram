@@ -1,5 +1,6 @@
 package app.materialgram.feature.account.data
 
+import app.materialgram.core.logging.AppLog
 import androidx.core.content.edit
 
 
@@ -79,6 +80,7 @@ class AccountManager(context: Context) {
     /** Делает аккаунт активным (вступит в силу после перезагрузки контейнера). false — такого аккаунта нет или он уже активен. */
     fun switchAccount(id: String): Boolean {
         if (id == _activeAccountId.value || _accounts.value.none { it.id == id }) return false
+        AppLog.section("Accounts", "switch active account id=$id")
         _activeAccountId.value = id
         prefs.edit(commit = true) { putString(KEY_ACTIVE_ID, id) }
         return true
@@ -170,6 +172,7 @@ class AccountManager(context: Context) {
     /** Убирает неактивный аккаунт из списка и стирает его локальные данные. Сеанс в Telegram остаётся (его можно закрыть в «Устройствах»). */
     fun removeAccount(id: String): Boolean {
         if (id == _activeAccountId.value || _accounts.value.size <= 1) return false
+        AppLog.section("Accounts", "remove account id=$id")
         updateAccounts { list -> list.filterNot { it.id == id } }
         deleteData(id)
         // Неактивный аккаунт: его клиент не запущен, можно стирать сразу в фоне.
@@ -184,6 +187,7 @@ class AccountManager(context: Context) {
      */
     fun wipeActiveAccountDataAndReload() {
         val current = _activeAccountId.value
+        AppLog.section("Accounts", "wipe active account data id=$current")
         deleteData(current)
         updateAccounts { list ->
             list.map { if (it.id == current) AccountEntry(id = current, name = "Новый аккаунт") else it }
@@ -198,6 +202,7 @@ class AccountManager(context: Context) {
      */
     fun finishLogoutAndRestart() {
         val current = _activeAccountId.value
+        AppLog.section("Accounts", "logout finished for active account")
         val others = _accounts.value.filterNot { it.id == current }
         if (others.isNotEmpty()) {
             updateAccounts { list -> list.filterNot { it.id == current } }
@@ -215,20 +220,33 @@ class AccountManager(context: Context) {
 
     /** Перезапуск процесса: TDLib-клиент привязан к аккаунту, выбранному при старте. */
     fun restartApp() {
-        val launchIntent = appContext.packageManager.getLaunchIntentForPackage(appContext.packageName) ?: return
+        val launchIntent = appContext.packageManager.getLaunchIntentForPackage(appContext.packageName) ?: run {
+            AppLog.w("MaterialGramAccounts", "restart aborted: launch intent is null")
+            return
+        }
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         // Запуск идёт через RestartActivity в отдельном процессе: так новая MainActivity поднимается
         // в свежем процессе, а не в том, который мы убиваем (иначе приложение «вылетает» при смене аккаунта).
         val restart = Intent(appContext, app.materialgram.RestartActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             .putExtra(app.materialgram.RestartActivity.EXTRA_INTENT, launchIntent)
+        AppLog.section("Accounts", "restarting app process")
         runCatching { appContext.stopService(Intent(appContext, ConnectionService::class.java)) }
+            .onFailure { AppLog.w("MaterialGramAccounts", "cannot stop connection service before restart", it) }
         flushPendingDeletes()
-        appContext.startActivity(restart)
+        runCatching { appContext.startActivity(restart) }
+            .onFailure { AppLog.e("MaterialGramAccounts", "cannot launch restart activity", it) }
+        // Даём фоновому писателю дописать логи перед принудительным завершением процесса.
+        AppLog.flushNow(500L)
         Runtime.getRuntime().exit(0)
     }
 
-    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val ioScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO +
+            kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
+                AppLog.e("MaterialGramAccounts", "background account task failed", e)
+            },
+    )
     private val pendingDeletes = ConcurrentLinkedQueue<String>()
 
     /**
@@ -244,9 +262,10 @@ class AccountManager(context: Context) {
         while (true) {
             val id = pendingDeletes.poll() ?: break
             runCatching { File(appContext.filesDir, id).deleteRecursively() }
+                .onFailure { AppLog.w("MaterialGramAccounts", "cannot delete account db dir $id", it) }
             runCatching {
                 File(appContext.getExternalFilesDir(null) ?: appContext.filesDir, "${id}_files").deleteRecursively()
-            }
+            }.onFailure { AppLog.w("MaterialGramAccounts", "cannot delete account files dir $id", it) }
         }
     }
 
@@ -312,7 +331,7 @@ class AccountManager(context: Context) {
                 }
             }
             if (acc.phone.isNotEmpty() && !SecureValue.isEncrypted(phone)) {
-                android.util.Log.w("MaterialGramAccounts", "phone for ${acc.id} kept in previous form: Keystore unavailable")
+                AppLog.w("MaterialGramAccounts", "phone for ${acc.id} kept in previous form: Keystore unavailable")
             }
             array.put(
                 JSONObject().apply {

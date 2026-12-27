@@ -1,6 +1,7 @@
 package app.materialgram.core.ui.error
 
 import android.os.SystemClock
+import app.materialgram.core.logging.AppLog
 import app.materialgram.core.i18n.tr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.BufferOverflow
@@ -50,6 +51,10 @@ object UiErrorReporter {
         if (key == lastKey && now - lastAt < DEDUPE_WINDOW_MS) return
         lastKey = key
         lastAt = now
+        AppLog.e(
+            "UiError",
+            "shown: ${error.title} | ${error.message} | details=${error.details.orEmpty()} retryable=${error.retryable}",
+        )
         _events.tryEmit(ReportedError(error, retry))
     }
 
@@ -63,6 +68,7 @@ object UiErrorReporter {
         retry: (() -> Unit)? = null,
     ) {
         if (throwable is CancellationException) return
+        AppLog.e("UiError", "action failed: $title", throwable)
         report(throwable.toUserError(title), retry)
     }
 }
