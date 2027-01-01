@@ -12,12 +12,9 @@ import android.os.Looper
 import androidx.core.content.ContextCompat
 import app.materialgram.core.logging.AppLog
 import app.materialgram.feature.chat.data.ChatRepository
-import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import java.util.concurrent.ConcurrentHashMap
 
 internal fun hasLocationPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
@@ -53,6 +50,7 @@ internal fun startLocationUpdates(
             }
         }
     } catch (_: SecurityException) {
+        lm.removeUpdates(listener)
         return {}
     }
     return { runCatching { lm.removeUpdates(listener) } }
@@ -62,54 +60,61 @@ internal fun startLocationUpdates(
  * Обновляет координаты своих активных трансляций геопозиции (их регистрирует [track] при разборе сообщений).
  * Работает, пока приложение открыто; сама отключается, когда активных трансляций не осталось.
  */
-@SuppressLint("StaticFieldLeak")
-object LiveLocationSharer {
-    private class Tracked(val livePeriod: Int, val liveUntil: Long)
-
-    private val scope = CoroutineScope(
-        SupervisorJob() + Dispatchers.IO +
-            CoroutineExceptionHandler { _, e -> AppLog.e("LiveLocation", "location update coroutine failed", e) },
+internal class LiveLocationSharer(
+    private val scope: CoroutineScope,
+    private val subscribe: ((Double, Double, Double) -> Unit) -> (() -> Unit)?,
+    private val update: suspend (Long, Long, Double, Double, Double, Int) -> Unit,
+) {
+    constructor(context: Context, scope: CoroutineScope, repository: ChatRepository) : this(
+        scope,
+        { emit ->
+            if (!hasLocationPermission(context)) null else startLocationUpdates(context, 10_000L, 10f) { loc ->
+                emit(loc.latitude, loc.longitude, loc.accuracy.toDouble())
+            }
+        },
+        repository::updateLiveLocation,
     )
-    private val tracked = ConcurrentHashMap<Pair<Long, Long>, Tracked>()
+
+    private class Tracked(val livePeriod: Int, val liveUntil: Long)
+    private val tracked = mutableMapOf<Pair<Long, Long>, Tracked>()
     private var stopUpdates: (() -> Unit)? = null
-    // Всегда applicationContext: объект живёт весь процесс, утечки Activity здесь нет.
-    private var appContext: Context? = null
-    private var repo: ChatRepository? = null
+    private var enabled = false
+    private var closed = false
 
-    /** Запоминает свою активную трансляцию; обновления запускаются, если уже известны контекст и репозиторий. */
+    @Synchronized
     fun track(chatId: Long, messageId: Long, livePeriod: Int, liveUntil: Long) {
-        if (messageId == 0L) return
+        if (closed || messageId == 0L) return
         tracked[chatId to messageId] = Tracked(livePeriod, liveUntil)
-        val c = appContext
-        val r = repo
-        if (c != null && r != null) ensureRunning(c, r)
-    }
-
-    fun untrack(chatId: Long, messageId: Long) {
-        tracked.remove(chatId to messageId)
+        if (enabled) ensureRunning()
     }
 
     @Synchronized
-    fun ensureRunning(context: Context, repository: ChatRepository) {
-        appContext = context.applicationContext
-        repo = repository
-        if (stopUpdates != null || tracked.isEmpty() || !hasLocationPermission(context)) return
-        AppLog.section("LiveLocation", "starting location updates count=${tracked.size}")
-        stopUpdates = startLocationUpdates(context.applicationContext, 10_000L, 10f) { loc ->
+    fun untrack(chatId: Long, messageId: Long) {
+        tracked.remove(chatId to messageId)
+        if (tracked.isEmpty()) stop()
+    }
+
+    @Synchronized
+    fun ensureRunning() {
+        if (closed) return
+        enabled = true
+        if (stopUpdates != null || tracked.isEmpty()) return
+        stopUpdates = subscribe { lat, lon, accuracy ->
             scope.launch {
-                val now = System.currentTimeMillis() / 1000
-                tracked.entries.removeAll { it.value.liveUntil <= now }
-                if (tracked.isEmpty()) {
-                    stop()
-                    return@launch
+                val active = synchronized(this@LiveLocationSharer) {
+                    val now = System.currentTimeMillis() / 1000
+                    tracked.entries.removeAll { it.value.liveUntil <= now }
+                    if (tracked.isEmpty()) stop()
+                    tracked.toMap()
                 }
-                for ((key, t) in tracked) {
-                    runCatching {
-                        repository.updateLiveLocation(
-                            key.first, key.second, loc.latitude, loc.longitude, loc.accuracy.toDouble(), t.livePeriod,
-                        )
-                    }.onFailure {
-                        AppLog.w("LiveLocation", "update failed chat=${key.first} message=${key.second}", it)
+                for ((key, t) in active) {
+                    if (synchronized(this@LiveLocationSharer) { tracked[key] !== t }) continue
+                    try {
+                        update(key.first, key.second, lat, lon, accuracy, t.livePeriod)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        AppLog.w("LiveLocation", "update failed chat=${key.first} message=${key.second}", e)
                     }
                 }
             }
@@ -117,8 +122,13 @@ object LiveLocationSharer {
     }
 
     @Synchronized
-    fun stop() {
-        if (stopUpdates != null) AppLog.section("LiveLocation", "stopping location updates")
+    fun close() {
+        closed = true
+        tracked.clear()
+        stop()
+    }
+
+    private fun stop() {
         stopUpdates?.invoke()
         stopUpdates = null
     }

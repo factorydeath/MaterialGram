@@ -340,6 +340,7 @@ fun ChatScreen(
     var pinnedSheetOpen by remember { mutableStateOf(false) }
     var confirmDeleteBatch by remember { mutableStateOf<List<MessageItem>?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
+    var calendarOpen by remember { mutableStateOf(false) }
     val searchState by viewModel.search.collectAsState()
     var searchQuery by remember { mutableStateOf("") }
     var menuAnchor by remember { mutableStateOf<MessageAnchor?>(null) }
@@ -412,8 +413,7 @@ fun ChatScreen(
     var scheduledSheetOpen by remember { mutableStateOf(false) }
     val scheduled by viewModel.scheduled.collectAsState()
     var locationOpen by remember { mutableStateOf(false) }
-    val locationContext = LocalContext.current
-    LaunchedEffect(Unit) { viewModel.ensureLiveLocation(locationContext) }
+    LaunchedEffect(viewModel) { viewModel.ensureLiveLocation() }
     var overflowOpen by remember { mutableStateOf(false) }
     var viewer by remember { mutableStateOf<Pair<List<MediaItem>, Int>?>(null) }
     // Видео из смешанного альбома: отдельный плеер, а не PhotoViewer.
@@ -1094,6 +1094,7 @@ fun ChatScreen(
                     overflowOpen = overflowOpen,
                     onOverflow = { overflowOpen = it },
                     onSearch = { searchOpen = true },
+                    onCalendar = { calendarOpen = true },
                     onScheduled = if (state.isSecret) null else ({
                         viewModel.refreshScheduled()
                         scheduledSheetOpen = true
@@ -1599,7 +1600,7 @@ fun ChatScreen(
             onSend = { lat, lon, accuracy, livePeriod ->
                 locationOpen = false
                 viewModel.sendLocation(lat, lon, accuracy, livePeriod)
-                if (livePeriod > 0) viewModel.ensureLiveLocation(locationContext)
+                if (livePeriod > 0) viewModel.ensureLiveLocation()
             },
         )
     }
@@ -2038,6 +2039,14 @@ fun ChatScreen(
                 })
             },
             dismissButton = { DialogActionButton(text = "Отмена", onClick = { confirmDeleteMsg = null }, primary = false) },
+        )
+    }
+
+    if (calendarOpen) {
+        ChatCalendarDialog(
+            viewModel = viewModel,
+            onDismiss = { calendarOpen = false },
+            onJump = { viewModel.jumpTo(it) },
         )
     }
 

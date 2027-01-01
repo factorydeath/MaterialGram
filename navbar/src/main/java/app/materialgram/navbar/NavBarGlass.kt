@@ -3,6 +3,7 @@ package app.materialgram.navbar
 import android.graphics.RenderEffect as PlatformRenderEffect
 import android.graphics.RuntimeShader
 import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -162,6 +163,7 @@ private fun kawasePasses(radiusPx: Float): Int {
     return 15
 }
 
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun kawaseEffect(radiusPx: Float, maxX: Float, maxY: Float): RenderEffect {
     var e: PlatformRenderEffect? = null
     for (o in kawaseOffsets(kawasePasses(radiusPx))) {

@@ -148,7 +148,15 @@ fun MessageMedia(
             sendError = sendError,
             onRetry = onRetry,
         )
-        MediaKind.STICKER -> Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable { stickerSetOpen = true }) {
+        MediaKind.STICKER -> Box(
+            Modifier.clip(RoundedCornerShape(16.dp)).clickable {
+                if (media.animatedEmojiMessage) {
+                    viewModel.clickAnimatedEmojiMessage(media.sourceChatId, media.sourceMessageId)
+                } else {
+                    stickerSetOpen = true
+                }
+            },
+        ) {
             StickerView(media, viewModel, full)
         }
         else -> VisualMedia(media, viewModel, full, onClick, tile)

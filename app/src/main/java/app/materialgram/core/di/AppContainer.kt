@@ -78,6 +78,8 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
     val plates: PlateRepository = previous?.plates ?: PlateRepository(context.applicationContext)
     val appLock: AppLock = previous?.appLock ?: AppLock(context.applicationContext)
     val accountManager: AccountManager = previous?.accountManager ?: AccountManager(context.applicationContext)
+    private val account = checkNotNull(accountManager.activeAccount)
+    val appVisible: MutableStateFlow<Boolean> = previous?.appVisible ?: MutableStateFlow(false)
     val authTokens: AuthTokenStore = previous?.authTokens ?: AuthTokenStore(context.applicationContext)
     val spy: SpyStore = previous?.spy ?: SpyStore(context.applicationContext)
     val updater: AppUpdater = previous?.updater ?: AppUpdater(context.applicationContext, processScope, materialgramOtaConfig())
@@ -86,7 +88,7 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
     val telegram = TelegramClient(
         context.applicationContext,
         appScope,
-        accountManager.activeAccountId.value,
+        account.id,
         customApiCredentials = settings::getCustomApiCredentials,
     ).also { it.onAuthenticationToken = authTokens::add }
     val authRepository = AuthRepository(
@@ -96,21 +98,18 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
     )
     val stories = StoriesRepository(telegram, appScope)
     val groupAdmin = GroupAdminRepository(telegram)
-    val chatRepository = ChatRepository(telegram, appScope, settings, spy, context.applicationContext)
+    val chatRepository = ChatRepository(telegram, appScope, settings, spy, context.applicationContext, account.sessionId)
     val giftRepository = app.materialgram.feature.gift.data.GiftRepository(telegram, appScope, chatRepository)
     val wallpaperSync = app.materialgram.feature.chat.data.WallpaperSync(telegram, appScope, settings, context.applicationContext)
     val autoReply = app.materialgram.feature.extras.AutoReplyManager(context.applicationContext, appScope, chatRepository)
 
     val accountRepository = AccountRepository(telegram, accountManager)
     val callAudio = CallAudio(context.applicationContext)
-    val notificationCenter = NotificationCenter(context.applicationContext, telegram, appScope, chatRepository, settings)
+    val notificationCenter = NotificationCenter(
+        context.applicationContext, telegram, appScope, chatRepository, settings, appVisible,
+    ) { accountManager.activeAccount?.sessionId }
     val callManager = CallManager(telegram, appScope, chatRepository, context.applicationContext, callAudio)
         .also { it.engine = TgCallsEngine(context.applicationContext) }
-
-    init {
-        // Окно приложения уже на экране: новому центру уведомлений не нужно показывать уведомления поверх него.
-        notificationCenter.appVisible = previous?.notificationCenter?.appVisible ?: false
-    }
 
     /** Чат, который нужно открыть по тапу на уведомление; навигация сбрасывает значение после открытия. */
     val pendingOpenChat = MutableStateFlow<Long?>(null)
@@ -237,6 +236,8 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
     /** Останавливает всё, что связано с аккаунтом контейнера: звонок, TDLib-клиент и корутины. Общие объекты не трогает. */
     suspend fun shutdown() {
         AppLog.section("Startup", "container shutdown generation=$generation")
+        notificationCenter.close()
+        chatRepository.liveLocation.close()
         runCatching {
             withContext(Dispatchers.Main.immediate) {
                 app.materialgram.feature.settings.player.MusicPlayer.detach(chatRepository)
@@ -244,7 +245,6 @@ class AppContainer(private val context: Context, previous: AppContainer? = null)
         }.onFailure { AppLog.w("AppContainer", "music detach failed", it) }
         runCatching { callManager.hangUp() }.onFailure { AppLog.w("AppContainer", "call hangup failed", it) }
         runCatching { callAudio.stop() }.onFailure { AppLog.w("AppContainer", "call audio stop failed", it) }
-        notificationCenter.appVisible = false
         runCatching { telegram.close() }.onFailure { AppLog.w("AppContainer", "telegram close failed", it) }
         appScope.cancel()
     }

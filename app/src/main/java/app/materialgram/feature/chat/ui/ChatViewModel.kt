@@ -80,7 +80,7 @@ class ChatViewModel(
      * Ключ локального черновика. Тема форума, ветка комментариев и фильтр «Избранного» —
      * разные композеры, поэтому и черновики у них раздельные. Меняется при [switchSaved].
      */
-    val draftKey: String get() = "draft_${chatId}_${topicId}_${threadId}_${savedTopicId}_${savedTag}"
+    val draftKey: String get() = "draft_${repository.sessionId}_${chatId}_${topicId}_${threadId}_${savedTopicId}_${savedTag}"
 
     /** Облачный черновик есть только у основного чата: темы, ветки и «Избранное» остаются локальными. */
     private val cloudDraftChatId: Long? get() =
@@ -151,6 +151,53 @@ class ChatViewModel(
 
     private val _search = MutableStateFlow(ChatSearchState())
     val search: StateFlow<ChatSearchState> = _search.asStateFlow()
+
+    private val _calendar = MutableStateFlow<app.materialgram.feature.chat.data.MessageCalendarUi?>(null)
+    val calendar: StateFlow<app.materialgram.feature.chat.data.MessageCalendarUi?> = _calendar.asStateFlow()
+
+    private val _calendarMonth = MutableStateFlow<java.time.YearMonth?>(null)
+    val calendarMonth: StateFlow<java.time.YearMonth?> = _calendarMonth.asStateFlow()
+
+    private var calendarJob: Job? = null
+
+    /**
+     * Загружает календарь сообщений за месяц, к которому относится [anchorSec]
+     * (секунды Unix; null — текущий месяц). Сначала ищет ближайшее сообщение к середине
+     * месяца, затем берёт его месяц в TDLib-календаре.
+     */
+    fun loadCalendar(anchorSec: Int? = null) {
+        calendarJob?.cancel()
+        calendarJob = viewModelScope.launch {
+            val month = anchorSec?.let {
+                java.time.YearMonth.from(java.time.Instant.ofEpochSecond(it.toLong()).atZone(java.time.ZoneId.systemDefault()))
+            } ?: java.time.YearMonth.now()
+            val midSec = month.atDay(1).plusDays(14).atTime(12, 0)
+                .atZone(java.time.ZoneId.systemDefault()).toEpochSecond().toInt()
+            val fromId = runCatching { repository.messageIdByDate(chatId, midSec) }.getOrNull() ?: 0L
+            runCatching { repository.messageCalendar(chatId, fromId) }
+                .onSuccess { calendar ->
+                    val actualMonth = calendar.days.firstOrNull()?.let {
+                        java.time.YearMonth.from(
+                            java.time.Instant.ofEpochSecond(it.dateSec.toLong()).atZone(java.time.ZoneId.systemDefault()),
+                        )
+                    } ?: month
+                    _calendarMonth.value = actualMonth
+                    _calendar.value = calendar
+                }
+                .onFailure { e ->
+                    if (e is CancellationException) throw e
+                    _calendarMonth.value = month
+                    _calendar.value = app.materialgram.feature.chat.data.MessageCalendarUi(0, emptyList())
+                }
+        }
+    }
+
+    /** Листает календарь на [delta] месяцев от текущего показанного. */
+    fun shiftCalendar(delta: Long) {
+        val current = _calendarMonth.value ?: java.time.YearMonth.now()
+        val target = current.plusMonths(delta)
+        loadCalendar(target.atDay(1).atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond().toInt())
+    }
 
     private val _jump = MutableStateFlow<Long?>(null)
     /** Сообщение, к которому нужно прокрутить; экран сбрасывает его через [consumeJump]. */
@@ -428,6 +475,30 @@ class ChatViewModel(
             } catch (e: Exception) {
                 _state.update { it.copy(error = e.message ?: tr("Не удалось загрузить результаты")) }
             }
+        }
+    }
+
+    /** Тап по анимированному эмодзи-сообщению: сообщаем TDLib для анимации/статистики. */
+    fun clickAnimatedEmojiMessage(chatId: Long, messageId: Long) {
+        if (chatId == 0L || messageId == 0L) return
+        viewModelScope.launch {
+            runCatching { repository.clickAnimatedEmojiMessage(chatId, messageId) }
+                .onFailure { e ->
+                    if (e is CancellationException) throw e
+                    UiErrorReporter.report(e, tr("Не удалось открыть анимацию"))
+                }
+        }
+    }
+
+    /** Запрашивает расшифровку голосового сообщения; результат обновит пузырь через TDLib-update. */
+    fun recognizeSpeech(chatId: Long, messageId: Long) {
+        if (chatId == 0L || messageId == 0L) return
+        viewModelScope.launch {
+            runCatching { repository.recognizeSpeech(chatId, messageId) }
+                .onFailure { e ->
+                    if (e is CancellationException) throw e
+                    UiErrorReporter.report(e, tr("Не удалось расшифровать голосовое"))
+                }
         }
     }
 
@@ -1432,8 +1503,7 @@ class ChatViewModel(
     fun stopLiveLocation(messageId: Long) = sendMedia { repository.stopLiveLocation(chatId, messageId) }
 
     /** Включает обновление активных трансляций геопозиции (если они есть), пока приложение открыто. */
-    fun ensureLiveLocation(context: android.content.Context) =
-        app.materialgram.feature.chat.location.LiveLocationSharer.ensureRunning(context.applicationContext, repository)
+    fun ensureLiveLocation() = repository.liveLocation.ensureRunning()
 
     fun sendVoice(path: String, duration: Int, replyToId: Long? = null) =
         sendMedia { repository.sendVoice(chatId, path, duration, replyToId) }

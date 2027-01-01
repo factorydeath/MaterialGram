@@ -15,6 +15,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
         AppLog.section("NotificationAction", "received action=$action")
         try {
             val center = (context.applicationContext as MaterialGramApp).container.notificationCenter
+            if (!center.accepts(intent)) return
             val chatId = intent.getLongExtra(NotificationCenter.EXTRA_CHAT_ID, 0L)
             val groupId = intent.getIntExtra(NotificationCenter.EXTRA_GROUP_ID, 0)
             val messageId = intent.getLongExtra(NotificationCenter.EXTRA_MESSAGE_ID, 0L)
@@ -23,6 +24,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 ?.getCharSequence(NotificationCenter.KEY_REPLY)?.toString().orEmpty()
             val pending = goAsync()
             val job = center.launch {
+                if (!center.accepts(intent)) return@launch
                 try {
                     when (action) {
                         NotificationCenter.ACTION_REPLY -> center.reply(chatId, groupId, messageId, text)
@@ -35,13 +37,11 @@ class NotificationActionReceiver : BroadcastReceiver() {
                     throw e
                 } catch (e: Throwable) {
                     AppLog.e(TAG, "action=$action failed", e)
-                } finally {
-                    pending.finish()
                 }
             }
             // Если appScope уже отменён (перезагрузка контейнера), invokeOnCompletion сработает сразу,
             // гарантируя вызов pending.finish() даже если тело корутины не запустилось.
-            job.invokeOnCompletion { runCatching { pending.finish() } }
+            job.invokeOnCompletion { pending.finish() }
         } catch (e: Throwable) {
             AppLog.e(TAG, "cannot handle notification action=$action", e)
         }

@@ -72,6 +72,8 @@ data class ProfileUiState(
     /** Публичные каналы и группы пользователя; null — ещё не загружены. */
     val publicChats: List<ChatBrief>? = null,
     val publicChatsLoading: Boolean = false,
+    /** Автосохранение медиа для этого чата; null — ещё не загружено. */
+    val chatAutosave: app.materialgram.feature.chat.data.ScopeAutosaveUi? = null,
 )
 
 class ProfileViewModel(
@@ -189,12 +191,18 @@ class ProfileViewModel(
         collectionsJob = viewModelScope.launch {
             try {
                 val cols = giftRepository.collections(chatId)
+                var resetToAll = false
                 _state.update { cur ->
+                    val keptId = cur.selectedGiftCollectionId.takeIf { id -> id == 0 || cols.any { it.id == id } }
+                    resetToAll = keptId == null && cur.selectedGiftCollectionId != 0
                     cur.copy(
                         giftCollections = cols,
-                        selectedGiftCollectionId = cur.selectedGiftCollectionId.takeIf { id -> id == 0 || cols.any { it.id == id } } ?: 0,
+                        selectedGiftCollectionId = keptId ?: 0,
                     )
                 }
+                // Выбранная коллекция исчезла с сервера: без перезагрузки в сетке
+                // остались бы её подарки под подсвеченным фильтром «Все».
+                if (resetToAll) loadGifts()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -216,6 +224,79 @@ class ProfileViewModel(
     /** Фильтр по NFT применяется к уже загруженному списку: заново дёргать TDLib не нужно. */
     fun toggleOnlyNftGifts() {
         _state.update { it.copy(onlyNftGifts = !it.onlyNftGifts) }
+    }
+
+    /** Все подарки профиля без фильтра коллекций — для диалогов управления коллекциями. */
+    suspend fun loadAllGiftsForCollections(): List<app.materialgram.feature.gift.data.ProfileGiftUi> =
+        giftRepository.profileGifts(chatId, 0, _state.value.sortGiftsByPrice)
+
+    /** Подарки коллекции в серверном порядке коллекции — для диалога переупорядочивания. */
+    suspend fun loadCollectionGiftsInOrder(collectionId: Int): List<app.materialgram.feature.gift.data.ProfileGiftUi> =
+        giftRepository.profileGifts(chatId, collectionId, false)
+
+    private fun giftCollectionAction(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            runCatching { block() }
+                .onSuccess {
+                    loadGifts()
+                    loadGiftCollections()
+                }
+                .onFailure { e ->
+                    if (e is CancellationException) throw e
+                    _state.update {
+                        it.copy(error = e.toUserError(tr("Не удалось выполнить действие с коллекцией")).message)
+                    }
+                }
+        }
+    }
+
+    fun createGiftCollection(name: String) =
+        giftCollectionAction { giftRepository.createCollection(chatId, name) }
+
+    fun renameGiftCollection(collectionId: Int, name: String) =
+        giftCollectionAction { giftRepository.renameCollection(chatId, collectionId, name) }
+
+    fun deleteGiftCollection(collectionId: Int) {
+        if (_state.value.selectedGiftCollectionId == collectionId) {
+            _state.update { it.copy(selectedGiftCollectionId = 0) }
+        }
+        giftCollectionAction { giftRepository.deleteCollection(chatId, collectionId) }
+    }
+
+    fun addGiftsToCollection(collectionId: Int, receivedGiftIds: List<String>) =
+        giftCollectionAction { giftRepository.addGiftsToCollection(chatId, collectionId, receivedGiftIds) }
+
+    fun removeGiftsFromCollection(collectionId: Int, receivedGiftIds: List<String>) =
+        giftCollectionAction { giftRepository.removeGiftsFromCollection(chatId, collectionId, receivedGiftIds) }
+
+    fun reorderGiftsInCollection(collectionId: Int, orderedReceivedGiftIds: List<String>) =
+        giftCollectionAction { giftRepository.reorderCollectionGifts(chatId, collectionId, orderedReceivedGiftIds) }
+
+    fun reorderGiftCollections(orderedCollectionIds: List<Int>) =
+        giftCollectionAction { giftRepository.reorderCollections(chatId, orderedCollectionIds) }
+
+    /** Сохраняет автосохранение для этого чата (исключение поверх облачных настроек). */
+    fun setChatAutosave(photos: Boolean, videos: Boolean, maxVideoFileSize: Long) {
+        viewModelScope.launch {
+            runCatching { repository.setChatAutosaveSettings(chatId, photos, videos, maxVideoFileSize) }
+                .onSuccess {
+                    _state.update {
+                        it.copy(
+                            chatAutosave = app.materialgram.feature.chat.data.ScopeAutosaveUi(
+                                photos,
+                                videos,
+                                maxVideoFileSize,
+                            ),
+                        )
+                    }
+                }
+                .onFailure { e ->
+                    if (e is CancellationException) throw e
+                    _state.update {
+                        it.copy(error = e.toUserError(tr("Не удалось сохранить настройки автосохранения")).message)
+                    }
+                }
+        }
     }
 
     suspend fun loadCollectibleUsername(username: String): CollectibleDetails =
@@ -281,6 +362,11 @@ class ProfileViewModel(
                 val blockedIds = blockedDef.await()
                 val isBlocked = details.kind == ProfileKind.USER && !details.isSelf && details.id in blockedIds
                 _state.update { it.copy(loading = false, details = details, isBlocked = isBlocked) }
+                launch {
+                    runCatching { repository.chatAutosaveSettings(chatId) }
+                        .onSuccess { autosave -> _state.update { it.copy(chatAutosave = autosave) } }
+                        .onFailure { e -> AppLog.w("ProfileViewModel", "chat autosave load failed", e) }
+                }
                 if (details.kind == ProfileKind.GROUP || details.kind == ProfileKind.CHANNEL) {
                     launch {
                         val similar = runCatching { repository.similarChats(chatId) }.getOrDefault(emptyList())

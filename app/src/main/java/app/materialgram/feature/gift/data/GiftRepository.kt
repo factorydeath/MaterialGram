@@ -625,12 +625,17 @@ class GiftRepository(
         )
     }
 
-    /** Покупает NFT-подарок с маркета перепродаж (себе или в подарок выбранному чату/другу). */
+    /**
+     * Покупает NFT-подарок с маркета перепродаж (себе или в подарок выбранному чату/другу).
+     * Валюта выбирается явно: [useTon] — покупка в TON по точной цене лота в центах TON
+     * (TDLib списывает TON внутри приложения, как звёзды), иначе — в Telegram Stars.
+     */
     suspend fun buyResoldGift(
         giftSlug: String,
         targetChatId: Long?,
         starPrice: Long?,
         tonCents: Long? = null,
+        useTon: Boolean = false,
     ): String = withContext(Dispatchers.IO) {
         val owner = if (targetChatId == null || targetChatId == 0L) {
             val me = client.getMe().getOrThrow()
@@ -638,10 +643,10 @@ class GiftRepository(
         } else {
             chatRepository.giftOwnerForChat(targetChatId)
         }
-        val price = if (tonCents != null && tonCents > 0L && (starPrice == null || starPrice <= 0L)) {
-            GiftResalePriceTon(toncoinCentCount = tonCents)
+        val price = if (useTon) {
+            GiftResalePriceTon(toncoinCentCount = tonCents?.takeIf { it > 0L } ?: error(tr("Цена подарка недоступна")))
         } else {
-            GiftResalePriceStar(starCount = (starPrice ?: 0L).coerceAtLeast(1L))
+            GiftResalePriceStar(starCount = starPrice?.takeIf { it > 0L } ?: error(tr("Цена подарка недоступна")))
         }
         val res = client.sendResoldGift(giftName = giftSlug, ownerId = owner, price = price).getOrThrow()
         when (res) {
@@ -819,6 +824,114 @@ class GiftRepository(
         ).getOrThrow()
         runCatching { refreshStarBalance() }
     }
+
+    /** Повышает существующую ставку на аукционе на [starCount] звёзд. */
+    suspend fun increaseAuctionBid(giftId: Long, starCount: Long) = withContext(Dispatchers.IO) {
+        client.increaseGiftAuctionBid(giftId = giftId, starCount = starCount).getOrThrow()
+        runCatching { refreshStarBalance() }
+    }
+
+    /**
+     * Проверяет, можно ли сейчас отправить подарок [giftId] (например, не исчерпан ли
+     * дневной лимит). Возвращает причину отказа или null, если отправка разрешена.
+     */
+    suspend fun canSendGift(giftId: Long): String? = withContext(Dispatchers.IO) {
+        when (val res = client.canSendGift(giftId = giftId).getOrThrow()) {
+            is dev.g000sha256.tdl.dto.CanSendGiftResultOk -> null
+            is dev.g000sha256.tdl.dto.CanSendGiftResultFail -> safeForDisplay(res.reason.text)
+        }
+    }
+
+    /** Снимает исходные детали (автора и подпись) с улучшенного подарка за звёзды. */
+    suspend fun dropOriginalDetails(receivedGiftId: String, starCount: Long) = withContext(Dispatchers.IO) {
+        client.dropGiftOriginalDetails(receivedGiftId = receivedGiftId, starCount = starCount).getOrThrow()
+        runCatching { refreshStarBalance() }
+    }
+
+    /** Актуальное состояние одного полученного подарка по его id. */
+    suspend fun receivedGift(receivedGiftId: String): ProfileGiftUi = withContext(Dispatchers.IO) {
+        val entry = client.getReceivedGift(receivedGiftId = receivedGiftId).getOrThrow()
+        mapReceivedGift(entry) ?: error(tr("Не удалось загрузить подарок"))
+    }
+
+    /** Ссылка на вывод NFT-подарка на Fragment-кошелёк; требует облачный пароль. */
+    suspend fun upgradedGiftWithdrawalUrl(receivedGiftId: String, password: String): String =
+        withContext(Dispatchers.IO) {
+            client.getUpgradedGiftWithdrawalUrl(receivedGiftId = receivedGiftId, password = password)
+                .getOrThrow().url
+        }
+
+    private fun dev.g000sha256.tdl.dto.GiftCollection.toUi() = GiftCollectionUi(
+        id = id,
+        name = safeForDisplay(name),
+        icon = icon?.let { runCatching { chatRepository.mapTdSticker(it) }.getOrNull() },
+        giftCount = giftCount,
+    )
+
+    suspend fun createCollection(chatId: Long, name: String, receivedGiftIds: List<String> = emptyList()): GiftCollectionUi =
+        withContext(Dispatchers.IO) {
+            val owner = chatRepository.giftOwnerForChat(chatId)
+            client.createGiftCollection(
+                ownerId = owner,
+                name = name.trim(),
+                receivedGiftIds = receivedGiftIds.toTypedArray(),
+            ).getOrThrow().toUi()
+        }
+
+    suspend fun deleteCollection(chatId: Long, collectionId: Int) = withContext(Dispatchers.IO) {
+        val owner = chatRepository.giftOwnerForChat(chatId)
+        client.deleteGiftCollection(ownerId = owner, collectionId = collectionId).getOrThrow()
+    }
+
+    suspend fun renameCollection(chatId: Long, collectionId: Int, name: String): GiftCollectionUi =
+        withContext(Dispatchers.IO) {
+            val owner = chatRepository.giftOwnerForChat(chatId)
+            client.setGiftCollectionName(
+                ownerId = owner,
+                collectionId = collectionId,
+                name = name.trim(),
+            ).getOrThrow().toUi()
+        }
+
+    suspend fun addGiftsToCollection(chatId: Long, collectionId: Int, receivedGiftIds: List<String>): GiftCollectionUi =
+        withContext(Dispatchers.IO) {
+            val owner = chatRepository.giftOwnerForChat(chatId)
+            client.addGiftCollectionGifts(
+                ownerId = owner,
+                collectionId = collectionId,
+                receivedGiftIds = receivedGiftIds.toTypedArray(),
+            ).getOrThrow().toUi()
+        }
+
+    suspend fun removeGiftsFromCollection(chatId: Long, collectionId: Int, receivedGiftIds: List<String>): GiftCollectionUi =
+        withContext(Dispatchers.IO) {
+            val owner = chatRepository.giftOwnerForChat(chatId)
+            client.removeGiftCollectionGifts(
+                ownerId = owner,
+                collectionId = collectionId,
+                receivedGiftIds = receivedGiftIds.toTypedArray(),
+            ).getOrThrow().toUi()
+        }
+
+    suspend fun reorderCollectionGifts(chatId: Long, collectionId: Int, orderedReceivedGiftIds: List<String>): GiftCollectionUi =
+        withContext(Dispatchers.IO) {
+            val owner = chatRepository.giftOwnerForChat(chatId)
+            client.reorderGiftCollectionGifts(
+                ownerId = owner,
+                collectionId = collectionId,
+                receivedGiftIds = orderedReceivedGiftIds.toTypedArray(),
+            ).getOrThrow().toUi()
+        }
+
+    suspend fun reorderCollections(chatId: Long, orderedCollectionIds: List<Int>) =
+        withContext(Dispatchers.IO) {
+            val owner = chatRepository.giftOwnerForChat(chatId)
+            client.reorderGiftCollections(
+                ownerId = owner,
+                collectionIds = orderedCollectionIds.toIntArray(),
+            ).getOrThrow()
+            Unit
+        }
 
     /** Данные о коллекционном юзернейме Fragment. */
     suspend fun collectibleUsernameInfo(username: String): CollectibleDetails = withContext(Dispatchers.IO) {

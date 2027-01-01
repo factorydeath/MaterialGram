@@ -97,6 +97,8 @@ data class GroupAdminState(
     val boostsEnd: Boolean = true,
     val boostsLoadingMore: Boolean = false,
     val boostsNextOffset: String = "",
+    /** Свободные премиум-слоты текущего пользователя для буста этого канала. */
+    val availableBoostSlots: Int = 0,
     val error: String? = null,
     val notice: String? = null,
     // Участники
@@ -664,6 +666,29 @@ class GroupAdminViewModel(
             .onFailure(::fail)
     }
 
+    fun deleteMessagesBySender(userId: Long) = viewModelScope.launch {
+        safeCall { repository.deleteMessagesBySender(chatId, userId) }
+            .onSuccess { _state.update { it.copy(notice = "Сообщения участника удалены") } }
+            .onFailure(::fail)
+    }
+
+    fun transferOwnership(userId: Long, password: String) = viewModelScope.launch {
+        safeCall { repository.transferOwnership(chatId, userId, password) }
+            .onSuccess {
+                _state.update { it.copy(notice = "Владение чатом передано") }
+                loadMembers(reset = true)
+            }
+            .onFailure(::fail)
+    }
+
+    fun upgradeBasicGroup() = viewModelScope.launch {
+        safeCall { repository.upgradeBasicGroupToSupergroup(chatId) }
+            .onSuccess {
+                _state.update { it.copy(notice = "Группа преобразована в супергруппу") }
+            }
+            .onFailure(::fail)
+    }
+
     fun setMuted(userId: Long, muted: Boolean) = viewModelScope.launch {
         safeCall { repository.setMuted(chatId, userId, muted) }
             .onSuccess {
@@ -690,16 +715,33 @@ class GroupAdminViewModel(
         boostsJob = viewModelScope.launch {
             safeCall { repository.chatBoosts(chatId) }
                 .onSuccess { page ->
+                    val slotsCount = runCatching { repository.availableBoostSlotIds().size }.getOrDefault(0)
                     _state.update {
                         it.copy(
                             boosts = page.items,
                             boostsTotal = page.totalCount,
                             boostsNextOffset = page.nextOffset,
                             boostsEnd = page.nextOffset.isEmpty(),
+                            availableBoostSlots = slotsCount,
                         )
                     }
                 }
                 .onFailure { _state.update { it.copy(boosts = emptyList(), boostsEnd = true) } }
+        }
+    }
+
+    /** Бустит этот канал всеми свободными премиум-слотами и перечитывает статистику и список бустов. */
+    fun boostChat() {
+        viewModelScope.launch {
+            safeCall {
+                val ids = repository.availableBoostSlotIds()
+                check(ids.isNotEmpty()) { tr("Нет доступных слотов для буста") }
+                repository.boostChat(chatId, ids)
+            }.onSuccess {
+                _state.update { it.copy(boosts = null, boostsNextOffset = "", availableBoostSlots = 0) }
+                loadBoosts()
+                loadStats()
+            }
         }
     }
 

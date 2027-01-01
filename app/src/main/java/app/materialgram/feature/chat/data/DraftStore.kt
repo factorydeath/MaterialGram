@@ -23,12 +23,15 @@ data class ChatDraft(
     val updatedAt: Long = 0L,
 )
 
+// У старого общего файла materialgram_drafts нет сведений о владельцах записей.
+internal fun draftPreferencesName(sessionId: String) = "materialgram_drafts_$sessionId"
+
 /**
  * Черновики по ключу «чат + тема/ветка + фильтр Избранного». Один ключ — один композер.
  * Ключи не перечисляются в UI: запись удаляется, когда черновик очищен.
  */
-class DraftStore(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+class DraftStore(context: Context, sessionId: String) {
+    private val prefs = context.applicationContext.getSharedPreferences(draftPreferencesName(sessionId), Context.MODE_PRIVATE)
     private val lock = Any()
 
     fun load(key: String): ChatDraft? = synchronized(lock) {
@@ -116,7 +119,6 @@ class DraftStore(context: Context) {
     }
 
     private companion object {
-        const val PREFS = "materialgram_drafts"
         const val MAX_DRAFTS = 500
     }
 }

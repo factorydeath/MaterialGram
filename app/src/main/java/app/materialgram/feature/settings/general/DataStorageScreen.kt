@@ -5,6 +5,9 @@ import android.net.TrafficStats
 import android.os.Process
 import android.text.format.Formatter
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,7 +15,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import app.materialgram.core.ui.component.AppDialog
+import app.materialgram.core.ui.component.DialogActionButton
+import app.materialgram.feature.chat.data.AutosaveScope
+import app.materialgram.feature.chat.data.ScopeAutosaveUi
 import app.materialgram.core.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,7 +49,64 @@ import app.materialgram.feature.settings.component.SwitchRow
 
 private val CallsSavingOptions = listOf("Никогда", "Только в роуминге", "Всегда")
 
-private enum class DataDialog { ClearCache, ResetAutoDownload, CallsSaving, Proxy, Drafts, StorageWarn, StorageCap }
+private enum class DataDialog { ClearCache, ResetAutoDownload, CallsSaving, Proxy, Drafts, StorageWarn, StorageCap, AutosavePrivate, AutosaveGroup, AutosaveChannel, AutosaveExceptions }
+
+/** Человекочитаемый размер для лимита видео автосейва. */
+private fun autosaveSizeLabel(bytes: Long): String = when {
+    bytes <= 0L -> tr("без лимита")
+    bytes % GB == 0L -> tr("{0} ГБ", bytes / GB)
+    else -> tr("{0} МБ", bytes / (1024L * 1024L))
+}
+
+private fun autosaveSummary(s: ScopeAutosaveUi?): String {
+    if (s == null) return "…"
+    val parts = mutableListOf<String>()
+    parts += if (s.photos) tr("Фото") else tr("Без фото")
+    parts += if (s.videos) tr("Видео до {0}", autosaveSizeLabel(s.maxVideoFileSize)) else tr("Без видео")
+    return parts.joinToString(" · ")
+}
+
+/** Диалог серверных настроек автосохранения для одной области (личные/группы/каналы). */
+@Composable
+private fun AutosaveScopeDialog(
+    title: String,
+    initial: ScopeAutosaveUi?,
+    onDismiss: () -> Unit,
+    onSave: (photos: Boolean, videos: Boolean, maxVideoFileSize: Long) -> Unit,
+) {
+    var photos by remember(initial) { mutableStateOf(initial?.photos ?: true) }
+    var videos by remember(initial) { mutableStateOf(initial?.videos ?: true) }
+    var maxSize by remember(initial) { mutableLongStateOf(initial?.maxVideoFileSize ?: 0L) }
+    val presets = listOf(0L, 100L shl 20, 500L shl 20, 1L shl 30, 2L shl 30)
+    AppDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SwitchRow(tr("Сохранять фото"), photos, { photos = it })
+                SwitchRow(tr("Сохранять видео"), videos, { videos = it })
+                Text(tr("Макс. размер видео"), style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    presets.forEach { preset ->
+                        FilterChip(
+                            selected = maxSize == preset,
+                            onClick = { maxSize = preset },
+                            label = { Text(autosaveSizeLabel(preset)) },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            DialogActionButton(
+                text = tr("Сохранить"),
+                onClick = { onSave(photos, videos, maxSize) },
+                enabled = initial != null,
+            )
+        },
+        dismissButton = { DialogActionButton(text = tr("Отмена"), onClick = onDismiss, primary = false) },
+    )
+}
 
 private const val GB = 1L shl 30
 
@@ -93,6 +158,7 @@ fun DataStorageScreen(
     var traffic by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
         viewModel.loadStorage()
+        viewModel.loadAutosave()
         traffic = appTrafficBytes()
     }
     var dialog by remember { mutableStateOf<DataDialog?>(null) }
@@ -142,6 +208,40 @@ fun DataStorageScreen(
             item { SwitchRow("Группы", prefs.saveToGalleryGroups, { v -> settings.updateDataPrefs { it.copy(saveToGalleryGroups = v) } }, subtitle = yesNo(prefs.saveToGalleryGroups)) }
             item { SwitchRow("Каналы", prefs.saveToGalleryChannels, { v -> settings.updateDataPrefs { it.copy(saveToGalleryChannels = v) } }, subtitle = yesNo(prefs.saveToGalleryChannels)) }
         }
+
+        SectionLabel("Автосохранение (Telegram)")
+        SettingGroup {
+            item {
+                SettingRow(
+                    "Личные чаты",
+                    value = autosaveSummary(state.autosave?.privateChats),
+                    onClick = { dialog = DataDialog.AutosavePrivate },
+                )
+            }
+            item {
+                SettingRow(
+                    "Группы",
+                    value = autosaveSummary(state.autosave?.groupChats),
+                    onClick = { dialog = DataDialog.AutosaveGroup },
+                )
+            }
+            item {
+                SettingRow(
+                    "Каналы",
+                    value = autosaveSummary(state.autosave?.channelChats),
+                    onClick = { dialog = DataDialog.AutosaveChannel },
+                )
+            }
+            val exceptionsCount = state.autosave?.exceptionChatIds?.size ?: 0
+            item {
+                SettingRow(
+                    "Исключения по чатам",
+                    value = if (state.autosave == null) "…" else if (exceptionsCount == 0) tr("Нет") else tr("{0} чат(ов)", exceptionsCount),
+                    onClick = if (exceptionsCount > 0) ({ dialog = DataDialog.AutosaveExceptions }) else null,
+                )
+            }
+        }
+        SettingsFootnote("Серверные настройки Telegram: медиа из этих чатов сохраняются в галерею автоматически. Для отдельного чата настройка меняется в его профиле.")
 
         SectionLabel("Стриминг")
         SettingGroup {
@@ -216,6 +316,43 @@ fun DataStorageScreen(
             label = { gbLabel(it, "Без лимита") },
             onSelect = { v ->
                 settings.updateDataPrefs { it.copy(autoDownloadCapBytes = v) }
+                dialog = null
+            },
+            onDismiss = { dialog = null },
+        )
+        DataDialog.AutosavePrivate -> AutosaveScopeDialog(
+            title = tr("Автосохранение: личные чаты"),
+            initial = state.autosave?.privateChats,
+            onDismiss = { dialog = null },
+            onSave = { photos, videos, maxSize ->
+                viewModel.setAutosave(AutosaveScope.Private, photos, videos, maxSize)
+                dialog = null
+            },
+        )
+        DataDialog.AutosaveGroup -> AutosaveScopeDialog(
+            title = tr("Автосохранение: группы"),
+            initial = state.autosave?.groupChats,
+            onDismiss = { dialog = null },
+            onSave = { photos, videos, maxSize ->
+                viewModel.setAutosave(AutosaveScope.Group, photos, videos, maxSize)
+                dialog = null
+            },
+        )
+        DataDialog.AutosaveChannel -> AutosaveScopeDialog(
+            title = tr("Автосохранение: каналы"),
+            initial = state.autosave?.channelChats,
+            onDismiss = { dialog = null },
+            onSave = { photos, videos, maxSize ->
+                viewModel.setAutosave(AutosaveScope.Channel, photos, videos, maxSize)
+                dialog = null
+            },
+        )
+        DataDialog.AutosaveExceptions -> ConfirmDialog(
+            title = tr("Исключения автосохранения"),
+            text = tr("Для отдельных чатов действуют собственные настройки. Очистить все исключения?"),
+            confirmLabel = tr("Очистить"),
+            onConfirm = {
+                viewModel.clearAutosaveExceptions()
                 dialog = null
             },
             onDismiss = { dialog = null },

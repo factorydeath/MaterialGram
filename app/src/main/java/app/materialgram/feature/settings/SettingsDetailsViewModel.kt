@@ -66,6 +66,8 @@ data class DetailsState(
     val phoneCodeSent: Boolean = false,
     /** Есть ли у профиля аватарка (для кнопки «Удалить фото профиля»). */
     val hasAvatar: Boolean = false,
+    /** Настройки автосохранения медиа (TDLib); null — ещё не загружено. */
+    val autosave: app.materialgram.feature.chat.data.AutosaveUi? = null,
     val error: String? = null,
     /** Короткое сообщение об успехе (показывается тостом и сбрасывается). */
     val notice: String? = null,
@@ -233,6 +235,14 @@ class SettingsDetailsViewModel(
     fun logOut(onDone: () -> Unit) = launchCatching {
         check(account.logOut()) {
             "TDLib не подтвердил выход из аккаунта. Проверьте соединение и попробуйте ещё раз"
+        }
+        onDone()
+    }
+
+    /** Удаляет аккаунт на сервере; после подтверждённого закрытия зовёт [onDone] (перезапуск/выход). */
+    fun deleteAccount(password: String, reason: String, onDone: () -> Unit) = launchCatching {
+        check(account.deleteAccount(password, reason)) {
+            "TDLib не подтвердил удаление аккаунта. Проверьте пароль и соединение и попробуйте ещё раз"
         }
         onDone()
     }
@@ -475,6 +485,27 @@ class SettingsDetailsViewModel(
     fun loadStorage() = launchCatching {
         val info = account.loadStorage()
         _state.update { it.copy(storage = info) }
+    }
+
+    /** Загружает серверные настройки автосохранения медиа в галерею. */
+    fun loadAutosave() = launchCatching {
+        val autosave = chats.autosaveSettings()
+        _state.update { it.copy(autosave = autosave) }
+    }
+
+    fun setAutosave(
+        scope: app.materialgram.feature.chat.data.AutosaveScope,
+        photos: Boolean,
+        videos: Boolean,
+        maxVideoFileSize: Long,
+    ) = launchCatching {
+        val autosave = chats.setAutosaveSettings(scope, photos, videos, maxVideoFileSize)
+        _state.update { it.copy(autosave = autosave) }
+    }
+
+    fun clearAutosaveExceptions() = launchCatching {
+        chats.clearAutosaveSettingsExceptions()
+        _state.update { it.copy(autosave = chats.autosaveSettings()) }
     }
 
     /** Считает, сколько занимает кэш каждой категории (для диалога очистки). */

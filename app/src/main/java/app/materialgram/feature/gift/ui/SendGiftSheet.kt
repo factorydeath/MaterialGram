@@ -21,8 +21,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
@@ -42,6 +42,7 @@ import androidx.compose.material3.Surface
 import app.materialgram.core.i18n.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +67,7 @@ import app.materialgram.core.ui.DeviceTier
 import app.materialgram.core.ui.rememberDeviceTier
 import app.materialgram.feature.chat.data.ChatRepository
 import app.materialgram.feature.chat.data.GiftCatalogItem
+import app.materialgram.feature.gift.data.GiftRepository
 
 /**
  * Нижняя панель отправки подарка: каталог с явными остатками,
@@ -82,8 +84,10 @@ fun SendGiftSheet(
     onDismiss: () -> Unit,
     onRetry: () -> Unit = {},
     error: UserError? = null,
+    giftRepository: GiftRepository? = null,
 ) {
     var selected by remember { mutableStateOf<GiftCatalogItem?>(null) }
+    var sendBlockReason by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf("") }
     var hideName by remember { mutableStateOf(false) }
     var payUpgrade by remember { mutableStateOf(false) }
@@ -97,6 +101,13 @@ fun SendGiftSheet(
         }
     }
     LaunchedEffect(selected?.id) { payUpgrade = false }
+    // canSendGift: серверная причина, почему этот подарок сейчас отправить нельзя
+    // (например, исчерпан дневной лимит). При ошибке проверки не блокируем: sendGift валидирует сам.
+    LaunchedEffect(selected?.id, giftRepository) {
+        val gift = selected
+        sendBlockReason = if (gift == null || giftRepository == null) null
+        else runCatching { giftRepository.canSendGift(gift.id) }.getOrNull()
+    }
 
     ModalBottomSheet(
         onDismissRequest = { if (!sending) onDismiss() },
@@ -191,20 +202,12 @@ fun SendGiftSheet(
                 }
                 else -> {
                     val picked = selected
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(bottom = 12.dp),
-                    ) {
-                        item(
-                            key = "preview",
-                            span = { GridItemSpan(maxLineSpan) },
-                            contentType = "send-gift-preview",
-                        ) {
+                    Column(Modifier.fillMaxWidth().weight(1f)) {
+                        // Превью фиксировано над сеткой: при выборе другого подарка мгновенно
+                        // заменяется на месте, а не уезжает вверх скроллящейся ленты.
+                        Box(Modifier.fillMaxWidth().animateContentSize()) {
                             if (picked != null) {
-                                SelectedGiftPreview(picked, chatRepository)
+                                key(picked.id) { SelectedGiftPreview(picked, chatRepository) }
                             } else {
                                 Surface(
                                     shape = RoundedCornerShape(22.dp),
@@ -221,22 +224,28 @@ fun SendGiftSheet(
                                 }
                             }
                         }
-                        items(catalog, key = { it.id }, contentType = { "send-gift" }) { item ->
-                            GiftSendCard(
-                                item = item,
-                                fileState = chatRepository::fileState,
-                                download = chatRepository::download,
-                                selected = picked?.id == item.id,
-                                onClick = { if (!item.isSoldOut && !sending) selected = item },
-                            )
-                        }
-                        item(
-                            key = "composer",
-                            span = { GridItemSpan(maxLineSpan) },
-                            contentType = "send-gift-composer",
+                        Spacer(Modifier.height(8.dp))
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(bottom = 8.dp),
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Spacer(Modifier.height(4.dp))
+                            items(catalog, key = { it.id }, contentType = { "send-gift" }) { item ->
+                                GiftSendCard(
+                                    item = item,
+                                    fileState = chatRepository::fileState,
+                                    download = chatRepository::download,
+                                    selected = picked?.id == item.id,
+                                    onClick = { if (!item.isSoldOut && !sending) selected = item },
+                                )
+                            }
+                        }
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        ) {
                                 OutlinedTextField(
                                     value = note,
                                     onValueChange = { if (it.length <= 128) note = it },
@@ -267,11 +276,25 @@ fun SendGiftSheet(
                                 }
                                 val totalStars = (picked?.starCount ?: 0L) +
                                     if (payUpgrade) (picked?.upgradeStarCount ?: 0L) else 0L
+                                sendBlockReason?.let { reason ->
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MaterialTheme.colorScheme.errorContainer,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(
+                                            reason,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        )
+                                    }
+                                }
                                 Button(
                                     onClick = {
                                         picked?.let { onSend(it, note, hideName, payUpgrade && it.upgradeStarCount > 0L) }
                                     },
-                                    enabled = !sending && picked != null && !picked.isSoldOut,
+                                    enabled = !sending && picked != null && !picked.isSoldOut && sendBlockReason == null,
                                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp),
                                 ) {
                                     if (sending) {
@@ -284,7 +307,6 @@ fun SendGiftSheet(
                                         TelegramStarText(tr("Отправить · ⭐ {0}", formatStars(totalStars)))
                                     }
                                 }
-                            }
                         }
                     }
                 }

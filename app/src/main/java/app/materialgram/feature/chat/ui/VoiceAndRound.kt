@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import app.materialgram.core.ui.component.LoadingIndicator
+import app.materialgram.core.ui.component.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import app.materialgram.core.i18n.Text
@@ -128,8 +129,9 @@ fun VoiceNoteRow(media: MediaItem, viewModel: ChatViewModel, full: FileState) {
     val played = androidx.compose.material3.LocalContentColor.current
     val rest = played.copy(alpha = 0.35f)
 
+    Column(Modifier.widthIn(max = 240.dp)) {
     Row(
-        Modifier.widthIn(max = 240.dp).fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Кнопка воспроизведения — акцентный круг.
@@ -214,6 +216,40 @@ fun VoiceNoteRow(media: MediaItem, viewModel: ChatViewModel, full: FileState) {
                 }
             }
         }
+    }
+    // Расшифровка распознавания речи (recognizeSpeech): текст/прогресс/кнопка под волной.
+    val speechText = media.speechText
+    var speechRequested by remember(media.fileId, media.speechPending, speechText, media.speechFailed) {
+        mutableStateOf(false)
+    }
+    when {
+        speechText != null -> Text(
+            speechText,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(start = 62.dp, end = 8.dp, bottom = 6.dp),
+        )
+        media.speechPending || speechRequested -> Row(
+            Modifier.padding(start = 62.dp, end = 8.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            LoadingIndicator(Modifier.size(14.dp))
+            Text(
+                tr("Расшифровка…"),
+                style = MaterialTheme.typography.bodySmall,
+                color = rest.copy(alpha = 0.72f),
+            )
+        }
+        media.canRecognizeSpeech -> TextButton(
+            onClick = {
+                speechRequested = true
+                viewModel.recognizeSpeech(media.sourceChatId, media.sourceMessageId)
+            },
+            modifier = Modifier.padding(start = 54.dp, bottom = 2.dp),
+        ) {
+            Text(tr(if (media.speechFailed) "Повторить расшифровку" else "Расшифровать"))
+        }
+    }
     }
 }
 

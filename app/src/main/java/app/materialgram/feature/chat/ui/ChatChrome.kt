@@ -41,6 +41,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -175,6 +176,7 @@ internal fun ChatTopBar(
     overflowOpen: Boolean,
     onOverflow: (Boolean) -> Unit,
     onSearch: () -> Unit,
+    onCalendar: (() -> Unit)? = null,
     onScheduled: (() -> Unit)? = null,
     onClearHistory: (() -> Unit)? = null,
 ) {
@@ -252,6 +254,13 @@ internal fun ChatTopBar(
                     leadingIcon = { Icon(Icons.Filled.Search, null) },
                     onClick = { onOverflow(false); onSearch() },
                 )
+                if (onCalendar != null) {
+                    DropdownMenuItem(
+                        text = { Text(tr("Перейти к дате")) },
+                        leadingIcon = { Icon(Icons.Filled.CalendarMonth, null) },
+                        onClick = { onOverflow(false); onCalendar() },
+                    )
+                }
                 if (canCall) {
                     DropdownMenuItem(
                         text = { Text(tr("Видеозвонок")) },

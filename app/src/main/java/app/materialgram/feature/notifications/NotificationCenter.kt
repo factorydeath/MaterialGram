@@ -25,6 +25,7 @@ import dev.g000sha256.tdl.dto.NotificationGroupTypeCalls
 import dev.g000sha256.tdl.dto.NotificationGroupTypeSecretChat
 import dev.g000sha256.tdl.dto.NotificationTypeNewMessage
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -40,6 +41,8 @@ class NotificationCenter(
     private val scope: CoroutineScope,
     private val chats: ChatRepository,
     private val settings: SettingsRepository,
+    private val appVisible: StateFlow<Boolean>,
+    activeSession: () -> String?,
 ) {
     private val client get() = telegram.client
     private val nm: NotificationManager = context.getSystemService(NotificationManager::class.java)
@@ -47,9 +50,17 @@ class NotificationCenter(
     private val groups = HashMap<Int, Group>()
     private var ownSeq = 0
 
-    /** true, пока приложение на экране: тогда уведомления не показываем. */
-    @Volatile
-    var appVisible: Boolean = false
+    private val owner = NotificationOwner(chats.sessionId, activeSession)
+
+    fun accepts(intent: Intent): Boolean = owner.accepts(intent.getStringExtra(EXTRA_SESSION))
+
+    suspend fun close() {
+        owner.close()
+        mutex.withLock {
+            groups.clear()
+            nm.activeNotifications.filter { it.notification.group == GROUP_KEY }.forEach { nm.cancel(it.id) }
+        }
+    }
 
     private class Entry(
         /** id уведомления TDLib; у собственных ответов отрицательный. */
@@ -84,7 +95,7 @@ class NotificationCenter(
                                 added = it.notifications.orEmpty().filterNotNull(),
                             )
                         }
-                        mutex.withLock { onActive(list) }
+                        mutex.withLock { if (owner.current) onActive(list) }
                     } catch (e: Throwable) {
                         AppLog.e(TAG, "active notifications handling failed", e)
                     }
@@ -103,7 +114,9 @@ class NotificationCenter(
                     try {
                         val added = update.addedNotifications.orEmpty().filterNotNull()
                         val removed = update.removedNotificationIds.toSet()
-                        mutex.withLock { apply(update.notificationGroupId, update.chatId, added, removed, alert = true) }
+                        mutex.withLock {
+                            if (owner.current) apply(update.notificationGroupId, update.chatId, added, removed, alert = true)
+                        }
                     } catch (e: Throwable) {
                         AppLog.e(TAG, "notification group handling failed group=${update.notificationGroupId}", e)
                     }
@@ -202,7 +215,7 @@ class NotificationCenter(
     }
 
     private fun render(g: Group, alertNow: Boolean) {
-        if (appVisible || !nm.areNotificationsEnabled() || g.entries.isEmpty()) return
+        if (!owner.current || appVisible.value || !nm.areNotificationsEnabled() || g.entries.isEmpty()) return
         val me = Person.Builder().setName(tr("Вы")).build()
         val style = NotificationCompat.MessagingStyle(me)
         if (g.kind != ChatKind.PRIVATE) {
@@ -218,18 +231,22 @@ class NotificationCenter(
         val lastMessageId = lastIncoming?.messageId ?: 0L
         val maxNotificationId = g.entries.maxOf { it.id }
         val base = g.id * 4
+        // Extras не участвуют в идентичности PendingIntent. Разделяем и токены, и данные.
+        fun Intent.forGroup() = setIdentifier("$GROUP_KEY:${chats.sessionId}:${g.id}")
+            .putExtra(EXTRA_SESSION, chats.sessionId)
+            .putExtra(EXTRA_CHAT_ID, g.chatId)
 
         val open = PendingIntent.getActivity(
             context, base,
             Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(EXTRA_CHAT_ID, g.chatId),
+                .forGroup(),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val actionIntent = { action: String ->
             Intent(context, NotificationActionReceiver::class.java)
                 .setAction(action)
-                .putExtra(EXTRA_CHAT_ID, g.chatId)
+                .forGroup()
                 .putExtra(EXTRA_GROUP_ID, g.id)
                 .putExtra(EXTRA_MESSAGE_ID, lastMessageId)
                 .putExtra(EXTRA_MAX_NOTIFICATION, maxNotificationId)
@@ -278,7 +295,8 @@ class NotificationCenter(
     }
 
     private fun updateSummary() {
-        if (appVisible || groups.isEmpty() || !nm.areNotificationsEnabled()) {
+        if (!owner.current) return
+        if (appVisible.value || groups.isEmpty() || !nm.areNotificationsEnabled()) {
             nm.cancel(SUMMARY_ID)
             return
         }
@@ -360,6 +378,7 @@ class NotificationCenter(
 
     companion object {
         private const val TAG = "NotificationCenter"
+        private const val EXTRA_SESSION = "app.materialgram.extra.NOTIFICATION_SESSION"
         const val EXTRA_CHAT_ID = "app.materialgram.extra.CHAT_ID"
         const val EXTRA_GROUP_ID = "app.materialgram.extra.GROUP_ID"
         const val EXTRA_MESSAGE_ID = "app.materialgram.extra.MESSAGE_ID"
@@ -377,5 +396,16 @@ class NotificationCenter(
         private const val SUMMARY_ID = 4200
         private const val BASE_ID = 100_000
         private const val MAX_LINES = 10
+    }
+}
+
+internal class NotificationOwner(private val sessionId: String, private val activeSession: () -> String?) {
+    @Volatile private var closed = false
+    val current: Boolean get() = !closed && sessionId == activeSession()
+
+    fun accepts(target: String?): Boolean = target == sessionId && current
+
+    fun close() {
+        closed = true
     }
 }

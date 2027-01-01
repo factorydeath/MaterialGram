@@ -81,6 +81,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -178,8 +179,11 @@ internal fun GiftDetailsContent(
     var valueError by remember(up?.slug) { mutableStateOf<String?>(null) }
     var valueTick by remember(up?.slug) { mutableIntStateOf(0) }
     var showSellResaleDialog by remember { mutableStateOf(false) }
+    var showWithdrawDialog by remember { mutableStateOf(false) }
     var showTransferPicker by remember { mutableStateOf(false) }
     var showBuyTargetPicker by remember { mutableStateOf(false) }
+    var showBuyCurrencyDialog by remember { mutableStateOf(false) }
+    var buyWithTon by remember(up?.slug) { mutableStateOf(up?.toncoinOnly == true) }
     var showUpgradeConfirm by remember { mutableStateOf(false) }
     var keepOriginalOnUpgrade by remember { mutableStateOf(true) }
 
@@ -236,12 +240,24 @@ internal fun GiftDetailsContent(
         up.resaleTonCents != null -> formatTon(up.resaleTonCents)
         else -> ""
     }
+    // Цена именно в выбранной валюте покупки (для заголовка пикера получателя).
+    val buyPriceLabel = if (buyWithTon) up?.resaleTonCents?.let { formatTon(it) } ?: priceLabel else priceLabel
     val buy: () -> Unit = {
         if (up != null) {
-            if (up.toncoinOnly && up.resaleStars == null) {
-                openLink("https://fragment.com/gift/${up.slug}")
-            } else {
-                showBuyTargetPicker = true
+            val hasStars = up.resaleStars != null
+            val hasTon = up.resaleTonCents != null
+            when {
+                // TON-only лот или цены в звёздах нет: покупка в TON внутри приложения.
+                up.toncoinOnly || !hasStars -> {
+                    buyWithTon = true
+                    showBuyTargetPicker = true
+                }
+                // Доступны обе валюты: даём выбрать, как в официальном клиенте.
+                hasTon -> showBuyCurrencyDialog = true
+                else -> {
+                    buyWithTon = false
+                    showBuyTargetPicker = true
+                }
             }
         }
     }
@@ -441,6 +457,39 @@ internal fun GiftDetailsContent(
                                     Spacer(Modifier.width(4.dp))
                                     Text(if (onSale) tr("Снять с продажи") else tr("На маркет"))
                                 }
+                                if (profileGift.dropOriginalDetailsStarCount > 0L &&
+                                    (up.originalSender != null || up.originalText != null)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            runAction(
+                                                tr("Исходные детали скрыты"),
+                                            ) {
+                                                giftRepository.dropOriginalDetails(
+                                                    profileGift.receivedGiftId,
+                                                    profileGift.dropOriginalDetailsStarCount,
+                                                )
+                                            }
+                                        },
+                                        enabled = !busy,
+                                    ) {
+                                        Icon(Icons.Filled.VisibilityOff, null, Modifier.size(18.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        TelegramStarText(
+                                            tr("Скрыть детали · ⭐ {0}", formatStars(profileGift.dropOriginalDetailsStarCount)),
+                                        )
+                                    }
+                                }
+                                if (isSelf) {
+                                    OutlinedButton(
+                                        onClick = { showWithdrawDialog = true },
+                                        enabled = !busy,
+                                    ) {
+                                        Icon(Icons.Filled.Diamond, null, Modifier.size(18.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(tr("Вывести на Fragment"))
+                                    }
+                                }
                             } else {
                                 if (profileGift.canBeUpgraded) {
                                     Button(
@@ -540,7 +589,7 @@ internal fun GiftDetailsContent(
                     Button(onClick = buy, enabled = !busy) {
                         Icon(Icons.Filled.Storefront, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (up.toncoinOnly && up.resaleStars == null) tr("На Fragment") else tr("Купить"))
+                        Text(tr("Купить"))
                     }
                 }
             }
@@ -619,6 +668,49 @@ internal fun GiftDetailsContent(
         )
     }
 
+    if (showWithdrawDialog && profileGift != null) {
+        var password by remember { mutableStateOf("") }
+        AppDialog(
+            onDismissRequest = { showWithdrawDialog = false },
+            title = { Text(tr("Вывод подарка на Fragment")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        tr("Введите облачный пароль: по нему будет сформирована ссылка на вывод подарка на Fragment."),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text(tr("Облачный пароль")) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                DialogActionButton(
+                    text = tr("Получить ссылку"),
+                    onClick = {
+                        showWithdrawDialog = false
+                        runAction(tr("Ссылка на вывод открыта")) {
+                            val url = giftRepository.upgradedGiftWithdrawalUrl(
+                                profileGift.receivedGiftId,
+                                password,
+                            )
+                            openLink(url)
+                        }
+                    },
+                    enabled = password.isNotEmpty(),
+                )
+            },
+            dismissButton = { DialogActionButton(text = tr("Отмена"), onClick = { showWithdrawDialog = false }, primary = false) },
+        )
+    }
+
     if (showTransferPicker && profileGift != null) {
         RecipientPickerDialog(
             title = tr("Кому передать NFT"),
@@ -639,16 +731,49 @@ internal fun GiftDetailsContent(
         )
     }
 
+    if (showBuyCurrencyDialog && up != null) {
+        AppDialog(
+            onDismissRequest = { showBuyCurrencyDialog = false },
+            title = { Text(tr("Выберите валюту покупки")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = {
+                            buyWithTon = false
+                            showBuyCurrencyDialog = false
+                            showBuyTargetPicker = true
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        TelegramStarText(tr("Купить за ⭐ {0}", formatStars(up.resaleStars ?: 0L)))
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            buyWithTon = true
+                            showBuyCurrencyDialog = false
+                            showBuyTargetPicker = true
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(tr("Купить за {0}", formatTon(up.resaleTonCents ?: 0L)))
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { DialogActionButton(text = tr("Отмена"), onClick = { showBuyCurrencyDialog = false }, primary = false) },
+        )
+    }
+
     if (showBuyTargetPicker && up != null) {
         RecipientPickerDialog(
-            title = tr("Купить NFT · {0}", priceLabel),
+            title = tr("Купить NFT · {0}", buyPriceLabel),
             subtitle = tr("Кому отправить купленный с маркета подарок?"),
             chatRepository = chatRepository,
             includeSelf = true,
             onPickChat = { targetChatId ->
                 showBuyTargetPicker = false
                 runAction(tr("NFT успешно куплен с маркета!"), closeAfter = true) {
-                    giftRepository.buyResoldGift(up.slug, targetChatId, up.resaleStars, up.resaleTonCents)
+                    giftRepository.buyResoldGift(up.slug, targetChatId, up.resaleStars, up.resaleTonCents, useTon = buyWithTon)
                 }
             },
             onDismiss = { showBuyTargetPicker = false },

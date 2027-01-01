@@ -148,6 +148,19 @@ data class MediaItem(
     val paidStars: Long = 0L,
     /** Набор, которому принадлежит стикер (0 — не стикер или набор неизвестен). */
     val stickerSetId: Long = 0L,
+    /** Чат и id сообщения-источника (для действий над вложением, напр. расшифровки голосового). */
+    val sourceChatId: Long = 0L,
+    val sourceMessageId: Long = 0L,
+    /** Текст расшифровки голосового, если готов. */
+    val speechText: String? = null,
+    /** Голосовое можно расшифровать через recognizeSpeech. */
+    val canRecognizeSpeech: Boolean = false,
+    /** Расшифровка голосового выполняется. */
+    val speechPending: Boolean = false,
+    /** Последняя попытка расшифровки завершилась ошибкой. */
+    val speechFailed: Boolean = false,
+    /** Это анимированное эмодзи-сообщение: тап должен звать clickAnimatedEmojiMessage. */
+    val animatedEmojiMessage: Boolean = false,
 )
 
 /** Стикер для панели выбора: файл TDLib уже можно скачать и отправить обратно по id. */
@@ -623,6 +636,37 @@ data class ReceivedGiftItem(
     val isUpgraded: Boolean = false,
     val isPrivate: Boolean = false,
     val date: Int = 0,
+)
+
+/** Область автосохранения медиа в галерею (TDLib autosaveSettings). */
+enum class AutosaveScope { Private, Group, Channel }
+
+/** Настройки автосохранения для одной области: фото, видео и лимит размера видео (0 — без лимита). */
+data class ScopeAutosaveUi(
+    val photos: Boolean,
+    val videos: Boolean,
+    val maxVideoFileSize: Long,
+)
+
+/** Полное состояние автосохранения: три области и исключения по чатам. */
+data class AutosaveUi(
+    val privateChats: ScopeAutosaveUi,
+    val groupChats: ScopeAutosaveUi,
+    val channelChats: ScopeAutosaveUi,
+    val exceptionChatIds: List<Long>,
+)
+
+/** Один день календаря сообщений: дата (сек, начало дня в UTC из сообщения), первое сообщение дня и число сообщений. */
+data class MessageCalendarDayUi(
+    val dateSec: Int,
+    val messageId: Long,
+    val count: Int,
+)
+
+/** Календарь сообщений за месяц (getChatMessageCalendar) для перехода к дате. */
+data class MessageCalendarUi(
+    val totalCount: Int,
+    val days: List<MessageCalendarDayUi>,
 )
 
 /** Результат импорта музыки в профиль из ссылки на чат, канал или пост. */

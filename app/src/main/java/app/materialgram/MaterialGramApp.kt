@@ -83,12 +83,12 @@ class MaterialGramApp : Application() {
                 when (event) {
                     Lifecycle.Event.ON_START -> {
                         AppLog.i("Lifecycle", "app foreground")
-                        container.notificationCenter.appVisible = true
+                        container.appVisible.value = true
                         container.appLock.onForeground()
                     }
                     Lifecycle.Event.ON_STOP -> {
                         AppLog.i("Lifecycle", "app background")
-                        container.notificationCenter.appVisible = false
+                        container.appVisible.value = false
                         container.appLock.onBackground()
                     }
                     else -> Unit

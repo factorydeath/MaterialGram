@@ -75,6 +75,9 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.ChatBubble
@@ -110,6 +113,7 @@ import app.materialgram.feature.gift.ui.ProfileGiftGridCard
 import app.materialgram.core.ui.component.LoadingIndicator
 import app.materialgram.core.ui.format.formatStars
 import app.materialgram.core.ui.component.AppDialog
+import app.materialgram.core.ui.component.TextButton
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -119,12 +123,18 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import app.materialgram.core.ui.component.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Surface
 import app.materialgram.core.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.material3.Checkbox
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateListOf
+import app.materialgram.feature.gift.data.ProfileGiftUi
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -236,6 +246,13 @@ fun ProfileScreen(
     var showAccentColors by remember { mutableStateOf(false) }
     var showPublicChats by remember { mutableStateOf(false) }
     var showAutoDelete by remember { mutableStateOf(false) }
+    var showChatAutosave by remember { mutableStateOf(false) }
+    var showCreateCollection by remember { mutableStateOf(false) }
+    var renameCollectionId by remember { mutableStateOf<Int?>(null) }
+    var deleteCollectionId by remember { mutableStateOf<Int?>(null) }
+    var manageCollectionMode by remember { mutableStateOf<String?>(null) }
+    var showReorderGifts by remember { mutableStateOf(false) }
+    var showReorderCollections by remember { mutableStateOf(false) }
     var showAccounts by remember { mutableStateOf(false) }
     var selectedGiftId by remember { mutableStateOf<String?>(null) }
     var collectibleDetails by remember { mutableStateOf<CollectibleDetails?>(null) }
@@ -465,6 +482,32 @@ fun ProfileScreen(
                         onCollectiblePhone = { phone -> openCollectible(null, phone) },
                     )
                 }
+                item(key = "chat-autosave") {
+                    val autosave = state.chatAutosave
+                    SettingGroup {
+                        item {
+                            SettingRow(
+                                title = tr("Автосохранение"),
+                                subtitle = autosave?.let {
+                                    listOf(
+                                        if (it.photos) tr("Фото") else tr("Без фото"),
+                                        if (it.videos) {
+                                            val size = when {
+                                                it.maxVideoFileSize <= 0L -> tr("без лимита")
+                                                it.maxVideoFileSize % (1L shl 30) == 0L ->
+                                                    tr("{0} ГБ", it.maxVideoFileSize / (1L shl 30))
+                                                else -> tr("{0} МБ", it.maxVideoFileSize / (1024L * 1024L))
+                                            }
+                                            tr("Видео до {0}", size)
+                                        } else tr("Без видео"),
+                                    ).joinToString(" · ")
+                                },
+                                icon = Icons.Filled.Download,
+                                onClick = { showChatAutosave = true },
+                            )
+                        }
+                    }
+                }
                 val similar = state.similar
                 if (!similar.isNullOrEmpty() && onOpenChatId != null &&
                     (details.kind == ProfileKind.GROUP || details.kind == ProfileKind.CHANNEL)
@@ -597,7 +640,7 @@ fun ProfileScreen(
                                     }
                                 }
                             }
-                            if (state.giftCollections.isNotEmpty() || state.gifts.size > 1) {
+                            if (state.giftCollections.isNotEmpty() || state.gifts.size > 1 || details.isSelf) {
                                 item(key = "gift-filters") {
                                     Row(
                                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -641,6 +684,50 @@ fun ProfileScreen(
                                                     Icon(Icons.Filled.Diamond, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 },
                                             )
+                                        }
+                                        if (details.isSelf) {
+                                            FilterChip(
+                                                modifier = Modifier.heightIn(min = 40.dp),
+                                                selected = false,
+                                                onClick = { showCreateCollection = true },
+                                                label = { Text(tr("+ Коллекция")) },
+                                                leadingIcon = {
+                                                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (details.isSelf &&
+                                (state.selectedGiftCollectionId != 0 || state.giftCollections.size > 1)
+                            ) {
+                                item(key = "gift-collection-actions") {
+                                    Row(
+                                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        if (state.selectedGiftCollectionId != 0) {
+                                            TextButton(onClick = { renameCollectionId = state.selectedGiftCollectionId }) {
+                                                Text(tr("Переименовать"))
+                                            }
+                                            TextButton(onClick = { manageCollectionMode = "add" }) {
+                                                Text(tr("Добавить подарки"))
+                                            }
+                                            TextButton(onClick = { manageCollectionMode = "remove" }) {
+                                                Text(tr("Убрать подарки"))
+                                            }
+                                            TextButton(onClick = { showReorderGifts = true }) {
+                                                Text(tr("Порядок подарков"))
+                                            }
+                                            TextButton(onClick = { deleteCollectionId = state.selectedGiftCollectionId }) {
+                                                Text(tr("Удалить"), color = MaterialTheme.colorScheme.error)
+                                            }
+                                        }
+                                        if (state.giftCollections.size > 1) {
+                                            TextButton(onClick = { showReorderCollections = true }) {
+                                                Text(tr("Порядок коллекций"))
+                                            }
                                         }
                                     }
                                 }
@@ -748,6 +835,7 @@ fun ProfileScreen(
             loading = state.catalogLoading,
             sending = state.sendingGift,
             chatRepository = viewModel.chatRepository,
+            giftRepository = viewModel.giftRepository,
             onRetry = { viewModel.loadAvailableGifts() },
             error = state.catalogError?.toUserError(tr("Не удалось загрузить доступные подарки")),
             onSend = { gift, note, hideName, payUpgrade ->
@@ -762,6 +850,353 @@ fun ProfileScreen(
                 }
             },
             onDismiss = { showSendGift = false },
+        )
+    }
+
+    if (showChatAutosave) {
+        val current = state.chatAutosave
+        var photos by remember(current) { mutableStateOf(current?.photos ?: true) }
+        var videos by remember(current) { mutableStateOf(current?.videos ?: true) }
+        var maxSize by remember(current) { mutableLongStateOf(current?.maxVideoFileSize ?: 0L) }
+        val presets = listOf(0L, 100L shl 20, 500L shl 20, 1L shl 30, 2L shl 30)
+        AppDialog(
+            onDismissRequest = { showChatAutosave = false },
+            title = { Text(tr("Автосохранение в этом чате")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(tr("Сохранять фото"))
+                        Switch(checked = photos, onCheckedChange = { photos = it })
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(tr("Сохранять видео"))
+                        Switch(checked = videos, onCheckedChange = { videos = it })
+                    }
+                    Text(tr("Макс. размер видео"), style = MaterialTheme.typography.labelMedium)
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        presets.forEach { preset ->
+                            FilterChip(
+                                selected = maxSize == preset,
+                                onClick = { maxSize = preset },
+                                label = {
+                                    Text(
+                                        when {
+                                            preset <= 0L -> tr("без лимита")
+                                            preset % (1L shl 30) == 0L -> tr("{0} ГБ", preset / (1L shl 30))
+                                            else -> tr("{0} МБ", preset / (1024L * 1024L))
+                                        },
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    Text(
+                        tr("Настройка применяется только к этому чату и сохраняется в Telegram."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                DialogActionButton(
+                    text = tr("Сохранить"),
+                    onClick = {
+                        viewModel.setChatAutosave(photos, videos, maxSize)
+                        showChatAutosave = false
+                    },
+                    enabled = current != null,
+                )
+            },
+            dismissButton = { DialogActionButton(text = tr("Отмена"), onClick = { showChatAutosave = false }, primary = false) },
+        )
+    }
+
+    if (showCreateCollection) {
+        var name by remember { mutableStateOf("") }
+        AppDialog(
+            onDismissRequest = { showCreateCollection = false },
+            title = { Text(tr("Новая коллекция подарков")) },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { if (it.length <= 64) name = it },
+                    label = { Text(tr("Название коллекции")) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                DialogActionButton(
+                    text = tr("Создать"),
+                    onClick = {
+                        viewModel.createGiftCollection(name)
+                        showCreateCollection = false
+                    },
+                    enabled = name.isNotBlank(),
+                )
+            },
+            dismissButton = { DialogActionButton(text = tr("Отмена"), onClick = { showCreateCollection = false }, primary = false) },
+        )
+    }
+
+    renameCollectionId?.let { colId ->
+        val col = state.giftCollections.firstOrNull { it.id == colId }
+        var name by remember(colId) { mutableStateOf(col?.name.orEmpty()) }
+        AppDialog(
+            onDismissRequest = { renameCollectionId = null },
+            title = { Text(tr("Переименовать коллекцию")) },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { if (it.length <= 64) name = it },
+                    label = { Text(tr("Название коллекции")) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                DialogActionButton(
+                    text = tr("Сохранить"),
+                    onClick = {
+                        viewModel.renameGiftCollection(colId, name)
+                        renameCollectionId = null
+                    },
+                    enabled = name.isNotBlank(),
+                )
+            },
+            dismissButton = { DialogActionButton(text = tr("Отмена"), onClick = { renameCollectionId = null }, primary = false) },
+        )
+    }
+
+    deleteCollectionId?.let { colId ->
+        val col = state.giftCollections.firstOrNull { it.id == colId }
+        AppDialog(
+            onDismissRequest = { deleteCollectionId = null },
+            title = { Text(tr("Удалить коллекцию")) },
+            text = {
+                Text(
+                    tr("Коллекция «{0}» будет удалена. Сами подарки останутся в профиле.", col?.name.orEmpty()),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                DialogActionButton(
+                    text = tr("Удалить"),
+                    destructive = true,
+                    onClick = {
+                        viewModel.deleteGiftCollection(colId)
+                        deleteCollectionId = null
+                    },
+                )
+            },
+            dismissButton = { DialogActionButton(text = tr("Отмена"), onClick = { deleteCollectionId = null }, primary = false) },
+        )
+    }
+
+    val manageMode = manageCollectionMode
+    if (manageMode != null && state.selectedGiftCollectionId != 0) {
+        val colId = state.selectedGiftCollectionId
+        val col = state.giftCollections.firstOrNull { it.id == colId }
+        val allGifts by produceState<List<ProfileGiftUi>>(emptyList(), colId) {
+            value = runCatching { viewModel.loadAllGiftsForCollections() }.getOrDefault(emptyList())
+        }
+        val candidates = remember(allGifts, manageMode, colId) {
+            allGifts.filter { if (manageMode == "add") colId !in it.collectionIds else colId in it.collectionIds }
+        }
+        var checked by remember(manageMode, colId) { mutableStateOf<Set<String>>(emptySet()) }
+        AppDialog(
+            onDismissRequest = { manageCollectionMode = null },
+            title = {
+                Text(
+                    if (manageMode == "add") tr("Добавить в «{0}»", col?.name.orEmpty())
+                    else tr("Убрать из «{0}»", col?.name.orEmpty()),
+                )
+            },
+            text = {
+                if (allGifts.isEmpty()) {
+                    Text(tr("Загрузка подарков…"), style = MaterialTheme.typography.bodyMedium)
+                } else if (candidates.isEmpty()) {
+                    Text(
+                        if (manageMode == "add") tr("Все подарки уже в этой коллекции")
+                        else tr("В коллекции пока нет подарков"),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth().height(300.dp)) {
+                        items(candidates, key = { it.receivedGiftId }) { gift ->
+                            val isChecked = gift.receivedGiftId in checked
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        checked = if (isChecked) checked - gift.receivedGiftId else checked + gift.receivedGiftId
+                                    }
+                                    .padding(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(
+                                    checked = isChecked,
+                                    onCheckedChange = { on ->
+                                        checked = if (on) checked + gift.receivedGiftId else checked - gift.receivedGiftId
+                                    },
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(gift.title.ifBlank { tr("Подарок") }, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                                    Text(
+                                        if (gift.isUpgraded && gift.number > 0) "#${gift.number}"
+                                        else tr("⭐ {0}", if (gift.isUpgraded) gift.title else gift.starCount.toString()),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                DialogActionButton(
+                    text = if (manageMode == "add") tr("Добавить") else tr("Убрать"),
+                    enabled = checked.isNotEmpty(),
+                    onClick = {
+                        if (manageMode == "add") viewModel.addGiftsToCollection(colId, checked.toList())
+                        else viewModel.removeGiftsFromCollection(colId, checked.toList())
+                        manageCollectionMode = null
+                    },
+                )
+            },
+            dismissButton = { DialogActionButton(text = tr("Отмена"), onClick = { manageCollectionMode = null }, primary = false) },
+        )
+    }
+
+    if (showReorderGifts && state.selectedGiftCollectionId != 0) {
+        val colId = state.selectedGiftCollectionId
+        val loaded by produceState<List<ProfileGiftUi>>(emptyList(), colId) {
+            value = runCatching { viewModel.loadCollectionGiftsInOrder(colId) }.getOrDefault(emptyList())
+        }
+        val ordered = remember(loaded) { mutableStateListOf<ProfileGiftUi>().apply { addAll(loaded) } }
+        AppDialog(
+            onDismissRequest = { showReorderGifts = false },
+            title = { Text(tr("Порядок подарков в коллекции")) },
+            text = {
+                if (loaded.isEmpty()) {
+                    Text(tr("Загрузка подарков…"), style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth().height(320.dp)) {
+                        items(ordered.size, key = { ordered[it].receivedGiftId }) { pos ->
+                            val gift = ordered[pos]
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    gift.title.ifBlank { tr("Подарок") } +
+                                        if (gift.isUpgraded && gift.number > 0) " #${gift.number}" else "",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(
+                                    enabled = pos > 0,
+                                    onClick = {
+                                        val item = ordered.removeAt(pos)
+                                        ordered.add(pos - 1, item)
+                                    },
+                                    modifier = Modifier.size(36.dp),
+                                ) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = tr("Выше")) }
+                                IconButton(
+                                    enabled = pos < ordered.lastIndex,
+                                    onClick = {
+                                        val item = ordered.removeAt(pos)
+                                        ordered.add(pos + 1, item)
+                                    },
+                                    modifier = Modifier.size(36.dp),
+                                ) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = tr("Ниже")) }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                DialogActionButton(
+                    text = tr("Сохранить"),
+                    enabled = ordered.isNotEmpty(),
+                    onClick = {
+                        viewModel.reorderGiftsInCollection(colId, ordered.map { it.receivedGiftId })
+                        showReorderGifts = false
+                    },
+                )
+            },
+            dismissButton = { DialogActionButton(text = tr("Отмена"), onClick = { showReorderGifts = false }, primary = false) },
+        )
+    }
+
+    if (showReorderCollections && state.giftCollections.size > 1) {
+        val ordered = remember(state.giftCollections) {
+            mutableStateListOf<app.materialgram.feature.gift.data.GiftCollectionUi>().apply { addAll(state.giftCollections) }
+        }
+        AppDialog(
+            onDismissRequest = { showReorderCollections = false },
+            title = { Text(tr("Порядок коллекций")) },
+            text = {
+                LazyColumn(Modifier.fillMaxWidth().height(260.dp)) {
+                    items(ordered.size, key = { ordered[it].id }) { pos ->
+                        val col = ordered[pos]
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                col.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(
+                                enabled = pos > 0,
+                                onClick = {
+                                    val item = ordered.removeAt(pos)
+                                    ordered.add(pos - 1, item)
+                                },
+                                modifier = Modifier.size(36.dp),
+                            ) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = tr("Выше")) }
+                            IconButton(
+                                enabled = pos < ordered.lastIndex,
+                                onClick = {
+                                    val item = ordered.removeAt(pos)
+                                    ordered.add(pos + 1, item)
+                                },
+                                modifier = Modifier.size(36.dp),
+                            ) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = tr("Ниже")) }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                DialogActionButton(
+                    text = tr("Сохранить"),
+                    onClick = {
+                        viewModel.reorderGiftCollections(ordered.map { it.id })
+                        showReorderCollections = false
+                    },
+                )
+            },
+            dismissButton = { DialogActionButton(text = tr("Отмена"), onClick = { showReorderCollections = false }, primary = false) },
         )
     }
 

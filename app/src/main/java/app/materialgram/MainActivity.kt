@@ -98,12 +98,13 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (intent == null || !intent.hasExtra(NotificationCenter.EXTRA_CHAT_ID)) return
+        val target = container
         val chatId = intent.getLongExtra(NotificationCenter.EXTRA_CHAT_ID, 0L)
         intent.removeExtra(NotificationCenter.EXTRA_CHAT_ID)
-        if (chatId == 0L) return
+        if (chatId == 0L || !target.notificationCenter.accepts(intent)) return
         AppLog.i("MainActivity", "intent: open chat from notification")
-        container.notificationCenter.forgetChat(chatId)
-        container.pendingOpenChat.value = chatId
+        target.notificationCenter.forgetChat(chatId)
+        target.pendingOpenChat.value = chatId
     }
 
     override fun onNewIntent(intent: Intent) {

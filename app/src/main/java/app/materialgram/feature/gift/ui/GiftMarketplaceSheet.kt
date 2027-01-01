@@ -123,7 +123,7 @@ fun GiftMarketplaceSheet(
 
     var activeCollection by remember { mutableStateOf<GiftCatalogEntry?>(null) }
     var resaleSort by remember { mutableStateOf(ResaleSort.LowestPrice) }
-    var starsOnly by remember { mutableStateOf(true) }
+    var starsOnly by remember { mutableStateOf(false) }
     var modelFilter by remember { mutableStateOf<ResaleFilterOption?>(null) }
     var symbolFilter by remember { mutableStateOf<ResaleFilterOption?>(null) }
     var backdropFilter by remember { mutableStateOf<ResaleFilterOption?>(null) }
@@ -595,6 +595,12 @@ fun GiftMarketplaceSheet(
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
                                 )
+                                if (info.userBidStars > 0L) {
+                                    TelegramStarText(
+                                        tr("Ваша текущая ставка: ⭐ {0}", formatStars(info.userBidStars)),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -623,21 +629,40 @@ fun GiftMarketplaceSheet(
             },
             confirmButton = {
                 if (info?.active == true) {
-                    Button(
-                        enabled = bid >= minimum,
-                        onClick = {
-                            scope.launch {
-                                runCatching {
-                                    giftRepository.placeAuctionBid(entry.id, bid, defaultRecipientChatId, "", false)
-                                }.onSuccess {
-                                    Toast.makeText(context, tr("Ставка ⭐ {0} принята", formatStars(bid)).replace("⭐ ", ""), Toast.LENGTH_SHORT).show()
-                                    auctionEntry = null
-                                }.onFailure {
-                                    UiErrorReporter.report(it, tr("Не удалось сделать ставку"))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (info.userBidStars > 0L) {
+                            OutlinedButton(
+                                enabled = bid > 0L,
+                                onClick = {
+                                    scope.launch {
+                                        runCatching {
+                                            giftRepository.increaseAuctionBid(entry.id, bid)
+                                        }.onSuccess {
+                                            Toast.makeText(context, tr("Ставка повышена на ⭐ {0}", formatStars(bid)).replace("⭐ ", ""), Toast.LENGTH_SHORT).show()
+                                            auctionEntry = null
+                                        }.onFailure {
+                                            UiErrorReporter.report(it, tr("Не удалось повысить ставку"))
+                                        }
+                                    }
+                                },
+                            ) { TelegramStarText(tr("Повысить на ⭐ {0}", formatStars(bid))) }
+                        }
+                        Button(
+                            enabled = bid >= minimum,
+                            onClick = {
+                                scope.launch {
+                                    runCatching {
+                                        giftRepository.placeAuctionBid(entry.id, bid, defaultRecipientChatId, "", false)
+                                    }.onSuccess {
+                                        Toast.makeText(context, tr("Ставка ⭐ {0} принята", formatStars(bid)).replace("⭐ ", ""), Toast.LENGTH_SHORT).show()
+                                        auctionEntry = null
+                                    }.onFailure {
+                                        UiErrorReporter.report(it, tr("Не удалось сделать ставку"))
+                                    }
                                 }
-                            }
-                        },
-                    ) { Text(tr("Сделать ставку")) }
+                            },
+                        ) { Text(tr("Сделать ставку")) }
+                    }
                 }
             },
             dismissButton = { DialogActionButton(text = tr("Закрыть"), onClick = { auctionEntry = null }, primary = false) },

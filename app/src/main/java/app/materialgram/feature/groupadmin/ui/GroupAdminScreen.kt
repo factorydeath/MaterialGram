@@ -1,6 +1,7 @@
 package app.materialgram.feature.groupadmin.ui
 
 import app.materialgram.core.ui.component.DialogActionButton
+import androidx.compose.material.icons.filled.SwapHoriz
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Link
@@ -141,8 +143,11 @@ fun GroupAdminScreen(
     var showDiscussion by remember { mutableStateOf(false) }
     var showReactions by remember { mutableStateOf(false) }
     var showPaidPrice by remember { mutableStateOf(false) }
+    var confirmUpgradeBasic by remember { mutableStateOf(false) }
     var selectedMember by remember { mutableStateOf<GroupMemberItem?>(null) }
     var promoteTarget by remember { mutableStateOf<GroupMemberItem?>(null) }
+    var transferTarget by remember { mutableStateOf<GroupMemberItem?>(null) }
+    var deleteMessagesTarget by remember { mutableStateOf<GroupMemberItem?>(null) }
     var banTarget by remember { mutableStateOf<GroupMemberItem?>(null) }
 
     ReportErrorEffect(
@@ -229,6 +234,8 @@ fun GroupAdminScreen(
                     boostsTotal = state.boostsTotal,
                     boostsEnd = state.boostsEnd,
                     boostsLoadingMore = state.boostsLoadingMore,
+                    availableBoostSlots = state.availableBoostSlots,
+                    onBoost = viewModel::boostChat,
                     fileState = viewModel.fileState,
                     onLoadMoreBoosts = viewModel::loadMoreBoosts,
                     onOpenProfile = onOpenProfile,
@@ -260,9 +267,35 @@ fun GroupAdminScreen(
                     forumLoaded = state.forumLoaded,
                     isForum = state.isForum,
                     onToggleForum = viewModel::setForum,
+                    isBasicGroupOwner = state.permissions?.kind == ManagedChatKind.BASIC_GROUP &&
+                        state.permissions?.isOwner == true,
+                    onUpgradeBasicGroup = { confirmUpgradeBasic = true },
                 )
             }
         }
+    }
+
+    if (confirmUpgradeBasic) {
+        AppDialog(
+            onDismissRequest = { confirmUpgradeBasic = false },
+            title = { Text(tr("Преобразовать в супергруппу")) },
+            text = {
+                Text(
+                    tr("Базовая группа будет преобразована в супергруппу. Это действие нельзя отменить."),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                DialogActionButton(
+                    text = tr("Преобразовать"),
+                    onClick = {
+                        confirmUpgradeBasic = false
+                        viewModel.upgradeBasicGroup()
+                    },
+                )
+            },
+            dismissButton = { DialogActionButton(text = tr("Отмена"), onClick = { confirmUpgradeBasic = false }, primary = false) },
+        )
     }
 
     if (showPaidPrice) {
@@ -452,6 +485,14 @@ fun GroupAdminScreen(
                     selectedMember = null
                     member.userId?.let { viewModel.setMuted(it, muted) }
                 },
+                onTransferOwnership = {
+                    transferTarget = member
+                    selectedMember = null
+                },
+                onDeleteMessages = {
+                    deleteMessagesTarget = member
+                    selectedMember = null
+                },
             )
         }
     }
@@ -483,6 +524,68 @@ fun GroupAdminScreen(
                 },
             )
         }
+    }
+
+    transferTarget?.let { member ->
+        var password by remember(member.memberKey) { mutableStateOf("") }
+        AppDialog(
+            onDismissRequest = { transferTarget = null },
+            title = { Text(tr("Передать владение")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        tr("Владение чатом перейдёт пользователю {0}. Действие нельзя отменить из приложения; вернуть владение сможет только новый владелец.", member.name),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text(tr("Облачный пароль (если задан)")) },
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.large,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                DialogActionButton(
+                    text = tr("Передать"),
+                    onClick = {
+                        transferTarget = null
+                        member.userId?.let { viewModel.transferOwnership(it, password) }
+                    },
+                )
+            },
+            dismissButton = { DialogActionButton(text = tr("Отмена"), onClick = { transferTarget = null }, primary = false) },
+        )
+    }
+
+    deleteMessagesTarget?.let { member ->
+        AppDialog(
+            onDismissRequest = { deleteMessagesTarget = null },
+            title = { Text(tr("Удалить сообщения участника")) },
+            text = {
+                Text(
+                    tr("Все сообщения пользователя {0} в этом чате будут безвозвратно удалены.", member.name),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                DialogActionButton(
+                    text = tr("Удалить"),
+                    destructive = true,
+                    onClick = {
+                        deleteMessagesTarget = null
+                        member.userId?.let(viewModel::deleteMessagesBySender)
+                    },
+                )
+            },
+            dismissButton = { DialogActionButton(text = tr("Отмена"), onClick = { deleteMessagesTarget = null }, primary = false) },
+        )
     }
 
     state.linkMembers?.let { members ->
@@ -710,6 +813,8 @@ private fun MemberSheet(
     onBan: () -> Unit,
     onUnban: () -> Unit,
     onMute: (Boolean) -> Unit,
+    onTransferOwnership: () -> Unit = {},
+    onDeleteMessages: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val sheetState = rememberBottomSheetState(
@@ -768,6 +873,9 @@ private fun MemberSheet(
                 } else if (permissions.canPromote) {
                     SheetAction(Icons.Filled.AdminPanelSettings, "Сделать администратором", onPromote)
                 }
+                if (permissions.isOwner) {
+                    SheetAction(Icons.Filled.SwapHoriz, "Передать владение", onTransferOwnership)
+                }
             }
             if (!self && permissions.canRestrict && !member.isOwner) {
                 if (member.isBanned) {
@@ -775,6 +883,7 @@ private fun MemberSheet(
                 } else {
                     SheetAction(Icons.Filled.Block, "Забанить", onBan)
                 }
+                SheetAction(Icons.Filled.DeleteSweep, "Удалить сообщения участника", onDeleteMessages)
                 if (!isBasic && !isChannel && !member.isBanned) {
                     if (member.isRestricted) {
                         SheetAction(Icons.AutoMirrored.Filled.VolumeUp, "Снять ограничения") { onMute(false) }
@@ -1458,6 +1567,8 @@ private fun StatsTab(
     boostsTotal: Int,
     boostsEnd: Boolean,
     boostsLoadingMore: Boolean,
+    availableBoostSlots: Int,
+    onBoost: () -> Unit,
     fileState: (Int) -> Flow<FileState>,
     onLoadMoreBoosts: () -> Unit,
     onOpenProfile: ((Long) -> Unit)?,
@@ -1508,6 +1619,16 @@ private fun StatsTab(
                     LinksSectionLabel(
                         if (boostsTotal > 0) tr("Бусты · {0}", boostsTotal) else tr("Бусты"),
                     )
+                }
+                if (availableBoostSlots > 0) {
+                    item("boost-action") {
+                        Button(
+                            onClick = onBoost,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        ) {
+                            Text(tr("Поддержать канал · слотов: {0}", availableBoostSlots))
+                        }
+                    }
                 }
                 itemsIndexed(boosts, key = { _, boost -> "boost-" + boost.id }, contentType = { _, _ -> "boost" }) { i, boost ->
                     SegmentTile(i, boosts.size, animateItemSmooth()) {
@@ -1653,6 +1774,8 @@ private fun SlowModeTab(
     forumLoaded: Boolean = false,
     isForum: Boolean? = null,
     onToggleForum: (Boolean) -> Unit = {},
+    isBasicGroupOwner: Boolean = false,
+    onUpgradeBasicGroup: () -> Unit = {},
 ) {
     if (!loaded) {
         Centered { LoadingIndicator(contained = true) }
@@ -1769,6 +1892,21 @@ private fun SlowModeTab(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         RightSwitch("Режим форума", isForum == true, onToggleForum)
+                    }
+                }
+            }
+            if (isBasicGroupOwner) {
+                add {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(tr("Тип группы"), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            tr("Базовая группа ограничена по числу участников и возможностям. Преобразование в супергруппу необратимо."),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Button(onClick = onUpgradeBasicGroup) {
+                            Text(tr("Преобразовать в супергруппу"))
+                        }
                     }
                 }
             }

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Phone
@@ -86,7 +87,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private enum class AccountDialog { Username, Usernames, Phone, Birthdate, Channels, AddAccount, Logout, DeleteAvatar }
+private enum class AccountDialog { Username, Usernames, Phone, Birthdate, Channels, AddAccount, Logout, DeleteAvatar, DeleteAccount, DeleteAccountForm }
 
 @Composable
 fun AccountScreen(
@@ -318,6 +319,11 @@ fun AccountScreen(
                     dialog = AccountDialog.Logout
                 }
             }
+            item {
+                ActionRow("Удалить аккаунт", Icons.Filled.DeleteForever, MaterialTheme.colorScheme.error) {
+                    dialog = AccountDialog.DeleteAccount
+                }
+            }
         }
     }
 
@@ -414,6 +420,26 @@ fun AccountScreen(
             onConfirm = {
                 dialog = null
                 viewModel.deleteAvatar()
+            },
+            onDismiss = { dialog = null },
+        )
+        AccountDialog.DeleteAccount -> ConfirmDialog(
+            title = "Удалить аккаунт навсегда?",
+            text = "Аккаунт, все сообщения, медиа и контакты будут безвозвратно удалены с серверов Telegram. Восстановить аккаунт будет невозможно.",
+            confirmLabel = "Продолжить",
+            onConfirm = { dialog = AccountDialog.DeleteAccountForm },
+            onDismiss = { dialog = null },
+        )
+        AccountDialog.DeleteAccountForm -> EditDialog(
+            title = "Удалить аккаунт",
+            labels = listOf("Облачный пароль (если задан)", "Причина удаления (необязательно)"),
+            initial = listOf("", ""),
+            secretIndices = setOf(0),
+            onConfirm = { values ->
+                dialog = null
+                viewModel.deleteAccount(values[0], values[1].trim()) {
+                    accountManager.finishLogoutAndRestart()
+                }
             },
             onDismiss = { dialog = null },
         )

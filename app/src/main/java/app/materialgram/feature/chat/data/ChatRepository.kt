@@ -157,6 +157,7 @@ import dev.g000sha256.tdl.dto.MessageVenue
 import app.materialgram.feature.chat.location.LocationItem
 import dev.g000sha256.tdl.dto.MessageContent
 import dev.g000sha256.tdl.dto.MessageDocument
+import dev.g000sha256.tdl.dto.MessageAnimatedEmoji
 import dev.g000sha256.tdl.dto.MessageGift
 import dev.g000sha256.tdl.dto.MessageGiveaway
 import dev.g000sha256.tdl.dto.MessageGiveawayCompleted
@@ -238,6 +239,14 @@ import dev.g000sha256.tdl.dto.SearchMessagesFilterEmpty
 import dev.g000sha256.tdl.dto.SearchMessagesFilterPinned
 import dev.g000sha256.tdl.dto.SentGiftRegular
 import dev.g000sha256.tdl.dto.SentGiftUpgraded
+import dev.g000sha256.tdl.dto.AutosaveSettingsScopeChannelChats
+import dev.g000sha256.tdl.dto.AutosaveSettingsScopeChat
+import dev.g000sha256.tdl.dto.AutosaveSettingsScopeGroupChats
+import dev.g000sha256.tdl.dto.AutosaveSettingsScopePrivateChats
+import dev.g000sha256.tdl.dto.ScopeAutosaveSettings
+import dev.g000sha256.tdl.dto.SpeechRecognitionResultError
+import dev.g000sha256.tdl.dto.SpeechRecognitionResultPending
+import dev.g000sha256.tdl.dto.SpeechRecognitionResultText
 import dev.g000sha256.tdl.dto.Sticker as TdSticker
 import dev.g000sha256.tdl.dto.StickerFullTypeCustomEmoji
 import dev.g000sha256.tdl.dto.StickerTypeCustomEmoji
@@ -263,7 +272,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -288,6 +296,7 @@ class ChatRepository(
     private val settings: SettingsRepository,
     private val spy: SpyStore,
     private val context: Context,
+    val sessionId: String,
 ) {
     private val client get() = telegram.client
 
@@ -301,7 +310,8 @@ class ChatRepository(
     private val paidStarsCache = ConcurrentHashMap<Long, Long>()
 
     /** Локальные черновики композера: ключ — чат + тема/ветка + фильтр «Избранного». */
-    private val drafts = DraftStore(context)
+    private val drafts = DraftStore(context, sessionId)
+    internal val liveLocation = LiveLocationSharer(context.applicationContext, scope, this)
 
     /** Идентификатор каталога активного аккаунта для изоляции локальных кэшей и настроек. */
     val accountDirName: String get() = telegram.accountDirName
@@ -3931,7 +3941,7 @@ class ChatRepository(
 
     /** Останавливает свою трансляцию геопозиции в сообщении. */
     suspend fun stopLiveLocation(chatId: Long, messageId: Long) {
-        LiveLocationSharer.untrack(chatId, messageId)
+        liveLocation.untrack(chatId, messageId)
         client.editMessageLiveLocation(
             chatId = chatId,
             messageId = messageId,
@@ -4487,6 +4497,7 @@ class ChatRepository(
         is MessageVideo -> c.caption.text
         is MessageAnimation -> c.caption.text
         is MessageSticker -> ""
+        is MessageAnimatedEmoji -> ""
         is MessageDocument -> c.caption.text
         is MessageVoiceNote -> c.caption.text
         is MessageAudio -> c.caption.text
@@ -4645,7 +4656,7 @@ class ChatRepository(
     private fun Message.toItemUnsafe(): MessageItem {
         val c = content
         val paidAlbum = c.toPaidAlbum()
-        val media = paidAlbum.firstOrNull() ?: c.toMedia()
+        val media = paidAlbum.firstOrNull() ?: c.toMedia(chatId, id)
         val callItem = (c as? MessageCall)?.let { call ->
             val reason = call.discardReason
             val kind = when {
@@ -4670,7 +4681,7 @@ class ChatRepository(
         val pollItem = (c as? MessagePoll)?.poll?.toItem()
         val locationItem = c.toLocationItem()
         if (isOutgoing && id != 0L && locationItem != null && locationItem.isLive && locationItem.liveUntil > System.currentTimeMillis() / 1000) {
-            LiveLocationSharer.track(chatId, id, locationItem.livePeriod, locationItem.liveUntil)
+            liveLocation.track(chatId, id, locationItem.livePeriod, locationItem.liveUntil)
         }
         return MessageItem(
             id = id,
@@ -5422,6 +5433,115 @@ class ChatRepository(
         else -> null
     }
 
+    private fun ScopeAutosaveSettings.toUi() = ScopeAutosaveUi(autosavePhotos, autosaveVideos, maxVideoFileSize)
+
+    private fun dev.g000sha256.tdl.dto.AutosaveSettings.toUi() = AutosaveUi(
+        privateChats = privateChatSettings.toUi(),
+        groupChats = groupSettings.toUi(),
+        channelChats = channelSettings.toUi(),
+        exceptionChatIds = exceptions.orEmpty().filterNotNull().map { it.chatId },
+    )
+
+    /** Настройки автосохранения медиа в галерею (области + исключения по чатам). */
+    suspend fun autosaveSettings(): AutosaveUi = withContext(Dispatchers.IO) {
+        client.getAutosaveSettings().getOrThrow().toUi()
+    }
+
+    suspend fun setAutosaveSettings(
+        scope: AutosaveScope,
+        photos: Boolean,
+        videos: Boolean,
+        maxVideoFileSize: Long,
+    ): AutosaveUi = withContext(Dispatchers.IO) {
+        val tdScope = when (scope) {
+            AutosaveScope.Private -> AutosaveSettingsScopePrivateChats()
+            AutosaveScope.Group -> AutosaveSettingsScopeGroupChats()
+            AutosaveScope.Channel -> AutosaveSettingsScopeChannelChats()
+        }
+        client.setAutosaveSettings(
+            scope = tdScope,
+            settings = ScopeAutosaveSettings(
+                autosavePhotos = photos,
+                autosaveVideos = videos,
+                maxVideoFileSize = maxVideoFileSize,
+            ),
+        ).getOrThrow()
+        client.getAutosaveSettings().getOrThrow().toUi()
+    }
+
+    /** Автосохранение для конкретного чата (исключение поверх облачных настроек). */
+    suspend fun setChatAutosaveSettings(
+        chatId: Long,
+        photos: Boolean,
+        videos: Boolean,
+        maxVideoFileSize: Long,
+    ): AutosaveUi = withContext(Dispatchers.IO) {
+        client.setAutosaveSettings(
+            scope = AutosaveSettingsScopeChat(chatId = chatId),
+            settings = ScopeAutosaveSettings(
+                autosavePhotos = photos,
+                autosaveVideos = videos,
+                maxVideoFileSize = maxVideoFileSize,
+            ),
+        ).getOrThrow()
+        client.getAutosaveSettings().getOrThrow().toUi()
+    }
+
+    /** Настройки автосохранения для конкретного чата с учётом исключения и облачной области. */
+    suspend fun chatAutosaveSettings(chatId: Long): ScopeAutosaveUi = withContext(Dispatchers.IO) {
+        val all = client.getAutosaveSettings().getOrThrow()
+        all.exceptions.orEmpty().filterNotNull().firstOrNull { it.chatId == chatId }?.settings?.toUi()
+            ?: run {
+                val chat = client.getChat(chatId = chatId).getOrThrow()
+                val type = chat.type
+                when (type) {
+                    is ChatTypePrivate, is ChatTypeSecret -> all.privateChatSettings
+                    is ChatTypeSupergroup -> if (type.isChannel) all.channelSettings else all.groupSettings
+                    else -> all.groupSettings
+                }.toUi()
+            }
+    }
+
+    suspend fun clearAutosaveSettingsExceptions() = withContext(Dispatchers.IO) {
+        client.clearAutosaveSettingsExceptions().getOrThrow()
+        Unit
+    }
+
+    private fun calendarTopic(chatId: Long): MessageTopic? {
+        val saved = savedTopicOf(chatId)
+        if (saved != 0L) return MessageTopicSavedMessages(savedMessagesTopicId = saved)
+        return topicParam(chatId)
+    }
+
+    /** Календарь сообщений за месяц, которому принадлежит [fromMessageId] (0 — текущий месяц). */
+    suspend fun messageCalendar(chatId: Long, fromMessageId: Long): MessageCalendarUi =
+        withContext(Dispatchers.IO) {
+            val res = client.getChatMessageCalendar(
+                chatId = chatId,
+                topicId = calendarTopic(chatId),
+                filter = SearchMessagesFilterEmpty(),
+                fromMessageId = fromMessageId,
+            ).getOrThrow()
+            MessageCalendarUi(
+                totalCount = res.totalCount,
+                days = res.days.orEmpty().filterNotNull().mapNotNull { day ->
+                    val message = day.message ?: return@mapNotNull null
+                    MessageCalendarDayUi(
+                        dateSec = message.date,
+                        messageId = message.id,
+                        count = day.totalCount,
+                    )
+                },
+            )
+        }
+
+    /** Id ближайшего к дате [dateSec] сообщения чата или null, если сообщений нет. */
+    suspend fun messageIdByDate(chatId: Long, dateSec: Int): Long? = withContext(Dispatchers.IO) {
+        runCatching {
+            client.getChatMessageByDate(chatId = chatId, date = dateSec).getOrThrow().id
+        }.getOrNull()
+    }
+
     /** Подарки, доступные в каталоге Telegram для отправки. */
     suspend fun availableGifts(): List<GiftCatalogItem> = withContext(Dispatchers.IO) {
         client.getAvailableGifts().getOrThrow()
@@ -5521,7 +5641,7 @@ class ChatRepository(
 
     /** Черновики основного чата, лежащие в облаке Telegram: чат -> черновик. */
     private val cloudDrafts = ConcurrentHashMap<Long, ChatDraft>()
-    private val cloudDraftJobs = ConcurrentHashMap<Long, Job>()
+    private val draftSync = DraftSync(scope, CLOUD_DRAFT_DELAY_MS)
 
     private fun DraftMessage?.previewText(): String =
         ((this?.content as? DraftMessageContentText)?.text?.text).orEmpty().trim().replace('\n', ' ')
@@ -5561,19 +5681,18 @@ class ChatRepository(
     fun clearDraft(key: String, cloudChatId: Long? = null) {
         drafts.clear(key)
         if (cloudChatId == null) return
-        cloudDraftJobs.remove(cloudChatId)?.cancel()
+        draftSync.cancel(cloudChatId)
         if (cloudDrafts.containsKey(cloudChatId)) pushCloudDraft(cloudChatId, null)
     }
 
     private fun pushCloudDraft(chatId: Long, draft: ChatDraft?) {
+        draftSync.cancel(chatId)
         val current = cloudDrafts[chatId]
         if (draft == null && current == null) return
         if (draft != null && current != null && current.text == draft.text &&
             current.emojis == draft.emojis && current.replyToId == draft.replyToId
         ) return
-        cloudDraftJobs.remove(chatId)?.cancel()
-        cloudDraftJobs[chatId] = scope.launch {
-            delay(CLOUD_DRAFT_DELAY_MS)
+        draftSync.schedule(chatId) {
             val message = draft?.takeIf { it.text.isNotEmpty() }?.let {
                 DraftMessage(
                     replyTo = it.replyToId?.let { id ->
@@ -5591,12 +5710,12 @@ class ChatRepository(
                     suggestedPostInfo = null,
                 )
             }
-            runCatching { client.setChatDraftMessage(chatId, null, message) }
+            client.setChatDraftMessage(chatId, null, message).getOrThrow()
         }
     }
 
     /** Удаляет все черновики сообщений в Telegram и локальные копии. */
-    suspend fun clearAllDrafts() {
+    suspend fun clearAllDrafts() = draftSync.clearAll {
         client.clearAllDraftMessages(excludeSecretChats = false).getOrThrow()
         drafts.clearAll()
         cloudDrafts.clear()
@@ -5692,6 +5811,18 @@ class ChatRepository(
         val me = client.getMe().getOrThrow().id
         val savedChatId = openPrivateChat(me)
         forwardMessages(toChatId = savedChatId, fromChatId = fromChatId, messageIds = messageIds)
+    }
+
+    /** Сообщает TDLib о тапе по анимированному эмодзи-сообщению (анимация и статистика). */
+    suspend fun clickAnimatedEmojiMessage(chatId: Long, messageId: Long) = withContext(Dispatchers.IO) {
+        client.clickAnimatedEmojiMessage(chatId = chatId, messageId = messageId).getOrThrow()
+        Unit
+    }
+
+    /** Запрашивает расшифровку голосового; результат придёт обновлением содержимого сообщения. */
+    suspend fun recognizeSpeech(chatId: Long, messageId: Long) = withContext(Dispatchers.IO) {
+        client.recognizeSpeech(chatId = chatId, messageId = messageId).getOrThrow()
+        Unit
     }
 
     /**
@@ -5803,7 +5934,29 @@ class ChatRepository(
         else -> null
     }
 
-    private fun MessageContent.toMedia(): MediaItem? = when (this) {
+    /** Стикер вложения: обычный MessageSticker и стикеры подарков в gift-сообщениях. */
+    private fun TdSticker.toStickerMedia(): MediaItem {
+        track(sticker)
+        track(thumbnail?.file)
+        return MediaItem(
+            kind = MediaKind.STICKER,
+            fileId = sticker.id,
+            previewFileId = thumbnail?.file?.id ?: sticker.id,
+            width = width,
+            height = height,
+            name = "sticker",
+            mimeType = when (format::class.simpleName) {
+                "StickerFormatTgs" -> "application/x-tgsticker"
+                "StickerFormatWebm" -> "video/webm"
+                else -> "image/webp"
+            },
+            size = sizeOf(sticker),
+            miniThumb = null,
+            stickerSetId = setId,
+        )
+    }
+
+    private fun MessageContent.toMedia(sourceChatId: Long = 0L, sourceMessageId: Long = 0L): MediaItem? = when (this) {
         is MessagePhoto -> {
             val sizes = photo.sizes.orEmpty().filterNotNull()
             val full = sizes.maxByOrNull { it.width.toLong() * it.height }
@@ -5854,26 +6007,18 @@ class ChatRepository(
                 miniThumb = animation.minithumbnail?.data,
             )
         }
-        is MessageSticker -> {
-            track(sticker.sticker)
-            track(sticker.thumbnail?.file)
-            MediaItem(
-                kind = MediaKind.STICKER,
-                fileId = sticker.sticker.id,
-                previewFileId = sticker.thumbnail?.file?.id ?: sticker.sticker.id,
-                width = sticker.width,
-                height = sticker.height,
-                name = "sticker",
-                mimeType = when (sticker.format::class.simpleName) {
-                    "StickerFormatTgs" -> "application/x-tgsticker"
-                    "StickerFormatWebm" -> "video/webm"
-                    else -> "image/webp"
-                },
-                size = sizeOf(sticker.sticker),
-                miniThumb = null,
-                stickerSetId = sticker.setId,
-            )
-        }
+        is MessageSticker -> sticker.toStickerMedia()
+        is MessageAnimatedEmoji -> animatedEmoji.sticker?.toStickerMedia()?.copy(
+            animatedEmojiMessage = true,
+            sourceChatId = sourceChatId,
+            sourceMessageId = sourceMessageId,
+        )
+        // Подарочные сообщения без стикера выглядели как голый текст «🎁 Подарок»:
+        // у каждого типа есть свой стикер, показываем его над подписью.
+        is MessageGift -> gift.sticker.toStickerMedia()
+        is MessageUpgradedGift -> gift.model.sticker.toStickerMedia()
+        is MessageGiftedStars -> sticker?.toStickerMedia()
+        is MessageGiftedPremium -> sticker?.toStickerMedia()
         is MessagePaidMedia -> toPaidAlbum().firstOrNull()
         is MessageDocument -> {
             track(document.document)
@@ -5904,6 +6049,19 @@ class ChatRepository(
                 miniThumb = null,
                 duration = voiceNote.duration,
                 waveform = voiceNote.waveform,
+                sourceChatId = sourceChatId,
+                sourceMessageId = sourceMessageId,
+                speechText = when (val r = voiceNote.speechRecognitionResult) {
+                    is SpeechRecognitionResultText -> r.text
+                    is SpeechRecognitionResultPending -> r.partialText.takeIf { it.isNotBlank() }
+                    else -> null
+                },
+                // В DTO 13.0.0 нет canRecognizeSpeech: распознавание доступно, пока результата нет
+                // или последняя попытка завершилась ошибкой.
+                canRecognizeSpeech = voiceNote.speechRecognitionResult == null ||
+                    voiceNote.speechRecognitionResult is SpeechRecognitionResultError,
+                speechPending = voiceNote.speechRecognitionResult is SpeechRecognitionResultPending,
+                speechFailed = voiceNote.speechRecognitionResult is SpeechRecognitionResultError,
             )
         }
         is MessageVideoNote -> {

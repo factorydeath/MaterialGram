@@ -244,6 +244,18 @@ class AccountRepository(
         } != null
     }
 
+    /**
+     * Удаляет аккаунт на сервере Telegram. Возвращает true только после подтверждённого
+     * TDLib состояния Closed — как и при выходе, раньше перезапускаться нельзя.
+     */
+    suspend fun deleteAccount(password: String, reason: String): Boolean {
+        telegram.closeExpected = true
+        client.deleteAccount(reason = reason, password = password).getOrThrow()
+        return withTimeoutOrNull(10_000) {
+            telegram.authState.first { it is AuthorizationStateClosed }
+        } != null
+    }
+
     suspend fun setName(firstName: String, lastName: String) {
         client.setName(firstName = firstName, lastName = lastName).getOrThrow()
     }

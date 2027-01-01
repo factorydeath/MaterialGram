@@ -785,6 +785,18 @@ class GroupAdminRepository(private val telegram: TelegramClient) {
      * Список бустов канала (getChatBoosts); требуется право администратора. TDLib может
      * вернуть меньше [limit] записей, поэтому продолжение определяется по [ChatBoostsPage.nextOffset].
      */
+    /** Свободные премиум-слоты для буста (slotId), доступные текущему пользователю. */
+    suspend fun availableBoostSlotIds(): List<Int> =
+        client.getAvailableChatBoostSlots().getOrThrow()
+            .slots.orEmpty().filterNotNull()
+            .filter { it.currentlyBoostedChatId == 0L }
+            .map { it.slotId }
+
+    /** Бустит чат [chatId] указанными свободными слотами. */
+    suspend fun boostChat(chatId: Long, slotIds: List<Int>) {
+        client.boostChat(chatId = chatId, slotIds = slotIds.toIntArray()).getOrThrow()
+    }
+
     suspend fun chatBoosts(chatId: Long, offset: String = "", limit: Int = 100): ChatBoostsPage = coroutineScope {
         val result = client.getChatBoosts(
             chatId,
@@ -1157,6 +1169,24 @@ class GroupAdminRepository(private val telegram: TelegramClient) {
             memberId = MessageSenderUser(userId),
             status = ChatMemberStatusMember(memberUntilDate = 0),
         ).getOrThrow()
+    }
+
+    /** Удаляет все сообщения участника [userId] в этом чате (право администратора). */
+    suspend fun deleteMessagesBySender(chatId: Long, userId: Long) {
+        client.deleteChatMessagesBySender(
+            chatId = chatId,
+            senderId = MessageSenderUser(userId),
+        ).getOrThrow()
+    }
+
+    /** Передаёт владение чатом другому пользователю; [password] — облачный пароль (пусто, если не задан). */
+    suspend fun transferOwnership(chatId: Long, userId: Long, password: String) {
+        client.transferChatOwnership(chatId = chatId, userId = userId, password = password).getOrThrow()
+    }
+
+    /** Преобразует базовую группу в супергруппу (необратимо, требуется владение). */
+    suspend fun upgradeBasicGroupToSupergroup(chatId: Long) {
+        client.upgradeBasicGroupChatToSupergroupChat(chatId = chatId).getOrThrow()
     }
 
     /** Мут в супергруппе: Restricted со всеми запрещёнными правами; снятие — обычный Member. */

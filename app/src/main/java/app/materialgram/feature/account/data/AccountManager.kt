@@ -7,8 +7,10 @@ import androidx.core.content.edit
 import android.content.Context
 import app.materialgram.core.security.SecureValue
 import android.content.Intent
+import app.materialgram.feature.chat.data.draftPreferencesName
 import app.materialgram.feature.notifications.ConnectionService
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +30,8 @@ data class AccountEntry(
     val phone: String = "",
     val username: String? = null,
     val avatarFileId: Int? = null,
+    /** Стабилен до выхода. Повторный вход в тот же каталог получает новый идентификатор. */
+    val sessionId: String = UUID.randomUUID().toString(),
 ) {
     /** Аккаунт ещё ни разу не входил в Telegram. */
     val isBlank: Boolean get() = userId == 0L
@@ -67,6 +71,9 @@ class AccountManager(context: Context) {
 
     private val _activeAccountId = MutableStateFlow(loadActiveId(_accounts.value))
     val activeAccountId: StateFlow<String> = _activeAccountId.asStateFlow()
+
+    val activeAccount: AccountEntry?
+        get() = _accounts.value.firstOrNull { it.id == _activeAccountId.value }
 
     /** Пересборка приложения под выбранный аккаунт без перезапуска процесса; ставит [app.materialgram.MaterialGramApp]. */
     @Volatile
@@ -270,9 +277,15 @@ class AccountManager(context: Context) {
     }
 
     private fun updateAccounts(transform: (List<AccountEntry>) -> List<AccountEntry>) {
-        val updated = transform(_accounts.value)
+        val previous = _accounts.value
+        val updated = transform(previous)
         _accounts.value = updated
         saveAccounts(updated)
+        for (old in previous) {
+            if (updated.none { it.sessionId == old.sessionId }) {
+                appContext.deleteSharedPreferences(draftPreferencesName(old.sessionId))
+            }
+        }
     }
 
     private fun loadActiveId(list: List<AccountEntry>): String {
@@ -283,8 +296,9 @@ class AccountManager(context: Context) {
     private fun loadAccounts(): List<AccountEntry> {
         val default = listOf(AccountEntry(id = DEFAULT_ACCOUNT_ID, name = "Основной аккаунт"))
         val raw = prefs.getString(KEY_ACCOUNTS_JSON, null)
-        if (raw.isNullOrBlank()) return default
+        if (raw.isNullOrBlank()) return default.also { saveAccounts(it) }
         val decodedPhoneFailures = HashSet<String>()
+        var needsSessionIds = false
         val list = runCatching {
             val array = JSONArray(raw)
             List(array.length()) { i ->
@@ -295,6 +309,10 @@ class AccountManager(context: Context) {
                 if (rawPhone.isNotEmpty() && decoded == null) decodedPhoneFailures += id
                 AccountEntry(
                     id = id,
+                    sessionId = obj.optString("sessionId").ifBlank {
+                        needsSessionIds = true
+                        UUID.randomUUID().toString()
+                    },
                     userId = obj.optLong("userId", 0L),
                     name = obj.optString("name", "Аккаунт"),
                     phone = decoded.orEmpty(),
@@ -304,6 +322,7 @@ class AccountManager(context: Context) {
             }
         }.getOrNull()?.takeIf { it.isNotEmpty() } ?: default
         failedPhoneDecodes.addAll(decodedPhoneFailures)
+        if (needsSessionIds && list !== default) saveAccounts(list)
         return list
     }
 
@@ -336,6 +355,7 @@ class AccountManager(context: Context) {
             array.put(
                 JSONObject().apply {
                     put("id", acc.id)
+                    put("sessionId", acc.sessionId)
                     put("userId", acc.userId)
                     put("name", acc.name)
                     put("phone", phone)
