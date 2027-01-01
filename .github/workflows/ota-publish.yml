@@ -55,6 +55,6 @@ jobs:
           BANNER: ${{ steps.pick.outputs.banner }}
           ROLLOUT: ${{ inputs.rollout || '100' }}
         run: |
-          ARGS=(--notes dl/notes.txt --rollout "$ROLLOUT")
+          ARGS=(--notes dl/notes.txt --rollout "$ROLLOUT" --repo "$GITHUB_REPOSITORY")
           [ -n "$BANNER" ] && ARGS+=(--banner "$BANNER")
           node tools/ota-publish.mjs "$APK" "${ARGS[@]}"
